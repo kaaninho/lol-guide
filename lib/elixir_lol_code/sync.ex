@@ -83,6 +83,14 @@ defmodule ElixirLolCode.Sync do
     :exit, _ -> stored_status(puuid)
   end
 
+  @doc "Fortschritt (gespeicherte Spiele relativ zum Backfill-Ziel) in Prozent oder nil."
+  @spec progress_percent(Status.t()) :: non_neg_integer() | nil
+  defdelegate progress_percent(status), to: Core
+
+  @doc "Läuft für diesen Status gerade ein Sync?"
+  @spec running?(Status.t()) :: boolean()
+  def running?(%Status{state: state}), do: state in [:syncing, :backfilling]
+
   @doc "Abonniert `{:sync_status, %Status{}}`-Nachrichten für einen Spieler."
   @spec subscribe(String.t()) :: :ok | {:error, term()}
   def subscribe(puuid), do: Phoenix.PubSub.subscribe(@pubsub, Worker.topic(puuid))
