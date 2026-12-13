@@ -83,4 +83,10 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
       assert html =~ "Syndra"
     end
   end
+
+  test "profile page links to the insights page", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/summoners/euw1/Faker Fan-EUW")
+    render_async(view)
+    assert has_element?(view, ~s|#insights-link[href="/summoners/euw1/Faker%20Fan-EUW/insights"]|)
+  end
 end
