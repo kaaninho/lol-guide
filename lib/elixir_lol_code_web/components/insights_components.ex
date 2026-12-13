@@ -1,0 +1,473 @@
+defmodule ElixirLolCodeWeb.InsightsComponents do
+  @moduledoc """
+  Darstellung der Erkenntnisse (`Insights.Report` / `Insights.Row`).
+
+  Reine Funktionskomponenten: bekommen fertige Rows/Reports und rechnen nichts
+  Fachliches aus, nur Formatierung und Layout.
+  """
+  use Phoenix.Component
+
+  alias ElixirLolCode.Insights.{Report, Row}
+
+  @roles [
+    {"Alle Rollen", ""},
+    {"Top", "TOP"},
+    {"Jungle", "JUNGLE"},
+    {"Mid", "MIDDLE"},
+    {"Bot", "BOTTOM"},
+    {"Support", "UTILITY"}
+  ]
+
+  @doc "Rollen für den Pick-Helfer als `{Label, team_position}`."
+  def roles, do: @roles
+
+  # -- Bausteine --------------------------------------------------------------
+
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :class, :any, default: nil
+  slot :subtitle
+  slot :inner_block, required: true
+
+  @doc "Karte mit Überschrift für einen Abschnitt."
+  def section_card(assigns) do
+    ~H"""
+    <section
+      id={@id}
+      class={["rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5", @class]}
+    >
+      <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">{@title}</h2>
+      <p :if={@subtitle != []} class="mt-1 text-xs text-slate-500">{render_slot(@subtitle)}</p>
+      <div class="mt-4">{render_slot(@inner_block)}</div>
+    </section>
+    """
+  end
+
+  @doc "Kleines Badge für Zeilen mit zu wenigen Spielen."
+  def low_sample_badge(assigns) do
+    ~H"""
+    <span
+      class="ml-1 whitespace-nowrap rounded-full bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-400"
+      title="Zu wenige Spiele für eine belastbare Aussage"
+    >
+      wenige Spiele
+    </span>
+    """
+  end
+
+  attr :rows, :list, required: true
+  attr :id, :string, required: true
+  attr :label, :string, default: "Champion"
+  attr :empty, :string, default: "Noch keine Daten."
+
+  slot :col do
+    attr :label, :string, required: true
+  end
+
+  @doc """
+  Tabelle von Rows: Label, Spiele, S/N, Winrate, vorsichtige Winrate + zusätzliche Spalten.
+  Zeilen mit `low_sample` werden abgeschwächt und markiert.
+  """
+  def rows_table(assigns) do
+    ~H"""
+    <p :if={@rows == []} class="text-sm text-slate-500">{@empty}</p>
+    <div :if={@rows != []} class="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <table id={@id} class="w-full min-w-[32rem] text-left text-sm">
+        <thead class="text-xs uppercase tracking-wide text-slate-500">
+          <tr class="border-b border-slate-800">
+            <th class="py-2 pr-3 font-medium">{@label}</th>
+            <th class="px-2 py-2 text-right font-medium">Spiele</th>
+            <th class="px-2 py-2 text-right font-medium">S / N</th>
+            <th class="px-2 py-2 text-right font-medium">Winrate</th>
+            <th
+              class="cursor-help px-2 py-2 text-right font-medium underline decoration-dotted"
+              title={confidence_help()}
+            >
+              Vorsichtig
+            </th>
+            <th :for={col <- @col} class="px-2 py-2 text-right font-medium">{col.label}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            :for={row <- @rows}
+            class={["border-b border-slate-800/60 last:border-0", row.low_sample && "opacity-60"]}
+            data-low-sample={to_string(row.low_sample)}
+          >
+            <td class="py-2 pr-3 text-slate-200">
+              {row.label}<.low_sample_badge :if={row.low_sample} />
+            </td>
+            <td class="px-2 py-2 text-right tabular-nums text-slate-300">{row.games}</td>
+            <td class="px-2 py-2 text-right tabular-nums text-slate-400">
+              {row.wins} / {row.losses}
+            </td>
+            <td class={["px-2 py-2 text-right tabular-nums", win_rate_class(row.win_rate)]}>
+              {pct(row.win_rate)}
+            </td>
+            <td class="px-2 py-2 text-right tabular-nums text-slate-300">{pct(row.confidence)}</td>
+            <td :for={col <- @col} class="px-2 py-2 text-right tabular-nums text-slate-300">
+              {render_slot(col, row)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    """
+  end
+
+  attr :rows, :list, required: true
+  attr :id, :string, required: true
+  attr :empty, :string, default: "Noch keine Daten."
+
+  @doc """
+  Einfaches Balkendiagramm (Tailwind-Divs): Winrate je Row, 50 %-Linie als Referenz.
+  Spielanzahl steht unter jedem Balken; Tooltip mit allen Werten.
+  """
+  def win_rate_bars(assigns) do
+    ~H"""
+    <p :if={@rows == []} class="text-sm text-slate-500">{@empty}</p>
+    <div :if={@rows != []} id={@id} class="overflow-x-auto">
+      <div class="relative flex h-40 min-w-max items-end gap-0.5 border-b border-slate-700 pt-4">
+        <div
+          class="pointer-events-none absolute inset-x-0 border-t border-dashed border-slate-600"
+          style="bottom: 50%"
+          aria-hidden="true"
+        >
+          <span class="absolute -top-4 right-0 text-[10px] text-slate-500">50 %</span>
+        </div>
+        <div
+          :for={row <- @rows}
+          class="group relative flex h-full w-7 flex-col justify-end sm:w-8"
+          title={bar_title(row)}
+          data-key={to_string(row.key)}
+        >
+          <div
+            class={[
+              "rounded-t bg-emerald-400 transition-colors group-hover:bg-emerald-300",
+              row.low_sample && "opacity-40"
+            ]}
+            style={"height: #{bar_height(row.win_rate)}%"}
+          />
+        </div>
+      </div>
+      <div class="flex min-w-max gap-0.5 pt-1">
+        <div :for={row <- @rows} class="w-7 text-center sm:w-8">
+          <p class="truncate text-[10px] text-slate-300">{row.label}</p>
+          <p class="text-[10px] tabular-nums text-slate-500">{row.games}</p>
+        </div>
+      </div>
+    </div>
+    """
+  end
+
+  # -- Abschnitte ---------------------------------------------------------------
+
+  attr :report, Report, required: true
+
+  def overview(assigns) do
+    ~H"""
+    <.section_card id="overview" title="Übersicht">
+      <:subtitle>Gespeicherte Ranked-Solo/Duo-Spiele (ohne Remakes)</:subtitle>
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <div>
+          <p class="text-2xl font-semibold tabular-nums text-slate-100">{@report.games}</p>
+          <p class="text-xs text-slate-500">Spiele</p>
+        </div>
+        <div>
+          <p class="text-2xl font-semibold tabular-nums text-slate-100">
+            {@report.wins}S {@report.losses}N
+          </p>
+          <p class="text-xs text-slate-500">Bilanz</p>
+        </div>
+        <div>
+          <p class={["text-2xl font-semibold tabular-nums", win_rate_class(overall(@report))]}>
+            {pct(overall(@report))}
+          </p>
+          <p class="text-xs text-slate-500">Winrate</p>
+        </div>
+      </div>
+      <p class="mt-4 text-xs text-slate-500">
+        <span class="font-semibold text-slate-400">Vorsichtige Winrate:</span>
+        {confidence_help()}
+      </p>
+    </.section_card>
+    """
+  end
+
+  attr :rows, :list, required: true
+  attr :enemy, :string, default: nil
+
+  @doc "Ergebnisliste des Pick-Helfers."
+  def pick_suggestions(assigns) do
+    ~H"""
+    <p :if={@enemy in [nil, ""]} class="text-sm text-slate-500">
+      Wähle den Champion deines Lane-Gegners, um zu sehen, welche deiner Champions gegen ihn am besten liefen.
+    </p>
+    <p :if={@enemy not in [nil, ""] and @rows == []} id="pick-empty" class="text-sm text-slate-500">
+      Keine Spiele gegen {@enemy} (mit dieser Rolle) gespeichert.
+    </p>
+    <ol :if={@rows != []} id="pick-suggestions" class="space-y-2">
+      <li
+        :for={{row, index} <- Enum.with_index(@rows, 1)}
+        class={[
+          "flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-slate-800 bg-slate-950/50 p-3",
+          row.low_sample && "opacity-60"
+        ]}
+        data-low-sample={to_string(row.low_sample)}
+      >
+        <span class="w-6 text-lg font-bold tabular-nums text-slate-500">{index}.</span>
+        <span class="min-w-[7rem] flex-1 font-semibold text-slate-100">
+          {row.label}<.low_sample_badge :if={row.low_sample} />
+        </span>
+        <span class="text-sm text-slate-400">
+          <span class="tabular-nums text-slate-200">{row.games}</span>
+          Spiele · <span class="tabular-nums">{row.wins}S {row.losses}N</span>
+        </span>
+        <span class={["text-sm tabular-nums", win_rate_class(row.win_rate)]}>
+          {pct(row.win_rate)}
+        </span>
+        <span class="text-sm text-slate-400" title={confidence_help()}>
+          vorsichtig <span class="tabular-nums text-slate-200">{pct(row.confidence)}</span>
+        </span>
+        <span class="text-xs text-slate-500">
+          Gold@15 <span class="tabular-nums">{signed(row.metrics[:avg_gold_diff_at_15])}</span>
+          · gesamt <span class="tabular-nums">{pct(row.metrics[:overall_win_rate])}</span>
+        </span>
+      </li>
+    </ol>
+    """
+  end
+
+  attr :rows, :list, required: true
+  attr :champion, :string, default: nil
+
+  def matchups(assigns) do
+    ~H"""
+    <.rows_table
+      id="matchups-table"
+      rows={filter_matchups(@rows, @champion)}
+      label="Matchup"
+      empty="Keine Matchups mit Lane-Gegner gespeichert."
+    >
+      <:col :let={row} label="KDA">{num(row.metrics[:kda])}</:col>
+      <:col :let={row} label="Gold@15">{signed(row.metrics[:avg_gold_diff_at_15])}</:col>
+      <:col :let={row} label="CS@15">{signed(row.metrics[:avg_cs_diff_at_15])}</:col>
+    </.rows_table>
+    """
+  end
+
+  @doc "Eigene Champions aus Matchup-Rows (für den Filter), alphabetisch."
+  def matchup_champions(rows) do
+    rows |> Enum.map(fn %Row{key: {mine, _}} -> mine end) |> Enum.uniq() |> Enum.sort()
+  end
+
+  defp filter_matchups(rows, champion) when champion in [nil, ""], do: rows
+  defp filter_matchups(rows, champion), do: Enum.filter(rows, &match?({^champion, _}, &1.key))
+
+  attr :rows, :list, required: true
+
+  def champion_pool(assigns) do
+    ~H"""
+    <.rows_table id="champion-pool-table" rows={@rows}>
+      <:col :let={row} label="KDA">{num(row.metrics[:kda])}</:col>
+      <:col :let={row} label="CS/min">{num(row.metrics[:cs_per_min])}</:col>
+      <:col :let={row} label="KP">{ratio_pct(row.metrics[:kill_participation])}</:col>
+      <:col :let={row} label="Schaden">{ratio_pct(row.metrics[:damage_share])}</:col>
+      <:col :let={row} label="Sicht/min">{num(row.metrics[:vision_per_min])}</:col>
+    </.rows_table>
+    """
+  end
+
+  attr :rows, :list, required: true
+
+  def lane_phase(assigns) do
+    ~H"""
+    <.rows_table
+      id="lane-phase-table"
+      rows={@rows}
+      empty="Keine Spiele mit Timeline-Daten gespeichert."
+    >
+      <:col :let={row} label="Gold@10">{signed(row.metrics[:avg_gold_diff_at_10])}</:col>
+      <:col :let={row} label="Gold@15">{signed(row.metrics[:avg_gold_diff_at_15])}</:col>
+      <:col :let={row} label="CS@15">{signed(row.metrics[:avg_cs_diff_at_15])}</:col>
+      <:col :let={row} label="XP@15">{signed(row.metrics[:avg_xp_diff_at_15])}</:col>
+      <:col :let={row} label="Tode <15">{num(row.metrics[:avg_deaths_before_15])}</:col>
+      <:col :let={row} label="Vorne @15">{pct(row.metrics[:lane_lead_rate])}</:col>
+      <:col :let={row} label="WR vorne">{pct(row.metrics[:win_rate_when_ahead])}</:col>
+      <:col :let={row} label="WR hinten">{pct(row.metrics[:win_rate_when_behind])}</:col>
+    </.rows_table>
+    """
+  end
+
+  attr :synergies, :list, required: true
+  attr :duo_partners, :list, required: true
+
+  def synergies(assigns) do
+    ~H"""
+    <div class="grid gap-6 lg:grid-cols-2">
+      <div>
+        <h3 class="mb-2 text-sm font-medium text-slate-300">Mit Champions im eigenen Team</h3>
+        <.rows_table id="synergies-table" rows={@synergies} label="Mitspieler-Champion" />
+      </div>
+      <div>
+        <h3 class="mb-2 text-sm font-medium text-slate-300">Duo-Partner</h3>
+        <.rows_table
+          id="duo-partners-table"
+          rows={@duo_partners}
+          label="Spieler"
+          empty="Keine wiederkehrenden Mitspieler gefunden."
+        />
+      </div>
+    </div>
+    """
+  end
+
+  attr :rows, :list, required: true
+
+  def game_length(assigns) do
+    ~H"""
+    <.rows_table id="game-length-table" rows={@rows} label="Spiellänge">
+      <:col :let={row} label="Ø Minuten">{num(row.metrics[:avg_minutes])}</:col>
+    </.rows_table>
+    """
+  end
+
+  attr :hours, :list, required: true
+  attr :weekdays, :list, required: true
+
+  def time_of_day(assigns) do
+    ~H"""
+    <div class="grid gap-6 lg:grid-cols-2">
+      <div>
+        <h3 class="mb-2 text-sm font-medium text-slate-300">Winrate nach Uhrzeit</h3>
+        <.win_rate_bars id="hours-chart" rows={@hours} />
+      </div>
+      <div>
+        <h3 class="mb-2 text-sm font-medium text-slate-300">Winrate nach Wochentag</h3>
+        <.win_rate_bars id="weekdays-chart" rows={@weekdays} />
+      </div>
+    </div>
+    """
+  end
+
+  attr :tilt, :list, required: true
+  attr :sessions, :list, required: true
+
+  def tilt(assigns) do
+    ~H"""
+    <div class="grid gap-6 lg:grid-cols-2">
+      <div>
+        <h3 class="mb-2 text-sm font-medium text-slate-300">Nach Niederlagen in Folge</h3>
+        <.rows_table id="tilt-table" rows={@tilt} label="Serie davor" />
+      </div>
+      <div>
+        <h3 class="mb-2 text-sm font-medium text-slate-300">
+          Nach Spiel in der Session
+          <span :if={session_count(@sessions)} class="font-normal text-slate-500">
+            ({session_count(@sessions)} Sessions)
+          </span>
+        </h3>
+        <.rows_table id="sessions-table" rows={@sessions} label="Spiel Nr." />
+      </div>
+    </div>
+    """
+  end
+
+  attr :rows, :list, required: true
+
+  def objectives(assigns) do
+    ~H"""
+    <.rows_table id="objectives-table" rows={@rows}>
+      <:col :let={row} label="Drachen">{num(row.metrics[:avg_dragons])}</:col>
+      <:col :let={row} label="Baron">{num(row.metrics[:avg_barons])}</:col>
+      <:col :let={row} label="Herold">{num(row.metrics[:avg_heralds])}</:col>
+      <:col :let={row} label="Türme">{num(row.metrics[:avg_turrets])}</:col>
+      <:col :let={row} label="First Blood">{pct(row.metrics[:first_blood_rate])}</:col>
+      <:col :let={row} label="Sicht/min">{num(row.metrics[:vision_per_min])}</:col>
+      <:col :let={row} label="KP">{pct(row.metrics[:kill_participation])}</:col>
+    </.rows_table>
+    """
+  end
+
+  attr :rows, :list, required: true
+
+  def trend(assigns) do
+    ~H"""
+    <div class="space-y-4">
+      <.win_rate_bars id="trend-chart" rows={@rows} />
+      <.rows_table id="trend-table" rows={@rows} label="Patch">
+        <:col :let={row} label="KDA">{num(row.metrics[:kda])}</:col>
+      </.rows_table>
+    </div>
+    """
+  end
+
+  attr :profile_path, :string, required: true
+
+  @doc "Leerer Zustand: noch keine Spiele gespeichert."
+  def empty_state(assigns) do
+    ~H"""
+    <div
+      id="insights-empty"
+      class="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center"
+    >
+      <h2 class="text-lg font-semibold text-slate-100">Noch keine Spiele gespeichert</h2>
+      <p class="mt-2 text-slate-400">
+        Für Erkenntnisse braucht es deine Ranked-Solo/Duo-Historie. Lade sie zuerst auf der Profilseite.
+      </p>
+      <.link
+        navigate={@profile_path}
+        class="mt-6 inline-block rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-slate-950 hover:bg-emerald-400"
+      >
+        Zur Profilseite
+      </.link>
+    </div>
+    """
+  end
+
+  # -- Formatierung --------------------------------------------------------------
+
+  @doc false
+  def confidence_help do
+    "Untere Grenze des 95-%-Konfidenzintervalls (Wilson). Bei wenigen Spielen deutlich " <>
+      "unter der Winrate – so landen Zufallstreffer nicht ganz oben."
+  end
+
+  defp overall(%Report{games: 0}), do: 0.0
+  defp overall(%Report{games: games, wins: wins}), do: Float.round(wins * 100 / games, 1)
+
+  defp session_count([%Row{metrics: %{sessions: n}} | _]) when is_integer(n), do: n
+  defp session_count(_), do: nil
+
+  defp bar_height(rate) when is_number(rate), do: rate |> max(0) |> min(100)
+  defp bar_height(_), do: 0
+
+  defp bar_title(row) do
+    "#{row.label}: #{pct(row.win_rate)} Winrate, #{row.games} Spiele (#{row.wins}S #{row.losses}N), " <>
+      "vorsichtig #{pct(row.confidence)}"
+  end
+
+  defp win_rate_class(rate) when is_number(rate) and rate >= 55, do: "text-emerald-400"
+  defp win_rate_class(rate) when is_number(rate) and rate >= 45, do: "text-slate-100"
+  defp win_rate_class(rate) when is_number(rate), do: "text-rose-400"
+  defp win_rate_class(_), do: "text-slate-400"
+
+  @doc false
+  def pct(nil), do: "–"
+  def pct(value) when is_number(value), do: "#{num(value)} %"
+
+  defp ratio_pct(nil), do: "–"
+  defp ratio_pct(value) when is_number(value), do: pct(value * 100)
+
+  @doc false
+  def num(nil), do: "–"
+  def num(value) when is_integer(value), do: Integer.to_string(value)
+
+  def num(value) when is_float(value),
+    do: :erlang.float_to_binary(value, decimals: 1) |> String.replace(".", ",")
+
+  @doc false
+  def signed(nil), do: "–"
+  def signed(value) when is_number(value) and value > 0, do: "+" <> num(value)
+  def signed(value) when is_number(value), do: num(value)
+end
