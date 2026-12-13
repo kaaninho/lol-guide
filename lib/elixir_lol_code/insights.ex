@@ -1,0 +1,62 @@
+defmodule ElixirLolCode.Insights do
+  @moduledoc """
+  Imperative Shell für Erkenntnisse aus der gespeicherten Solo/Duo-Historie.
+
+  Holt Spiele über den `MatchStore`-Port und übergibt sie an `Insights.Core`.
+  Datenentscheidungen trifft der Core; hier wird nur orchestriert.
+  """
+
+  alias ElixirLolCode.Insights.{Core, Report, Row}
+  alias ElixirLolCode.Ports.{MatchStore, RiotApi}
+  alias ElixirLolCode.Profiles.Core, as: ProfilesCore
+
+  @queue_id 420
+
+  @type player :: %{
+          puuid: String.t(),
+          game_name: String.t(),
+          tag_line: String.t(),
+          platform: String.t()
+        }
+
+  @doc "Riot-ID + Plattform → PUUID und Anzeigename (über account-v1)."
+  @spec resolve_player(String.t(), String.t()) ::
+          {:ok, player()}
+          | {:error, :invalid_riot_id | :invalid_platform | RiotApi.error()}
+  def resolve_player(riot_id, platform) do
+    with {:ok, {game_name, tag_line}} <- ProfilesCore.parse_riot_id(riot_id),
+         {:ok, region} <- ProfilesCore.region_for_platform(platform),
+         {:ok, account} <- RiotApi.impl().account_by_riot_id(game_name, tag_line, region) do
+      {:ok,
+       %{
+         puuid: Map.fetch!(account, "puuid"),
+         game_name: Map.get(account, "gameName", game_name),
+         tag_line: Map.get(account, "tagLine", tag_line),
+         platform: platform
+       }}
+    end
+  end
+
+  @doc "Alle Auswertungen (Optionen siehe `Insights.Core`, z. B. `utc_offset_minutes`)."
+  @spec report(String.t(), keyword()) :: Report.t()
+  def report(puuid, opts \\ []), do: puuid |> games() |> Core.report(opts)
+
+  @doc "Pick-Helfer gegen einen Lane-Gegner (Option `team_position`)."
+  @spec pick_suggestions(String.t(), String.t(), keyword()) :: [Row.t()]
+  def pick_suggestions(puuid, enemy_champion, opts \\ []) do
+    puuid |> games() |> Core.pick_suggestions(enemy_champion, opts)
+  end
+
+  @doc "Alle Lane-Gegner-Champions aus den Matchups, alphabetisch (für eine Auswahl)."
+  @spec enemy_champions(String.t()) :: [String.t()]
+  def enemy_champions(puuid) do
+    puuid
+    |> games()
+    |> Core.matchups(min_games: 1)
+    |> Enum.map(fn %Row{key: {_mine, enemy}} -> enemy end)
+    |> Enum.uniq()
+    |> Enum.sort()
+  end
+
+  defp games(puuid), do: MatchStore.impl().player_games(puuid, queue_id: @queue_id)
+end
