@@ -21,7 +21,12 @@ defmodule ElixirLolCodeWeb.InsightsComponentsTest do
 
   test "rows_table de-emphasizes low sample rows and shows games" do
     rows = [
-      row("Ahri", "Ahri", games: 12, wins: 8, confidence: 39.1),
+      row("Ahri", "Ahri",
+        games: 12,
+        wins: 8,
+        confidence: 39.1,
+        metrics: %{kill_participation: 62.5, damage_share: 27.3}
+      ),
       row("Zed", "Zed", games: 2, wins: 2, low_sample: true, confidence: 34.2)
     ]
 
@@ -30,6 +35,8 @@ defmodule ElixirLolCodeWeb.InsightsComponentsTest do
 
     assert html =~ "66,7 %"
     assert html =~ "39,1 %"
+    assert html =~ "62,5 %"
+    assert html =~ "27,3 %"
     assert doc |> LazyHTML.query("tr[data-low-sample=true]") |> Enum.count() == 1
     assert doc |> LazyHTML.query("tr[data-low-sample=true]") |> LazyHTML.text() =~ "wenige Spiele"
     assert doc |> LazyHTML.query("tr[data-low-sample=false]") |> LazyHTML.text() =~ "12"

@@ -271,8 +271,8 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
     <.rows_table id="champion-pool-table" rows={@rows}>
       <:col :let={row} label="KDA">{num(row.metrics[:kda])}</:col>
       <:col :let={row} label="CS/min">{num(row.metrics[:cs_per_min])}</:col>
-      <:col :let={row} label="KP">{ratio_pct(row.metrics[:kill_participation])}</:col>
-      <:col :let={row} label="Schaden">{ratio_pct(row.metrics[:damage_share])}</:col>
+      <:col :let={row} label="KP">{pct(row.metrics[:kill_participation])}</:col>
+      <:col :let={row} label="Schaden">{pct(row.metrics[:damage_share])}</:col>
       <:col :let={row} label="Sicht/min">{num(row.metrics[:vision_per_min])}</:col>
     </.rows_table>
     """
@@ -455,9 +455,6 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
   @doc false
   def pct(nil), do: "–"
   def pct(value) when is_number(value), do: "#{num(value)} %"
-
-  defp ratio_pct(nil), do: "–"
-  defp ratio_pct(value) when is_number(value), do: pct(value * 100)
 
   @doc false
   def num(nil), do: "–"
