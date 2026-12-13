@@ -60,7 +60,7 @@ defmodule ElixirLolCode.Insights.Core do
   @doc "Wilson-Score-Untergrenze (Anteil 0.0..1.0). 0 Spiele → 0.0."
   @spec wilson_lower_bound(non_neg_integer(), non_neg_integer(), float()) :: float()
   def wilson_lower_bound(wins, games, z \\ 1.96)
-  def wilson_lower_bound(_wins, games, _z) when games <= 0, do: 0.0
+  def wilson_lower_bound(wins, games, _z) when games <= 0 or wins <= 0, do: 0.0
 
   def wilson_lower_bound(wins, games, z) do
     n = games / 1
@@ -253,7 +253,7 @@ defmodule ElixirLolCode.Insights.Core do
 
     for bucket <- [:early, :mid, :late], group = Map.get(grouped, bucket), group != nil do
       build_row(bucket, @game_length_labels[bucket], group, opts, %{
-        avg_minutes: avg(group, & &1.duration_seconds/60)
+        avg_minutes: avg(group, fn game -> game.duration_seconds / 60 end)
       })
     end
   end
