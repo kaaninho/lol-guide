@@ -1,7 +1,7 @@
 defmodule ElixirLolCode.Profiles.Core do
   @moduledoc """
   Functional Core für Beschwörer-Profile. Nur reine Funktionen.
-  
+
   VERTRAG (Signaturen nicht ändern, Shell und Web verlassen sich darauf).
   """
 

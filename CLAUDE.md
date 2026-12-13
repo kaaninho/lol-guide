@@ -1,38 +1,56 @@
-# ElixirLolCode – League-of-Legends-Guide (Phoenix 1.7, Elixir 1.15)
+# ElixirLolCode – League-of-Legends-Guide (Phoenix 1.8, LiveView 1.2, Elixir 1.20 / OTP 29, SQLite)
 
-## Architektur: Functional Core / Imperative Shell + Ports & Adapters
+## Architektur: Functional Core / Imperative Shell + Ports & Adapters (STRIKT)
 
 ```
-Web (LiveView)  ──►  Shell (ElixirLolCode.Profiles)  ──►  Port (behaviour)  ◄── Adapter (HTTP / Fake)
-                              │
-                              ▼
-                     Functional Core (pure)
+Web (LiveView) ──► Shell (Profiles, Sync, Insights) ──► Ports (behaviours) ◄── Adapter (HTTP, Ecto, Fakes)
+                          │
+                          ▼
+                  Functional Core (pure)
 ```
 
 | Schicht | Module | Regeln |
 |---|---|---|
-| **Functional Core** | `lib/elixir_lol_code/profiles/core.ex`, Structs in `lib/elixir_lol_code/profiles/*.ex` | Nur reine Funktionen. Kein IO, kein HTTP, kein `Application.get_env`, keine Prozesse, keine Zeit (`DateTime.utc_now`) – alles kommt als Argument rein. Bekommt rohe JSON-Maps (String-Keys) und liefert Domänen-Structs. |
-| **Port** | `lib/elixir_lol_code/ports/riot_api.ex` | `@behaviour` mit `@callback`s. Liefert rohe dekodierte JSON-Maps oder `{:error, reason}`. Kein Domänenwissen. |
-| **Adapter** | `lib/elixir_lol_code/adapters/riot_http.ex` (Req), `test/support/riot_fake.ex` | Implementieren den Port. Nur Übersetzung HTTP ↔ Map, Fehler-Mapping. Keine Geschäftslogik. |
-| **Imperative Shell** | `lib/elixir_lol_code/profiles.ex` | Orchestriert: Port aufrufen → Core füttern. Hier (und nur hier) sitzen Seiteneffekte, Nebenläufigkeit, Konfiguration. Möglichst dünn, keine `if`-Logik über Daten, die der Core entscheiden kann. |
-| **Web** | `lib/elixir_lol_code_web/live/*` | Spricht nur mit der Shell (`ElixirLolCode.Profiles`), nie direkt mit Adapter oder Port. |
+| **Functional Core** | `Profiles.Core`, `Matches.Core`, `Insights.Core`, `Sync.Core`, `RateLimit.Core` + Structs | Nur reine Funktionen. Kein IO, kein HTTP, kein Repo, kein `Application.get_env`, keine Prozesse/PubSub, kein Logger, keine aktuelle Zeit (`DateTime.utc_now`) – alles kommt als Argument rein. Jede Entscheidung über Daten gehört hierher. |
+| **Ports** | `Ports.RiotApi`, `Ports.MatchStore` | `@behaviour` mit `@callback`s. `impl/0` liefert den konfigurierten Adapter. |
+| **Adapter** | `Adapters.RiotHttp` (Req), `Adapters.MatchStoreEcto` (SQLite), Test: `RiotFake`, `MatchStoreMemory` | Implementieren genau einen Port. Nur Übersetzung (HTTP/SQL ↔ Map/Struct) und Fehler-Mapping. Keine Geschäftslogik. |
+| **Imperative Shell** | `Profiles`, `Sync` (+ Worker), `Insights` | Orchestriert: Port aufrufen → Core füttern → Ergebnis speichern/senden. Seiteneffekte, Nebenläufigkeit, Konfiguration, Zeit leben NUR hier. Dünn halten. |
+| **Web** | `lib/elixir_lol_code_web/live/*` | Spricht nur mit Shell-Modulen, nie direkt mit Adaptern, Ports oder dem Repo. |
 
-Welcher Adapter aktiv ist: `config :elixir_lol_code, :riot_api, <Modul>` (prod/dev: `RiotHttp`, test: `RiotFake`).
-API-Key: Umgebungsvariable `RIOT_API_KEY` → `config :elixir_lol_code, :riot_api_key`. Niemals committen.
+Adapter-Auswahl: `config :elixir_lol_code, :riot_api, …` und `:match_store, …` (test: Fakes).
+API-Key: Umgebungsvariable `RIOT_API_KEY` → `:riot_api_key`. Niemals committen.
+
+## Domäne
+- `Profiles.*`: Live-Profil (Rang + letzte 20 Matches), nicht gespeichert.
+- `Matches.PlayerGame`: ein gespeichertes Solo/Duo-Match (queue 420) aus Sicht EINES Spielers, alle 10 Teilnehmer
+  werden gespeichert. Inkl. Lane-Gegner und Timeline-Diffs @10/@15. Eingabe für alle Insights.
+- `Matches.TrackedPlayer`: jeder gesuchte Spieler wird getrackt; `auto_sync` (periodisch) an/aus,
+  Backfill bis `backfill_target` (Default 1000).
+- `Insights.Row` / `Insights.Report`: Ergebnisse der Analysen.
 
 ## Fehler-Konvention
 Port/Adapter: `{:error, :not_found | :unauthorized | :forbidden | :rate_limited | {:http_error, status} | {:transport_error, term}}`.
-Core-Validierung: `{:error, :invalid_riot_id | :invalid_platform}`.
+Core-Validierung: `{:error, :invalid_riot_id | :invalid_platform | :invalid_match}`.
 
 ## Tests
-- Core: reine ExUnit-Tests mit Fixtures aus `test/support/fixtures/riot/*.json` (`async: true`).
-- Adapter: `Req.Test`-Stubs, kein echtes Netz.
-- Shell/LiveView: über `RiotFake`.
-- `mix test` und `mix format --check-formatted` müssen grün sein.
+- Core: reine ExUnit-Tests (`async: true`), Fixtures in `test/support/fixtures/riot/*.json` (inkl. `timeline_*.json`).
+- Adapter: `Req.Test`-Stubs bzw. Ecto-Sandbox; nie echtes Netz.
+- Shell/LiveView: über `RiotFake` und `MatchStoreMemory` (global → `async: false`, `MatchStoreMemory.reset()` im setup).
+- `mix compile --warnings-as-errors`, `mix test` und `mix format --check-formatted` müssen grün sein.
+
+## Arbeitsweise (Agents)
+- Jeder Agent arbeitet in seinem eigenen git-Worktree auf seinem eigenen Branch.
+- Kleine, häufige Commits: jeder Commit kompiliert und seine Tests sind grün. Commit-Message im Imperativ,
+  eine Zeile Zusammenfassung + kurzer Body, was und warum. Trailer:
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+- Verträge (Structs, Port-Callbacks, Core-`@spec`s) nicht ändern. Wenn nötig: im Abschlussbericht begründen.
+- Nur die eigenen Dateien anfassen; nie pushen, nie auf main committen, nie mergen.
 
 ## Riot-Endpunkte
-- account-v1 (regional: europe/americas/asia): `/riot/account/v1/accounts/by-riot-id/{gameName}/{tagLine}`
+- account-v1 (regional: europe/americas/asia/sea): `/riot/account/v1/accounts/by-riot-id/{gameName}/{tagLine}`
 - summoner-v4 (platform, z. B. euw1): `/lol/summoner/v4/summoners/by-puuid/{puuid}`
 - league-v4 (platform): `/lol/league/v4/entries/by-puuid/{puuid}`
-- match-v5 (regional): `/lol/match/v5/matches/by-puuid/{puuid}/ids?start=0&count=20`, `/lol/match/v5/matches/{matchId}`
+- match-v5 (regional): `/lol/match/v5/matches/by-puuid/{puuid}/ids?start=&count=(≤100)&queue=&startTime=`,
+  `/lol/match/v5/matches/{matchId}`, `/lol/match/v5/matches/{matchId}/timeline`
+- Rate-Limits Development-Key: 20 Requests/1 s und 100 Requests/2 min (pro Region-Host gezählt; app-weit einhalten).
 - Header: `X-Riot-Token`. Bilder/Static Data: Data Dragon (`https://ddragon.leagueoflegends.com`).

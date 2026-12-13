@@ -134,4 +134,11 @@ defmodule ElixirLolCode.Adapters.RiotHttp do
     |> Application.get_env(__MODULE__, [])
     |> Keyword.get(:req_options, [])
   end
+
+  # VERTRAG – Implementierung: Sync-Agent
+  @impl true
+  def match_ids_page(_puuid, _region, _page_opts), do: raise("not implemented")
+
+  @impl true
+  def timeline(_match_id, _region), do: raise("not implemented")
 end

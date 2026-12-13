@@ -1,0 +1,137 @@
+{
+ "metadata": {
+  "dataVersion": "2",
+  "matchId": "EUW1_7000000002",
+  "participants": [
+   "PUUID-ME",
+   "PUUID-OTHER"
+  ]
+ },
+ "info": {
+  "frameInterval": 60000,
+  "participants": [
+   {
+    "participantId": 1,
+    "puuid": "PUUID-ME"
+   },
+   {
+    "participantId": 2,
+    "puuid": "PUUID-OTHER"
+   }
+  ],
+  "frames": [
+   {
+    "timestamp": 0,
+    "participantFrames": {
+     "1": {
+      "participantId": 1,
+      "totalGold": 500,
+      "currentGold": 300,
+      "xp": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "jungleMinionsKilled": 0
+     },
+     "2": {
+      "participantId": 2,
+      "totalGold": 500,
+      "currentGold": 300,
+      "xp": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "jungleMinionsKilled": 0
+     }
+    },
+    "events": []
+   },
+   {
+    "timestamp": 600000,
+    "participantFrames": {
+     "1": {
+      "participantId": 1,
+      "totalGold": 3500,
+      "currentGold": 300,
+      "xp": 4000,
+      "level": 7,
+      "minionsKilled": 70,
+      "jungleMinionsKilled": 0
+     },
+     "2": {
+      "participantId": 2,
+      "totalGold": 3950,
+      "currentGold": 300,
+      "xp": 4400,
+      "level": 8,
+      "minionsKilled": 80,
+      "jungleMinionsKilled": 2
+     }
+    },
+    "events": [
+     {
+      "type": "CHAMPION_KILL",
+      "timestamp": 400000,
+      "killerId": 2,
+      "victimId": 1,
+      "assistingParticipantIds": []
+     }
+    ]
+   },
+   {
+    "timestamp": 900000,
+    "participantFrames": {
+     "1": {
+      "participantId": 1,
+      "totalGold": 5300,
+      "currentGold": 300,
+      "xp": 6500,
+      "level": 11,
+      "minionsKilled": 104,
+      "jungleMinionsKilled": 0
+     },
+     "2": {
+      "participantId": 2,
+      "totalGold": 6200,
+      "currentGold": 300,
+      "xp": 7300,
+      "level": 13,
+      "minionsKilled": 120,
+      "jungleMinionsKilled": 4
+     }
+    },
+    "events": [
+     {
+      "type": "CHAMPION_KILL",
+      "timestamp": 850000,
+      "killerId": 2,
+      "victimId": 1,
+      "assistingParticipantIds": []
+     }
+    ]
+   },
+   {
+    "timestamp": 960000,
+    "participantFrames": {
+     "1": {
+      "participantId": 1,
+      "totalGold": 5500,
+      "currentGold": 300,
+      "xp": 6700,
+      "level": 12,
+      "minionsKilled": 108,
+      "jungleMinionsKilled": 0
+     },
+     "2": {
+      "participantId": 2,
+      "totalGold": 6400,
+      "currentGold": 300,
+      "xp": 7500,
+      "level": 13,
+      "minionsKilled": 124,
+      "jungleMinionsKilled": 4
+     }
+    },
+    "events": []
+   }
+  ]
+ }
+}

@@ -50,4 +50,11 @@ defmodule ElixirLolCode.Adapters.RiotFake do
       {:error, :enoent} -> {:error, :not_found}
     end
   end
+
+  # VERTRAG – Implementierung: Sync-Agent
+  @impl true
+  def match_ids_page(_puuid, _region, _page_opts), do: raise("not implemented")
+
+  @impl true
+  def timeline(_match_id, _region), do: raise("not implemented")
 end
