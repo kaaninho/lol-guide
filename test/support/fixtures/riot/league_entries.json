@@ -1,0 +1,4 @@
+[
+  {"leagueId": "l-flex", "queueType": "RANKED_FLEX_SR", "tier": "SILVER", "rank": "I", "summonerId": "enc-summoner-id", "puuid": "PUUID-ME", "leaguePoints": 12, "wins": 7, "losses": 9, "veteran": false, "inactive": false, "freshBlood": false, "hotStreak": false},
+  {"leagueId": "l-solo", "queueType": "RANKED_SOLO_5x5", "tier": "GOLD", "rank": "II", "summonerId": "enc-summoner-id", "puuid": "PUUID-ME", "leaguePoints": 67, "wins": 54, "losses": 46, "veteran": false, "inactive": false, "freshBlood": false, "hotStreak": true}
+]

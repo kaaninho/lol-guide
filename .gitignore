@@ -39,3 +39,10 @@ npm-debug.log
 *.db
 *.db-*
 
+
+# Separate Build-Ordner der parallelen Agents
+/_build_*/
+*.db
+*.db-*
+.env
+
