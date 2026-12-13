@@ -36,3 +36,7 @@ config :phoenix_live_view,
 
 # Riot-API im Test: Fake-Adapter (test/support/riot_fake.ex)
 config :elixir_lol_code, :riot_api, ElixirLolCode.Adapters.RiotFake
+
+# Sicherheitsnetz: der echte HTTP-Adapter darf im Test nie ins Netz
+config :elixir_lol_code, ElixirLolCode.Adapters.RiotHttp,
+  req_options: [plug: {Req.Test, ElixirLolCode.Adapters.RiotHttp}, retry: false]

@@ -1,0 +1,83 @@
+defmodule ElixirLolCodeWeb.ProfileLiveTest do
+  use ElixirLolCodeWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+
+  alias ElixirLolCodeWeb.{DDragon, ProfileLive, SummonerPath}
+
+  describe "profile page" do
+    test "shows loading state, then the profile", %{conn: conn} do
+      {:ok, view, html} = live(conn, ~p"/summoners/euw1/Faker Fan-EUW")
+      assert html =~ "profile-loading"
+
+      html = render_async(view)
+      assert html =~ "Faker Fan"
+      assert html =~ "#EUW"
+      assert html =~ "Level 312"
+      assert html =~ "Ranked Solo/Duo"
+      assert html =~ "Gold II"
+      assert html =~ "67 LP"
+      assert html =~ "Hot streak"
+      assert html =~ "Ahri"
+      assert html =~ "Lux"
+      assert html =~ "Victory"
+      assert html =~ "Defeat"
+      assert html =~ "Remake"
+      assert html =~ "/img/profileicon/4568.png"
+      assert html =~ "/img/champion/Ahri.png"
+      assert html =~ "/img/item/3157.png"
+      assert has_element?(view, "#match-EUW1_7000000002")
+    end
+
+    test "riot ids containing dashes are split on the last dash", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/summoners/euw1/Foo-Bar-EUW")
+      html = render_async(view)
+      assert html =~ "Foo-Bar"
+      assert html =~ "#EUW"
+    end
+
+    for {slug, platform, message} <- [
+          {"Missing-EUW", "euw1", "Summoner not found"},
+          {"Limited-EUW", "euw1", "Too many requests"},
+          {"Broken-EUW", "euw1", "Something went wrong"},
+          {"ab-EUW", "euw1", "Invalid Riot ID"},
+          {"Faker Fan-EUW", "moon1", "Unknown platform"}
+        ] do
+      test "error state for #{slug} on #{platform}", %{conn: conn} do
+        {:ok, view, _html} = live(conn, ~p"/summoners/#{unquote(platform)}/#{unquote(slug)}")
+        html = render_async(view)
+        assert html =~ "profile-error"
+        assert html =~ unquote(message)
+      end
+    end
+  end
+
+  describe "helpers" do
+    test "relative_time/2" do
+      now = ~U[2026-01-01 12:00:00Z]
+      assert ProfileLive.relative_time(~U[2026-01-01 11:59:30Z], now) == "just now"
+      assert ProfileLive.relative_time(~U[2026-01-01 11:55:00Z], now) == "5 minutes ago"
+      assert ProfileLive.relative_time(~U[2026-01-01 09:00:00Z], now) == "3 hours ago"
+      assert ProfileLive.relative_time(~U[2025-12-31 12:00:00Z], now) == "1 day ago"
+      assert ProfileLive.relative_time(nil, now) == ""
+    end
+
+    test "SummonerPath round trip" do
+      assert SummonerPath.to_slug("Foo-Bar # EUW") == {:ok, "Foo-Bar-EUW"}
+      assert SummonerPath.to_slug("NoTag") == :error
+      assert SummonerPath.from_slug("Foo-Bar-EUW") == "Foo-Bar#EUW"
+    end
+
+    test "DDragon urls" do
+      assert DDragon.version_from_game_version("14.3.567.1234") == "14.3.1"
+      assert DDragon.version_from_game_version(nil) == "15.24.1"
+      assert DDragon.version_from_game_version("garbage") == "15.24.1"
+
+      assert DDragon.item_icon_url("15.24.1", 3157) ==
+               "https://ddragon.leagueoflegends.com/cdn/15.24.1/img/item/3157.png"
+
+      assert DDragon.item_icon_url("15.24.1", 0) == nil
+      assert DDragon.champion_icon_url("15.24.1", "Ahri") =~ "/cdn/15.24.1/img/champion/Ahri.png"
+    end
+  end
+end
