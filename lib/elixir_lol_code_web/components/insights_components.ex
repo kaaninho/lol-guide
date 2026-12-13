@@ -180,8 +180,8 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
           <p class="text-xs text-slate-500">Bilanz</p>
         </div>
         <div>
-          <p class={["text-2xl font-semibold tabular-nums", win_rate_class(overall(@report))]}>
-            {pct(overall(@report))}
+          <p class={["text-2xl font-semibold tabular-nums", win_rate_class(@report.win_rate)]}>
+            {pct(@report.win_rate)}
           </p>
           <p class="text-xs text-slate-500">Winrate</p>
         </div>
@@ -432,9 +432,6 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
     "Untere Grenze des 95-%-Konfidenzintervalls (Wilson). Bei wenigen Spielen deutlich " <>
       "unter der Winrate – so landen Zufallstreffer nicht ganz oben."
   end
-
-  defp overall(%Report{games: 0}), do: 0.0
-  defp overall(%Report{games: games, wins: wins}), do: Float.round(wins * 100 / games, 1)
 
   defp session_count([%Row{metrics: %{sessions: n}} | _]) when is_integer(n), do: n
   defp session_count(_), do: nil

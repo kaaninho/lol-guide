@@ -86,6 +86,7 @@ defmodule ElixirLolCode.Insights.Core do
       games: length(played),
       wins: wins,
       losses: length(played) - wins,
+      win_rate: percent(wins, length(played)) || 0.0,
       champion_pool: champion_pool(played, opts),
       matchups: matchups(played, opts),
       synergies: synergies(played, opts),
@@ -99,6 +100,17 @@ defmodule ElixirLolCode.Insights.Core do
       objectives: objectives(played, opts),
       trend: trend(played, opts)
     }
+  end
+
+  @doc "Alle Lane-Gegner-Champions (ohne Remakes), eindeutig und alphabetisch – für Auswahllisten."
+  @spec enemy_champions(games()) :: [String.t()]
+  def enemy_champions(games) do
+    games
+    |> playable()
+    |> Enum.map(& &1.opponent_champion_name)
+    |> Enum.reject(&(&1 in [nil, ""]))
+    |> Enum.uniq()
+    |> Enum.sort()
   end
 
   # ---------------------------------------------------------------------------

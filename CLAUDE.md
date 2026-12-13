@@ -40,7 +40,8 @@ Core-Validierung: `{:error, :invalid_riot_id | :invalid_platform | :invalid_matc
 
 ## Arbeitsweise (Agents)
 - Jeder Agent arbeitet in seinem eigenen git-Worktree auf seinem eigenen Branch.
-- Kleine, häufige Commits: jeder Commit kompiliert und seine Tests sind grün. Commit-Message im Imperativ,
+- Kleine, häufige Commits: jeder Commit kompiliert und seine Tests sind grün. Tests gehören in DENSELBEN Commit wie der Code,
+  den sie prüfen (kein "erst Code, Tests später"). Commit-Message im Imperativ,
   eine Zeile Zusammenfassung + kurzer Body, was und warum. Trailer:
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 - Verträge (Structs, Port-Callbacks, Core-`@spec`s) nicht ändern. Wenn nötig: im Abschlussbericht begründen.
