@@ -18,6 +18,8 @@ defmodule ElixirLolCode.Application do
       {Finch, name: ElixirLolCode.Finch},
       # App-weiter Rate-Limiter für die Riot-API
       ElixirLolCode.RateLimiter,
+      # Match-Sync: Worker pro Spieler + Auto-Sync-Scheduler
+      ElixirLolCode.Sync.Supervisor,
       # Start to serve requests, typically the last entry
       ElixirLolCodeWeb.Endpoint
     ]

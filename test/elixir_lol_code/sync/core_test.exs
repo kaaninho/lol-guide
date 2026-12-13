@@ -233,6 +233,12 @@ defmodule ElixirLolCode.Sync.CoreTest do
     end
   end
 
+  test "sync_on_track?/3 skips players synced moments ago" do
+    assert Core.sync_on_track?(tracked(), @now, 60_000)
+    refute Core.sync_on_track?(tracked(last_synced_at: ~U[2026-12-14 11:59:30Z]), @now, 60_000)
+    assert Core.sync_on_track?(tracked(last_synced_at: ~U[2026-12-14 11:59:00Z]), @now, 60_000)
+  end
+
   test "tick_ms/1 checks at least every minute" do
     assert Core.tick_ms(:timer.minutes(15)) == 60_000
     assert Core.tick_ms(500) == 500

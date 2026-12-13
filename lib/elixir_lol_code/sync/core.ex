@@ -225,6 +225,16 @@ defmodule ElixirLolCode.Sync.Core do
   # -- Auto-Sync ---------------------------------------------------------------
 
   @doc """
+  Soll beim Tracken (Profil aufgerufen) ein Incremental-Sync starten? Nur wenn der
+  letzte Sync mindestens `min_age_ms` her ist (wiederholte Aufrufe sparen Requests).
+  """
+  @spec sync_on_track?(TrackedPlayer.t(), DateTime.t(), non_neg_integer()) :: boolean()
+  def sync_on_track?(%TrackedPlayer{last_synced_at: nil}, _now, _min_age_ms), do: true
+
+  def sync_on_track?(%TrackedPlayer{last_synced_at: at}, now, min_age_ms),
+    do: elapsed_ms(at, now) >= min_age_ms
+
+  @doc """
   Spieler mit `auto_sync`, deren letzter Sync mindestens `interval_ms` zurückliegt
   (oder die noch nie synchronisiert wurden).
   """
