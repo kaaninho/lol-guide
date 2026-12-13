@@ -16,8 +16,8 @@ defmodule ElixirLolCode.Application do
       {Phoenix.PubSub, name: ElixirLolCode.PubSub},
       # Start the Finch HTTP client for sending emails
       {Finch, name: ElixirLolCode.Finch},
-      # Start a worker by calling: ElixirLolCode.Worker.start_link(arg)
-      # {ElixirLolCode.Worker, arg},
+      # App-weiter Rate-Limiter für die Riot-API
+      ElixirLolCode.RateLimiter,
       # Start to serve requests, typically the last entry
       ElixirLolCodeWeb.Endpoint
     ]

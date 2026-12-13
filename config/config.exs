@@ -61,8 +61,19 @@ config :logger, :console,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
-# Riot-API-Adapter (Port: ElixirLolCode.Ports.RiotApi)
-config :elixir_lol_code, :riot_api, ElixirLolCode.Adapters.RiotHttp
+# Riot-API-Adapter (Port: ElixirLolCode.Ports.RiotApi): app-weit rate-limitiert,
+# der Decorator delegiert an :riot_api_inner.
+config :elixir_lol_code, :riot_api, ElixirLolCode.Adapters.RiotRateLimited
+config :elixir_lol_code, :riot_api_inner, ElixirLolCode.Adapters.RiotHttp
+
+# Riot-Development-Key: 20 Requests/1 s und 100 Requests/2 min pro Host. Fenster leicht
+# gepolstert (Latenz-Jitter zwischen unserer Uhr und Riots Zählung).
+config :elixir_lol_code, ElixirLolCode.RateLimiter,
+  limits: [{20, 1_100}, {100, 121_000}],
+  background_share: 0.8
+
+# Sync: Auto-Sync-Intervall für Spieler mit auto_sync = true
+config :elixir_lol_code, :auto_sync_interval_ms, :timer.minutes(15)
 config :elixir_lol_code, :match_store, ElixirLolCode.Adapters.MatchStoreEcto
 
 # Data-Dragon-Standardversion (Bilder), falls keine aus Matches ableitbar ist
