@@ -38,6 +38,7 @@ config :phoenix_live_view,
 config :elixir_lol_code, :riot_api, ElixirLolCode.Adapters.RiotFake
 config :elixir_lol_code, :riot_api_inner, ElixirLolCode.Adapters.RiotFake
 config :elixir_lol_code, :match_store, ElixirLolCode.Adapters.MatchStoreMemory
+config :elixir_lol_code, :rank_history_store, ElixirLolCode.Adapters.RankHistoryStoreMemory
 config :elixir_lol_code, :game_data, ElixirLolCode.Adapters.GameDataFake
 
 config :elixir_lol_code, ElixirLolCode.Adapters.DDragonHttp,
