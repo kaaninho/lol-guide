@@ -4,7 +4,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
 
   import ElixirLolCodeWeb.InsightsComponents
 
-  alias ElixirLolCode.Insights
+  alias ElixirLolCode.{Champions, Insights}
   alias ElixirLolCodeWeb.SummonerPath
   alias Phoenix.LiveView.AsyncResult
 
@@ -33,7 +33,8 @@ defmodule ElixirLolCodeWeb.InsightsLive do
          insights: %{
            player: player,
            report: Insights.report(player.puuid, utc_offset_minutes: offset),
-           enemies: Insights.enemy_champions(player.puuid)
+           enemies: Insights.enemy_champions(player.puuid),
+           champion_names: Champions.names()
          }
        }}
     end
@@ -149,7 +150,10 @@ defmodule ElixirLolCodeWeb.InsightsLive do
                     class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-emerald-500 focus:ring-emerald-500"
                   >
                     <option value="">Gegner-Champion wählen…</option>
-                    {Phoenix.HTML.Form.options_for_select(data.enemies, @enemy)}
+                    {Phoenix.HTML.Form.options_for_select(
+                      Champions.select_options(data.champion_names, data.enemies),
+                      @enemy
+                    )}
                   </select>
                 </label>
                 <label>
@@ -169,7 +173,10 @@ defmodule ElixirLolCodeWeb.InsightsLive do
                 <:failed>
                   <p class="text-sm text-rose-400">Vorschläge konnten nicht geladen werden.</p>
                 </:failed>
-                <.pick_suggestions rows={rows} enemy={@enemy} />
+                <.pick_suggestions
+                  rows={rows}
+                  enemy={Champions.display_name(data.champion_names, @enemy)}
+                />
               </.async_result>
             </.section_card>
           </div>
@@ -185,7 +192,10 @@ defmodule ElixirLolCodeWeb.InsightsLive do
                 >
                   <option value="">Alle</option>
                   {Phoenix.HTML.Form.options_for_select(
-                    matchup_champions(data.report.matchups),
+                    Champions.select_options(
+                      data.champion_names,
+                      matchup_champions(data.report.matchups)
+                    ),
                     @matchup_champion
                   )}
                 </select>

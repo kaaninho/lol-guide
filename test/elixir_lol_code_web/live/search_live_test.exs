@@ -28,6 +28,6 @@ defmodule ElixirLolCodeWeb.SearchLiveTest do
       |> form("#search-form", %{riot_id: "Faker Fan", platform: "euw1"})
       |> render_submit()
 
-    assert html =~ "Please enter a Riot ID like Name#TAG."
+    assert html =~ "Bitte eine Riot-ID wie Name#TAG eingeben."
   end
 end

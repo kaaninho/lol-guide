@@ -22,6 +22,18 @@ defmodule ElixirLolCode.Adapters.MatchStoreEcto do
   # --- Matches ------------------------------------------------------------
 
   @impl true
+  def raw_matches([]), do: %{}
+
+  def raw_matches(match_ids) when is_list(match_ids) do
+    from(m in Match,
+      where: m.match_id in ^Enum.uniq(match_ids) and m.raw_match != ^%{},
+      select: {m.match_id, m.raw_match}
+    )
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  @impl true
   def stored_match_ids([]), do: MapSet.new()
 
   def stored_match_ids(match_ids) when is_list(match_ids) do
@@ -210,6 +222,22 @@ defmodule ElixirLolCode.Adapters.MatchStoreEcto do
   @impl true
   def get_tracked_player(puuid) do
     case Repo.get(TrackedPlayerRow, puuid) do
+      nil -> nil
+      row -> to_tracked_player(row)
+    end
+  end
+
+  @impl true
+  def find_tracked_player(game_name, tag_line, platform) do
+    from(t in TrackedPlayerRow,
+      where:
+        t.platform == ^platform and
+          fragment("lower(?)", t.game_name) == ^String.downcase(game_name) and
+          fragment("lower(?)", t.tag_line) == ^String.downcase(tag_line),
+      limit: 1
+    )
+    |> Repo.one()
+    |> case do
       nil -> nil
       row -> to_tracked_player(row)
     end

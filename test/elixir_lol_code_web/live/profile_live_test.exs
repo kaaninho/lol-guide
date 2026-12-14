@@ -21,18 +21,19 @@ defmodule ElixirLolCodeWeb.ProfileLiveTest do
       html = render_async(view)
       assert html =~ "Faker Fan"
       assert html =~ "#EUW"
-      assert html =~ "Level 312"
+      assert html =~ "Stufe 312"
       assert html =~ "Ranked Solo/Duo"
       assert html =~ "Gold II"
       assert html =~ "67 LP"
-      assert html =~ "Hot streak"
+      assert html =~ "Siegesserie"
       assert html =~ "Ahri"
       assert html =~ "Lux"
-      assert html =~ "Victory"
-      assert html =~ "Defeat"
+      assert html =~ "Sieg"
+      assert html =~ "Niederlage"
       assert html =~ "Remake"
       assert html =~ "/img/profileicon/4568.png"
-      assert html =~ "/img/champion/Ahri.png"
+      # Bild-Version aus dem neuesten Match (Fixture: gameVersion 16.24.1)
+      assert html =~ "/cdn/16.24.1/img/champion/Ahri.png"
       assert html =~ "/img/item/3157.png"
       assert has_element?(view, "#match-EUW1_7000000002")
     end
@@ -45,11 +46,11 @@ defmodule ElixirLolCodeWeb.ProfileLiveTest do
     end
 
     for {slug, platform, message} <- [
-          {"Missing-EUW", "euw1", "Summoner not found"},
-          {"Limited-EUW", "euw1", "Too many requests"},
-          {"Broken-EUW", "euw1", "Something went wrong"},
-          {"ab-EUW", "euw1", "Invalid Riot ID"},
-          {"Faker Fan-EUW", "moon1", "Unknown platform"}
+          {"Missing-EUW", "euw1", "Beschwörer nicht gefunden"},
+          {"Limited-EUW", "euw1", "Zu viele Anfragen"},
+          {"Broken-EUW", "euw1", "Etwas ist schiefgelaufen"},
+          {"ab-EUW", "euw1", "Ungültige Riot-ID"},
+          {"Faker Fan-EUW", "moon1", "Unbekannter Server"}
         ] do
       test "error state for #{slug} on #{platform}", %{conn: conn} do
         {:ok, view, _html} = live(conn, ~p"/summoners/#{unquote(platform)}/#{unquote(slug)}")
@@ -63,10 +64,10 @@ defmodule ElixirLolCodeWeb.ProfileLiveTest do
   describe "helpers" do
     test "relative_time/2" do
       now = ~U[2026-01-01 12:00:00Z]
-      assert ProfileLive.relative_time(~U[2026-01-01 11:59:30Z], now) == "just now"
-      assert ProfileLive.relative_time(~U[2026-01-01 11:55:00Z], now) == "5 minutes ago"
-      assert ProfileLive.relative_time(~U[2026-01-01 09:00:00Z], now) == "3 hours ago"
-      assert ProfileLive.relative_time(~U[2025-12-31 12:00:00Z], now) == "1 day ago"
+      assert ProfileLive.relative_time(~U[2026-01-01 11:59:30Z], now) == "gerade eben"
+      assert ProfileLive.relative_time(~U[2026-01-01 11:55:00Z], now) == "vor 5 Minuten"
+      assert ProfileLive.relative_time(~U[2026-01-01 09:00:00Z], now) == "vor 3 Stunden"
+      assert ProfileLive.relative_time(~U[2025-12-31 12:00:00Z], now) == "vor 1 Tag"
       assert ProfileLive.relative_time(nil, now) == ""
     end
 

@@ -1,8 +1,39 @@
 defmodule ElixirLolCode.ProfilesTest do
-  use ExUnit.Case, async: true
+  # MatchStoreMemory ist global → nicht async.
+  use ExUnit.Case, async: false
 
+  alias ElixirLolCode.Adapters.MatchStoreMemory
   alias ElixirLolCode.Profiles
   alias ElixirLolCode.Profiles.{Profile, RankedEntry}
+
+  @fixtures Path.expand("../support/fixtures/riot", __DIR__)
+
+  setup do
+    ElixirLolCode.SyncTestHelpers.reset_sync!()
+    :ok
+  end
+
+  describe "fetch_profile/2 with stored matches" do
+    test "uses stored raw match JSON instead of asking Riot again" do
+      # Gespeicherte Version von Match 1 mit anderem Champion: taucht sie im Profil auf,
+      # kam das Match aus dem MatchStore und nicht vom (Fake-)Riot-Adapter.
+      raw =
+        Path.join(@fixtures, "match_EUW1_7000000001.json")
+        |> File.read!()
+        |> Jason.decode!()
+        |> update_in(["info", "participants"], fn [me | rest] ->
+          [Map.put(me, "championName", "StoredChamp") | rest]
+        end)
+
+      :ok = MatchStoreMemory.store_match("EUW1_7000000001", raw, nil, [])
+
+      assert {:ok, profile} = Profiles.fetch_profile("Some Player#EUW", "euw1")
+      champions = Enum.map(profile.matches, &{&1.match_id, &1.champion_name})
+
+      assert {"EUW1_7000000001", "StoredChamp"} in champions
+      assert {"EUW1_7000000002", "Ahri"} in champions
+    end
+  end
 
   describe "fetch_profile/2" do
     test "builds a profile from the fake adapter" do

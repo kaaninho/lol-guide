@@ -19,6 +19,20 @@ defmodule ElixirLolCode.InsightsTest do
                Insights.resolve_player("Faker Fan#EUW", "euw1")
     end
 
+    test "known (tracked) players are resolved from the store without Riot" do
+      # "Missing" liefert beim RiotFake :not_found – Erfolg beweist, dass der Store genutzt wurde.
+      {:ok, _} =
+        MatchStoreMemory.upsert_tracked_player(%ElixirLolCode.Matches.TrackedPlayer{
+          puuid: "PUUID-TRACKED",
+          game_name: "Missing",
+          tag_line: "EUW",
+          platform: "euw1"
+        })
+
+      assert {:ok, %{puuid: "PUUID-TRACKED", game_name: "Missing", platform: "euw1"}} =
+               Insights.resolve_player("missing#euw", "euw1")
+    end
+
     test "passes validation and port errors through" do
       assert {:error, :invalid_riot_id} = Insights.resolve_player("ab", "euw1")
       assert {:error, :invalid_platform} = Insights.resolve_player("Faker Fan#EUW", "moon1")

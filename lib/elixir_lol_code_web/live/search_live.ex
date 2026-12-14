@@ -11,7 +11,7 @@ defmodule ElixirLolCodeWeb.SearchLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(:page_title, "Search")
+     |> assign(:page_title, "Suche")
      |> assign(:platforms, Core.platforms())
      |> assign(:error, nil)
      |> assign(:form, to_form(%{"riot_id" => "", "platform" => @default_platform}))}
@@ -27,7 +27,7 @@ defmodule ElixirLolCodeWeb.SearchLive do
         {:noreply,
          socket
          |> assign(:form, to_form(params))
-         |> assign(:error, "Please enter a Riot ID like Name#TAG.")}
+         |> assign(:error, "Bitte eine Riot-ID wie Name#TAG eingeben.")}
     end
   end
 
@@ -39,7 +39,7 @@ defmodule ElixirLolCodeWeb.SearchLive do
         Rift<span class="text-emerald-400">Ledger</span>
       </h1>
       <p class="mt-3 text-center text-slate-400">
-        Look up any summoner by Riot ID — ranked standings and recent matches at a glance.
+        Beschwörer per Riot-ID suchen – Rang, letzte Spiele und Erkenntnisse aus deiner Historie.
       </p>
 
       <.form
@@ -48,7 +48,7 @@ defmodule ElixirLolCodeWeb.SearchLive do
         phx-submit="search"
         class="mt-10 flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-xl sm:flex-row"
       >
-        <label for="riot_id" class="sr-only">Riot ID</label>
+        <label for="riot_id" class="sr-only">Riot-ID</label>
         <input
           id="riot_id"
           name="riot_id"
@@ -58,7 +58,7 @@ defmodule ElixirLolCodeWeb.SearchLive do
           autocomplete="off"
           class="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:ring-emerald-500"
         />
-        <label for="platform" class="sr-only">Platform</label>
+        <label for="platform" class="sr-only">Server</label>
         <select
           id="platform"
           name="platform"
@@ -70,7 +70,7 @@ defmodule ElixirLolCodeWeb.SearchLive do
           type="submit"
           class="rounded-lg bg-emerald-500 px-6 py-3 font-semibold text-slate-950 transition hover:bg-emerald-400"
         >
-          Search
+          Suchen
         </button>
       </.form>
 

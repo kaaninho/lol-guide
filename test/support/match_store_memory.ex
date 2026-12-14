@@ -27,6 +27,15 @@ defmodule ElixirLolCode.Adapters.MatchStoreMemory do
   end
 
   @impl true
+  def raw_matches(match_ids) do
+    stored = Agent.get(__MODULE__, & &1.matches)
+
+    for id <- match_ids, entry = Map.get(stored, id), entry.raw_match != %{}, into: %{} do
+      {id, entry.raw_match}
+    end
+  end
+
+  @impl true
   def stored_match_ids(match_ids) do
     stored = Agent.get(__MODULE__, & &1.matches)
     match_ids |> Enum.filter(&Map.has_key?(stored, &1)) |> MapSet.new()
@@ -94,6 +103,19 @@ defmodule ElixirLolCode.Adapters.MatchStoreMemory do
 
   @impl true
   def get_tracked_player(puuid), do: Agent.get(__MODULE__, &Map.get(&1.tracked, puuid))
+
+  @impl true
+  def find_tracked_player(game_name, tag_line, platform) do
+    name = String.downcase(game_name)
+    tag = String.downcase(tag_line)
+
+    __MODULE__
+    |> Agent.get(&Map.values(&1.tracked))
+    |> Enum.find(fn p ->
+      p.platform == platform and is_binary(p.game_name) and is_binary(p.tag_line) and
+        String.downcase(p.game_name) == name and String.downcase(p.tag_line) == tag
+    end)
+  end
 
   @impl true
   def list_tracked_players(opts \\ []) do

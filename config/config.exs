@@ -70,14 +70,17 @@ config :elixir_lol_code, :riot_api_inner, ElixirLolCode.Adapters.RiotHttp
 # gepolstert (Latenz-Jitter zwischen unserer Uhr und Riots Zählung).
 config :elixir_lol_code, ElixirLolCode.RateLimiter,
   limits: [{20, 1_100}, {100, 121_000}],
-  background_share: 0.8
+  background_share: 0.7
 
 # Sync: Auto-Sync-Intervall für Spieler mit auto_sync = true
 config :elixir_lol_code, :auto_sync_interval_ms, :timer.minutes(15)
 config :elixir_lol_code, :match_store, ElixirLolCode.Adapters.MatchStoreEcto
 
+# Statische Spieldaten (Champion-Namen) aus Data Dragon
+config :elixir_lol_code, :game_data, ElixirLolCode.Adapters.DDragonHttp
+
 # Data-Dragon-Standardversion (Bilder), falls keine aus Matches ableitbar ist
-config :elixir_lol_code, :ddragon_version, "15.24.1"
+config :elixir_lol_code, :ddragon_version, "16.24.1"
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

@@ -38,6 +38,7 @@ defmodule ElixirLolCode.Profiles.MatchSummary do
     :duration_seconds,
     :ended_at,
     :remake,
+    :game_version,
     items: [],
     summoner_spells: []
   ]
@@ -61,6 +62,7 @@ defmodule ElixirLolCode.Profiles.MatchSummary do
           duration_seconds: non_neg_integer(),
           ended_at: DateTime.t() | nil,
           remake: boolean(),
+          game_version: String.t() | nil,
           items: [non_neg_integer()],
           summoner_spells: [non_neg_integer()]
         }
@@ -103,6 +105,7 @@ defmodule ElixirLolCode.Profiles.Profile do
     :platform,
     :summoner_level,
     :profile_icon_id,
+    :game_version,
     ranked: [],
     matches: [],
     stats: %ElixirLolCode.Profiles.Stats{}
@@ -115,6 +118,7 @@ defmodule ElixirLolCode.Profiles.Profile do
           platform: String.t(),
           summoner_level: integer() | nil,
           profile_icon_id: integer() | nil,
+          game_version: String.t() | nil,
           ranked: [ElixirLolCode.Profiles.RankedEntry.t()],
           matches: [ElixirLolCode.Profiles.MatchSummary.t()],
           stats: ElixirLolCode.Profiles.Stats.t()
