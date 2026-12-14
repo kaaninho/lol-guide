@@ -407,7 +407,9 @@ defmodule ElixirLolCode.ItemAdvice.Core do
 
   defp finished?(items, id), do: match?(%{finished: true}, Map.get(items, id))
 
-  defp heal_item?(items, id) do
+  @doc "Hat das Item Lebensraub/Omnivampir (Data-Dragon-Tags `LifeSteal`/`SpellVamp`)?"
+  @spec heal_item?(map(), pos_integer()) :: boolean()
+  def heal_item?(items, id) do
     case Map.get(items, id) do
       %{tags: tags} when is_list(tags) -> Enum.any?(tags, &(&1 in @heal_tags))
       _ -> false
