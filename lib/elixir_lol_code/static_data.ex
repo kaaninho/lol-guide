@@ -1,7 +1,7 @@
 defmodule ElixirLolCode.StaticData do
   @moduledoc """
-  Imperative Shell für statische Spieldaten der Build-Analyse: Items, Runen und
-  Beschwörerzauber (Data Dragon, de_DE). Lädt jede Datei einmal pro Version über den
+  Imperative Shell für statische Spieldaten der Build-Analyse: Items, Runen,
+  Beschwörerzauber und Champion-Profile (Data Dragon, de_DE). Lädt jede Datei einmal pro Version über den
   Port `GameData`, übersetzt sie mit `StaticData.Core` und cacht das Ergebnis in
   `:persistent_term` (wie `Champions`). Schlägt das Laden fehl, gibt es eine leere Map
   und nach #{div(600_000, 60_000)} Minuten einen neuen Versuch.
@@ -14,7 +14,7 @@ defmodule ElixirLolCode.StaticData do
 
   @retry_after_ms 600_000
 
-  @doc "Items der Version (`%{id => %{name, image, gold, finished}}`)."
+  @doc "Items der Version (`%{id => %{name, image, gold, base, finished, from, into, tags}}`)."
   @spec items(String.t()) :: Core.items()
   def items(version), do: cached(:items, version, &Core.items_from_item_json/1)
 
@@ -25,6 +25,10 @@ defmodule ElixirLolCode.StaticData do
   @doc "Beschwörerzauber der Version (`%{id => %{name, image}}`)."
   @spec summoner_spells(String.t()) :: Core.spells()
   def summoner_spells(version), do: cached(:summoner_spells, version, &Core.spells_from_json/1)
+
+  @doc "Champion-Profile der Version (`%{id => %{name, tags, attack, magic, defense}}`)."
+  @spec champions(String.t()) :: Core.champions()
+  def champions(version), do: cached(:champions, version, &Core.champions_from_json/1)
 
   @doc "Leert den Cache (für Tests)."
   @spec clear_cache() :: :ok

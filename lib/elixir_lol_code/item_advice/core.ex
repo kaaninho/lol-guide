@@ -1,0 +1,426 @@
+defmodule ElixirLolCode.ItemAdvice.Core do
+  @moduledoc """
+  Functional Core für „Was kaufe ich als Nächstes?“ während eines Spiels. Nur reine
+  Funktionen; alle Daten (Snapshot, eigene Builds, Item- und Champion-Kataloge) kommen
+  als Argument.
+
+  ## 1. Nächstes fertiges Item
+
+  Aus jedem eigenen Spiel mit diesem Champion wird der Kernpfad gebildet: die fertigen
+  Items in Kaufreihenfolge (`Builds.Core.finished_items/2`, gleiche Definition wie die
+  Builds-Seite). Der Live-Client kennt nur Slots, nicht die Kaufreihenfolge – deshalb
+  passt ein Pfad, wenn seine ersten `k` Items als MENGE den `k` eigenen fertigen Items
+  entsprechen. Der nächste Schritt eines Pfads ist sein Item `k + 1`.
+
+  Kandidaten werden wie auf der Builds-Seite bewertet (`Insights.Row`, vorsichtige
+  Winrate = untere Wilson-Grenze). Reihenfolge der Fallbacks (`Advice.basis`):
+  `:win_rate` (Kandidaten mit ≥ `min_games` Spielen, beste vorsichtige Winrate) →
+  `:frequency` (passende Pfade, aber zu wenig Spiele: häufigster nächster Schritt) →
+  `:relaxed` (Pfade, die alle eigenen Items in beliebiger Position enthalten: erstes
+  fehlendes Item) → `:popular` (häufigstes noch fehlende fertige Item) → `:none`.
+
+  ## 2. Situative Hinweise (höchstens #{2})
+
+  - **Anti-Heilung**, wenn ein Gegner einen Champion mit starker Heilung im Kit spielt
+    (Konstante `healing_champions/0`) oder mindestens zwei Gegner ein Item mit
+    Lebensraub/Omnivampir besitzen (Data-Dragon-Tags `LifeSteal`/`SpellVamp`). Entfällt,
+    wenn man schon ein Anti-Heil-Item hat.
+  - **Rüstung** bzw. **Magieresistenz**, wenn mindestens 70 % der einschätzbaren Gegner
+    (mindestens drei) überwiegend körperlichen bzw. magischen Schaden machen. Grundlage
+    ist Riots grobe Einstufung `info.attack`/`info.magic` aus `champion.json`
+    (höher gewinnt, Gleichstand zählt halb) – pragmatisch, ohne Itemisierung der Gegner.
+
+  Das vorgeschlagene Item hängt von der eigenen Klasse ab: `:tank` (erster Tag „Tank“),
+  `:ap` (`magic` > `attack`), sonst `:ad`; es wird nur genannt, wenn es im Katalog
+  der Version vorkommt.
+
+  ## 3. Jetzt kaufbar
+
+  Der Rezeptbaum (`from`) des empfohlenen Items wird gegen das eigene Inventar
+  aufgelöst (vorhandene Komponenten werden verbraucht und angerechnet; Preis eines
+  Knotens = Kombinationspreis + fehlende Komponenten). Reicht das Gold für das ganze
+  Item, wird es komplett empfohlen, sonst gierig die teuersten fehlenden Komponenten,
+  die noch ins Gold passen (bei zu teuren Komponenten deren Unterkomponenten).
+  """
+
+  alias ElixirLolCode.Builds.Core, as: BuildsCore
+  alias ElixirLolCode.Builds.PlayerBuild
+  alias ElixirLolCode.Insights.Core, as: InsightsCore
+  alias ElixirLolCode.Insights.Row
+  alias ElixirLolCode.ItemAdvice.{Advice, Hint, Purchase}
+  alias ElixirLolCode.LiveClient.{Player, Snapshot}
+
+  @default_min_games 3
+  @max_alternatives 2
+  @max_hints 2
+  @damage_share 0.7
+  @min_known_enemies 3
+
+  # Champions mit starker Heilung im Kit (Data-Dragon-IDs).
+  @healing_champions ~w(Aatrox Briar DrMundo Fiddlesticks Illaoi Maokai Milio Nami Olaf Renata
+                        Seraphine Sona Soraka Swain Sylas Trundle Vladimir Volibear Warwick Yuumi Zac)
+
+  @heal_tags ["LifeSteal", "SpellVamp"]
+
+  # Items mit Wundheilung (Komponenten und fertige Items).
+  @anti_heal_items [3123, 3033, 6609, 3916, 3165, 3011, 3076, 3075]
+
+  # Vorschlag je Hinweis und eigener Klasse.
+  @hint_items %{
+    anti_heal: %{ad: 3123, ap: 3916, tank: 3076},
+    armor: %{ad: 6333, ap: 3157, tank: 3143},
+    magic_resist: %{ad: 3156, ap: 3102, tank: 3065}
+  }
+
+  @type input :: %{
+          required(:snapshot) => Snapshot.t(),
+          required(:builds) => [PlayerBuild.t()],
+          required(:items) => map(),
+          required(:champions) => map(),
+          optional(:version) => String.t()
+        }
+
+  @doc "Champions mit starker Heilung im Kit (Data-Dragon-IDs)."
+  @spec healing_champions() :: [String.t()]
+  def healing_champions, do: @healing_champions
+
+  @doc """
+  Empfehlung für den Spieler am PC (`snapshot.me`). Optionen: `min_games` (Default
+  #{@default_min_games}). Ohne `me` → `{:error, :no_player}`.
+  """
+  @spec advise(input(), keyword()) :: {:ok, Advice.t()} | {:error, :no_player}
+  def advise(input, opts \\ [])
+
+  def advise(%{snapshot: %Snapshot{me: %Player{} = me} = snapshot} = input, opts) do
+    items = input.items
+    min_games = Keyword.get(opts, :min_games, @default_min_games)
+    owned_finished = me.items |> Enum.filter(&finished?(items, &1)) |> Enum.uniq()
+
+    paths =
+      for %PlayerBuild{champion_name: champion} = build <- input.builds,
+          champion == me.champion_id,
+          path = BuildsCore.finished_items(build, items),
+          path != [],
+          do: {path, build.win == true}
+
+    {basis, rows} = next_item_rows(paths, owned_finished, items, min_games)
+    next_item = List.first(rows)
+    gold = snapshot.current_gold
+
+    {target_cost, complete_now?, buy_now} =
+      purchase_plan(next_item && next_item.key, me.items, gold, items)
+
+    {:ok,
+     %Advice{
+       champion_id: me.champion_id,
+       champion_name: me.champion_name,
+       owned_finished: owned_finished,
+       next_item: next_item,
+       alternatives: rows |> Enum.drop(1) |> Enum.take(@max_alternatives),
+       basis: if(next_item, do: basis, else: :none),
+       champion_games: length(paths),
+       hints: hints(me, snapshot.enemies, items, input.champions),
+       gold: gold,
+       target_cost: target_cost,
+       complete_now?: complete_now?,
+       buy_now: buy_now,
+       version: Map.get(input, :version)
+     }}
+  end
+
+  def advise(_input, _opts), do: {:error, :no_player}
+
+  # ---------------------------------------------------------------------------
+  # 1. Nächstes Item
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  Kandidaten für das nächste fertige Item, beste zuerst, und die Basis der Auswahl
+  (siehe Moduldoku). `paths` = `[{fertige Items in Kaufreihenfolge, gewonnen?}]`.
+  """
+  @spec next_item_rows([{[pos_integer()], boolean()}], [pos_integer()], map(), pos_integer()) ::
+          {Advice.basis(), [Row.t()]}
+  def next_item_rows(paths, owned_finished, items, min_games \\ @default_min_games) do
+    owned = MapSet.new(owned_finished)
+    k = MapSet.size(owned)
+
+    prefix_steps =
+      for {path, win} <- paths,
+          length(path) > k,
+          MapSet.new(Enum.take(path, k)) == owned,
+          do: {Enum.at(path, k), win}
+
+    relaxed_steps =
+      for {path, win} <- paths,
+          MapSet.subset?(owned, MapSet.new(path)),
+          next = Enum.find(path, &(not MapSet.member?(owned, &1))),
+          do: {next, win}
+
+    popular_steps =
+      for {path, win} <- paths,
+          item <- path,
+          not MapSet.member?(owned, item),
+          do: {item, win}
+
+    prefix_rows = rows(prefix_steps, items, min_games)
+    trusted = Enum.reject(prefix_rows, & &1.low_sample)
+
+    cond do
+      trusted != [] ->
+        {:win_rate, trusted ++ by_frequency(Enum.filter(prefix_rows, & &1.low_sample))}
+
+      prefix_rows != [] ->
+        {:frequency, by_frequency(prefix_rows)}
+
+      relaxed_steps != [] ->
+        {:relaxed, relaxed_steps |> rows(items, min_games) |> by_frequency()}
+
+      popular_steps != [] ->
+        {:popular, popular_steps |> rows(items, min_games) |> by_frequency()}
+
+      true ->
+        {:none, []}
+    end
+  end
+
+  defp rows(steps, items, min_games) do
+    steps
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Enum.map(fn {item, results} ->
+      games = length(results)
+      wins = Enum.count(results, & &1)
+
+      %Row{
+        key: item,
+        label: item_name(items, item),
+        games: games,
+        wins: wins,
+        losses: games - wins,
+        win_rate: percent(wins, games),
+        confidence: Float.round(InsightsCore.wilson_lower_bound(wins, games) * 100, 1),
+        low_sample: games < min_games,
+        metrics: %{}
+      }
+    end)
+    |> Enum.sort_by(&{-&1.confidence, -&1.games, &1.key})
+  end
+
+  defp by_frequency(rows), do: Enum.sort_by(rows, &{-&1.games, -&1.confidence, &1.key})
+
+  # ---------------------------------------------------------------------------
+  # 2. Situative Hinweise
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  Situative Hinweise für `me` gegen `enemies` (höchstens #{@max_hints}, Reihenfolge:
+  Anti-Heilung, Rüstung, Magieresistenz). `champions` = `StaticData.champions/1`.
+  """
+  @spec hints(Player.t(), [Player.t()], map(), map()) :: [Hint.t()]
+  def hints(%Player{} = me, enemies, items, champions) do
+    class = champion_class(Map.get(champions, me.champion_id))
+
+    [
+      anti_heal_hint(me, enemies, items, class),
+      damage_hint(me, enemies, items, champions, class)
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.take(@max_hints)
+  end
+
+  @doc """
+  Klasse eines Champion-Profils (`StaticData.champions/1`): `:tank`, `:ap`, `:ad` oder
+  `nil` ohne Profil.
+  """
+  @spec champion_class(map() | nil) :: :ad | :ap | :tank | nil
+  def champion_class(%{tags: ["Tank" | _]}), do: :tank
+  def champion_class(%{attack: attack, magic: magic}) when magic > attack, do: :ap
+  def champion_class(%{attack: _, magic: _}), do: :ad
+  def champion_class(_profile), do: nil
+
+  defp anti_heal_hint(me, enemies, items, class) do
+    healers = Enum.filter(enemies, &(&1.champion_id in @healing_champions))
+
+    vampires =
+      Enum.filter(enemies, fn enemy ->
+        enemy not in healers and Enum.any?(enemy.items, &heal_item?(items, &1))
+      end)
+
+    cond do
+      Enum.any?(me.items, &(&1 in @anti_heal_items)) ->
+        nil
+
+      healers != [] or length(vampires) >= 2 ->
+        reasons =
+          [
+            healers != [] && "#{names(healers)} (Heilung im Kit)",
+            vampires != [] && "#{names(vampires)} (Lebensraub-Items)"
+          ]
+          |> Enum.filter(& &1)
+          |> Enum.join(", ")
+
+        hint(:anti_heal, "Anti-Heilung", "Heilung im Gegnerteam: #{reasons}.", class, items)
+
+      true ->
+        nil
+    end
+  end
+
+  defp damage_hint(me, enemies, items, champions, class) do
+    profiles =
+      for enemy <- enemies,
+          profile = Map.get(champions, enemy.champion_id),
+          kind = damage_kind(profile),
+          do: {enemy, kind}
+
+    known = length(profiles)
+    ad = Enum.filter(profiles, &(elem(&1, 1) == :ad))
+    ap = Enum.filter(profiles, &(elem(&1, 1) == :ap))
+    mixed = Enum.count(profiles, &(elem(&1, 1) == :mixed))
+
+    cond do
+      known < @min_known_enemies ->
+        nil
+
+      (length(ad) + mixed / 2) / known >= @damage_share ->
+        damage_hint(:armor, "Rüstung", "körperlichen", ad, known, me, items, class)
+
+      (length(ap) + mixed / 2) / known >= @damage_share ->
+        damage_hint(:magic_resist, "Magieresistenz", "magischen", ap, known, me, items, class)
+
+      true ->
+        nil
+    end
+  end
+
+  defp damage_hint(kind, title, damage, dealers, known, me, items, class) do
+    hint = hint(kind, title, "", class, items)
+
+    if hint.item_id && hint.item_id in me.items do
+      nil
+    else
+      reason =
+        "#{length(dealers)} von #{known} Gegnern machen überwiegend #{damage} Schaden " <>
+          "(#{names(Enum.map(dealers, &elem(&1, 0)))})."
+
+      %{hint | reason: reason}
+    end
+  end
+
+  defp damage_kind(%{attack: attack, magic: magic}) when attack == 0 and magic == 0, do: nil
+  defp damage_kind(%{attack: attack, magic: magic}) when attack > magic, do: :ad
+  defp damage_kind(%{attack: attack, magic: magic}) when magic > attack, do: :ap
+  defp damage_kind(%{attack: _, magic: _}), do: :mixed
+  defp damage_kind(_profile), do: nil
+
+  defp hint(kind, title, reason, class, items) do
+    item_id = class && get_in(@hint_items, [kind, class])
+
+    case item_id && Map.get(items, item_id) do
+      %{name: name, gold: gold} ->
+        %Hint{
+          kind: kind,
+          title: title,
+          reason: reason,
+          item_id: item_id,
+          item_name: name,
+          item_gold: gold
+        }
+
+      _ ->
+        %Hint{kind: kind, title: title, reason: reason}
+    end
+  end
+
+  defp names(players) do
+    players
+    |> Enum.map(&(&1.champion_name || &1.champion_id || "?"))
+    |> case do
+      [single] -> single
+      list -> Enum.join(Enum.drop(list, -1), ", ") <> " und " <> List.last(list)
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # 3. Jetzt kaufbar
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  Kaufplan für `target` mit dem Inventar `inventory` (Item-IDs, Duplikate zählen) und
+  `gold`: `{Restpreis | nil, komplett kaufbar?, [Purchase]}`. Unbekanntes Item → `{nil, false, []}`.
+  """
+  @spec purchase_plan(pos_integer() | nil, [pos_integer()], non_neg_integer(), map()) ::
+          {non_neg_integer() | nil, boolean(), [Purchase.t()]}
+  def purchase_plan(nil, _inventory, _gold, _items), do: {nil, false, []}
+
+  def purchase_plan(target, inventory, gold, items) do
+    case Map.get(items, target) do
+      nil ->
+        {nil, false, []}
+
+      _item ->
+        # Das Ziel selbst wird nie als „schon besessen“ verbraucht.
+        {node, _inventory} = missing_tree(target, inventory, items, true)
+
+        if node.cost <= gold do
+          {node.cost, true, [purchase(node, items)]}
+        else
+          {purchases, _rest} = affordable(node.children, gold, items)
+          {node.cost, false, purchases}
+        end
+    end
+  end
+
+  # Knoten: %{id, cost, children}; besessene Komponenten werden verbraucht (cost 0, keine Kinder).
+  defp missing_tree(id, inventory, items, root?) do
+    if not root? and id in inventory do
+      {%{id: id, cost: 0, children: []}, List.delete(inventory, id)}
+    else
+      item = Map.get(items, id, %{})
+      from = Map.get(item, :from, [])
+
+      {children, inventory} =
+        Enum.map_reduce(from, inventory, &missing_tree(&1, &2, items, false))
+
+      base = Map.get(item, :base) || Map.get(item, :gold, 0)
+      cost = base + Enum.sum_by(children, & &1.cost)
+      {%{id: id, cost: cost, children: Enum.filter(children, &(&1.cost > 0))}, inventory}
+    end
+  end
+
+  defp affordable(nodes, gold, items) do
+    nodes
+    |> Enum.sort_by(&{-&1.cost, &1.id})
+    |> Enum.reduce({[], gold}, fn node, {acc, left} ->
+      if node.cost <= left do
+        {acc ++ [purchase(node, items)], left - node.cost}
+      else
+        {more, left} = affordable(node.children, left, items)
+        {acc ++ more, left}
+      end
+    end)
+  end
+
+  defp purchase(node, items),
+    do: %Purchase{item_id: node.id, name: item_name(items, node.id), cost: node.cost}
+
+  # ---------------------------------------------------------------------------
+
+  defp finished?(items, id), do: match?(%{finished: true}, Map.get(items, id))
+
+  defp heal_item?(items, id) do
+    case Map.get(items, id) do
+      %{tags: tags} when is_list(tags) -> Enum.any?(tags, &(&1 in @heal_tags))
+      _ -> false
+    end
+  end
+
+  defp item_name(items, id) do
+    case Map.get(items, id) do
+      %{name: name} when is_binary(name) -> name
+      _ -> "Item #{id}"
+    end
+  end
+
+  defp percent(_part, 0), do: 0.0
+  defp percent(part, total), do: Float.round(part / total * 100, 1)
+end

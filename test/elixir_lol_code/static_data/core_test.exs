@@ -53,6 +53,46 @@ defmodule ElixirLolCode.StaticData.CoreTest do
     assert Core.items_from_item_json(nil) == %{}
   end
 
+  test "items_from_item_json/1 keeps the recipe tree, base price and tags" do
+    {:ok, raw} = GameDataFake.items("16.24.1")
+    items = Core.items_from_item_json(raw)
+
+    assert %{gold: 3600, base: 1550, from: [1058, 1026], into: [], tags: ["SpellDamage"]} =
+             items[3089]
+
+    assert items[1058].into == [3089, 4645]
+    assert items[1058].from == []
+    assert "LifeSteal" in items[3072].tags
+
+    # ohne gold.base: Kombinationspreis = Gesamtpreis; kaputte IDs werden ignoriert
+    assert %{1 => %{base: 300, from: [5], into: [], tags: []}} =
+             Core.items_from_item_json(%{
+               "data" => %{
+                 "1" => %{"name" => "X", "gold" => %{"total" => 300}, "from" => ["5", "x"]}
+               }
+             })
+  end
+
+  test "champions_from_json/1 reads tags and Riot's attack/magic ratings" do
+    {:ok, raw} = GameDataFake.champions("16.24.1")
+    champions = Core.champions_from_json(raw)
+
+    assert champions["Zed"] == %{
+             name: "Zed",
+             tags: ["Assassin"],
+             attack: 9,
+             magic: 1,
+             defense: 2
+           }
+
+    assert %{name: "Wukong", tags: ["Fighter", "Tank"]} = champions["MonkeyKing"]
+
+    assert Core.champions_from_json(%{"data" => %{"X" => %{"id" => "X", "name" => "X"}}}) ==
+             %{"X" => %{name: "X", tags: [], attack: 0, magic: 0, defense: 0}}
+
+    assert Core.champions_from_json(nil) == %{}
+  end
+
   test "runes_from_json/1 contains styles and runes" do
     {:ok, raw} = GameDataFake.runes("16.24.1")
     runes = Core.runes_from_json(raw)

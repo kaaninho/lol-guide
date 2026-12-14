@@ -28,7 +28,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
-| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik |
+| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Nächstes Item“ live aus dem League-Client auf diesem PC |
 
 UI auf Deutsch; echte Champion-Namen und Bildversion aus Data Dragon.
 
@@ -45,13 +45,14 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `LaneStore` | `LaneStoreEcto` | `LaneStoreMemory` |
 | `BuildStore` | `BuildStoreEcto` | `BuildStoreMemory` |
 | `GameData` (Data Dragon) | `DDragonHttp` | `GameDataFake` |
+| `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
 
 - **Shells:** `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
-  `RankHistory`, `LaneDetails`, `Builds`, `LiveGame`, `Champions`, `StaticData`; dazu `RateLimiter`
+  `RankHistory`, `LaneDetails`, `Builds`, `LiveGame`, `LiveClient`, `ItemAdvice`, `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
 - **Konfig** (`config/config.exs`, Test-Overrides in `config/test.exs`): Adapter-Schlüssel `:riot_api`,
-  `:riot_api_inner`, `:match_store`, `:rank_history_store`, `:lane_store`, `:build_store`, `:game_data`;
+  `:riot_api_inner`, `:match_store`, `:rank_history_store`, `:lane_store`, `:build_store`, `:game_data`, `:live_client`;
   `ElixirLolCode.RateLimiter` (`limits`, `background_share: 0.7`); `:auto_sync_interval_ms` (15 min, Test: `nil`);
   `:ddragon_version` (Fallback); `:riot_api_key` aus `RIOT_API_KEY` (`config/runtime.exs`).
 
@@ -61,6 +62,11 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Noch nie gegen ein echtes laufendes Spiel getestet.
 - [ ] Spielzeit läuft nicht live weiter (optional JS-Hook).
 - [ ] Lane-Gegner nur per Heuristik (Smite bzw. häufigster Gegner aus der Historie) – Spectator liefert keine Positionen.
+
+**Nächstes Item (Live Client Data API)**
+- [ ] Noch nie gegen einen echten League-Client getestet (Feldnamen nach Riot-Doku/Brief).
+- [ ] Kaufreihenfolge kennt der Client nicht → eigene fertige Items werden als Menge verglichen.
+- [ ] Heuristiken (Heiler-Liste, 70-%-Schadensschwelle, Vorschlags-Items je Klasse) stehen in `ItemAdvice.Core`.
 
 **Rangverlauf**
 - [ ] Startet erst jetzt (Riot hat keine historischen LP).
