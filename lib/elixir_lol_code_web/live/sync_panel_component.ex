@@ -176,16 +176,16 @@ defmodule ElixirLolCodeWeb.SyncPanelComponent do
 
     ~H"""
     <div id={@id} class="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2">
-      <div class="flex items-baseline justify-between gap-2">
-        <span class="text-xs uppercase tracking-wider text-slate-500">
-          Riot-Anfragen · {String.upcase(to_string(@budget.key))}
+      <p class="text-xs uppercase tracking-wider text-slate-500">
+        Riot-Anfragen · {String.upcase(to_string(@budget.key))}
+      </p>
+      <p class="text-sm text-slate-200">
+        ≈
+        <span id={"#{@id}-remaining"} class="text-lg font-semibold">
+          {thousands(@budget.hour_remaining)}
         </span>
-        <span class="text-sm text-slate-200">
-          ≈
-          <span id={"#{@id}-remaining"} class="font-semibold">{thousands(@budget.hour_remaining)}</span>
-          <span class="text-slate-500">/ {thousands(@budget.hour_capacity)} pro Stunde frei</span>
-        </span>
-      </div>
+        <span class="text-slate-500">von {thousands(@budget.hour_capacity)} pro Stunde frei</span>
+      </p>
       <div class="h-1.5 overflow-hidden rounded-full bg-slate-800">
         <div class={["h-full rounded-full", budget_class(@percent)]} style={"width: #{@percent}%"} />
       </div>
