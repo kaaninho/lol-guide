@@ -21,6 +21,7 @@ defmodule ElixirLolCodeWeb.Router do
     live "/summoners/:platform/:riot_id", ProfileLive
     live "/summoners/:platform/:riot_id/insights", InsightsLive
     live "/summoners/:platform/:riot_id/lane", LaneLive
+    live "/summoners/:platform/:riot_id/live", LiveGameLive
   end
 
   # Other scopes may use custom stacks.
