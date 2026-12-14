@@ -17,7 +17,8 @@ defmodule ElixirLolCodeWeb.Router do
   scope "/", ElixirLolCodeWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
+    live "/", SearchLive
+    live "/summoners/:platform/:riot_id", ProfileLive
   end
 
   # Other scopes may use custom stacks.

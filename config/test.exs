@@ -6,7 +6,8 @@ import Config
 # to provide built-in test partitioning in CI environment.
 # Run `mix help test` for more information.
 config :elixir_lol_code, ElixirLolCode.Repo,
-  database: Path.expand("../elixir_lol_code_test.db", __DIR__),
+  database:
+    Path.expand("../elixir_lol_code_test#{System.get_env("MIX_TEST_PARTITION")}.db", __DIR__),
   pool_size: 5,
   pool: Ecto.Adapters.SQL.Sandbox
 
@@ -32,3 +33,10 @@ config :phoenix, :plug_init_mode, :runtime
 # Enable helpful, but potentially expensive runtime checks
 config :phoenix_live_view,
   enable_expensive_runtime_checks: true
+
+# Riot-API im Test: Fake-Adapter (test/support/riot_fake.ex)
+config :elixir_lol_code, :riot_api, ElixirLolCode.Adapters.RiotFake
+
+# Sicherheitsnetz: der echte HTTP-Adapter darf im Test nie ins Netz
+config :elixir_lol_code, ElixirLolCode.Adapters.RiotHttp,
+  req_options: [plug: {Req.Test, ElixirLolCode.Adapters.RiotHttp}, retry: false]
