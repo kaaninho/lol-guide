@@ -1,0 +1,47 @@
+defmodule ElixirLolCode.Ports.MatchStore do
+  @moduledoc """
+  Port zur Match-Historie (Persistenz). Adapter: `ElixirLolCode.Adapters.MatchStoreEcto`
+  (SQLite via Ecto) und `ElixirLolCode.Adapters.MatchStoreMemory` (Tests).
+
+  Alle Funktionen sind idempotent, wo es Sinn ergibt (`store_match` ersetzt nichts,
+  wenn das Match schon existiert, und liefert trotzdem `:ok`).
+  """
+
+  alias ElixirLolCode.Matches.{PlayerGame, TrackedPlayer}
+
+  @doc "Welche der übergebenen Match-IDs sind bereits gespeichert?"
+  @callback stored_match_ids([String.t()]) :: MapSet.t(String.t())
+
+  @doc "Speichert ein Match (Roh-JSON + Timeline-Roh-JSON + alle 10 PlayerGames)."
+  @callback store_match(
+              match_id :: String.t(),
+              raw_match :: map(),
+              raw_timeline :: map() | nil,
+              player_games :: [PlayerGame.t()]
+            ) :: :ok | {:error, term()}
+
+  @doc """
+  Alle gespeicherten Spiele eines Spielers, `allies`/`enemies` gefüllt,
+  nach `ended_at` absteigend. Optionen: `queue_id` (Default 420), `limit`, `since` (DateTime).
+  """
+  @callback player_games(puuid :: String.t(), opts :: keyword()) :: [PlayerGame.t()]
+
+  @doc "Anzahl gespeicherter Spiele eines Spielers (Option `queue_id`, Default 420)."
+  @callback count_player_games(puuid :: String.t(), opts :: keyword()) :: non_neg_integer()
+
+  @doc "Legt an oder aktualisiert Name/Tag/Plattform; behält Sync-Felder bestehender Einträge."
+  @callback upsert_tracked_player(TrackedPlayer.t()) :: {:ok, TrackedPlayer.t()}
+
+  @callback get_tracked_player(puuid :: String.t()) :: TrackedPlayer.t() | nil
+
+  @doc "Optionen: `auto_sync: true` filtert auf Spieler mit aktivem Auto-Sync."
+  @callback list_tracked_players(opts :: keyword()) :: [TrackedPlayer.t()]
+
+  @doc "Ändert einzelne Felder (z. B. auto_sync, backfilled_count, last_synced_at)."
+  @callback update_tracked_player(puuid :: String.t(), changes :: map()) ::
+              {:ok, TrackedPlayer.t()} | {:error, :not_found}
+
+  @doc "Der konfigurierte Adapter."
+  @spec impl() :: module()
+  def impl, do: Application.fetch_env!(:elixir_lol_code, :match_store)
+end

@@ -34,6 +34,23 @@ defmodule ElixirLolCode.Ports.RiotApi do
 
   @callback match(match_id :: String.t(), region :: String.t()) :: result(map())
 
+  @typedoc """
+  Seiten-Abfrage für match-v5 ids. `count` 1..100, `queue` z. B. 420 (Solo/Duo),
+  `start_time` Epoch-Sekunden (nur Matches danach). nil-Werte werden nicht gesendet.
+  """
+  @type page_opts :: %{
+          start: non_neg_integer(),
+          count: 1..100,
+          queue: integer() | nil,
+          start_time: integer() | nil
+        }
+
+  @callback match_ids_page(puuid :: String.t(), region :: String.t(), page_opts()) ::
+              result([String.t()])
+
+  @doc "match-v5 Timeline: `/lol/match/v5/matches/{matchId}/timeline` (regional)."
+  @callback timeline(match_id :: String.t(), region :: String.t()) :: result(map())
+
   @doc "Der konfigurierte Adapter."
   @spec impl() :: module()
   def impl, do: Application.fetch_env!(:elixir_lol_code, :riot_api)

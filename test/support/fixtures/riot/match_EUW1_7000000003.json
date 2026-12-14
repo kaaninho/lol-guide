@@ -1,3 +1,140 @@
-{"metadata": {"dataVersion": "2", "matchId": "EUW1_7000000003", "participants": ["PUUID-ME", "PUUID-OTHER"]},
- "info": {"gameCreation": 1765529740000, "gameDuration": 200, "gameEndTimestamp": 1765530000000, "gameMode": "CLASSIC", "gameVersion": "16.24.1", "mapId": 11, "platformId": "EUW1", "queueId": 440,
-  "participants": [{"puuid": "PUUID-ME", "riotIdGameName": "P-PUUID-ME", "riotIdTagline": "EUW", "championName": "Lux", "champLevel": 16, "teamPosition": "MIDDLE", "teamId": 100, "win": false, "kills": 0, "deaths": 1, "assists": 0, "totalMinionsKilled": 6, "neutralMinionsKilled": 0, "goldEarned": 12450, "visionScore": 31, "item0": 3157, "item1": 3020, "item2": 4645, "item3": 0, "item4": 1058, "item5": 3089, "item6": 3363, "summoner1Id": 4, "summoner2Id": 14, "gameEndedInEarlySurrender": true}, {"puuid": "PUUID-OTHER", "riotIdGameName": "P-PUUID-OTHER", "riotIdTagline": "EUW", "championName": "Yasuo", "champLevel": 16, "teamPosition": "MIDDLE", "teamId": 100, "win": true, "kills": 1, "deaths": 0, "assists": 0, "totalMinionsKilled": 8, "neutralMinionsKilled": 0, "goldEarned": 12450, "visionScore": 31, "item0": 3157, "item1": 3020, "item2": 4645, "item3": 0, "item4": 1058, "item5": 3089, "item6": 3363, "summoner1Id": 4, "summoner2Id": 14, "gameEndedInEarlySurrender": true}]}}
+{
+ "metadata": {
+  "dataVersion": "2",
+  "matchId": "EUW1_7000000003",
+  "participants": [
+   "PUUID-ME",
+   "PUUID-OTHER"
+  ]
+ },
+ "info": {
+  "gameCreation": 1765529740000,
+  "gameDuration": 200,
+  "gameEndTimestamp": 1765530000000,
+  "gameMode": "CLASSIC",
+  "gameVersion": "16.24.1",
+  "mapId": 11,
+  "platformId": "EUW1",
+  "queueId": 440,
+  "participants": [
+   {
+    "puuid": "PUUID-ME",
+    "riotIdGameName": "P-PUUID-ME",
+    "riotIdTagline": "EUW",
+    "championName": "Lux",
+    "champLevel": 16,
+    "teamPosition": "MIDDLE",
+    "teamId": 100,
+    "win": false,
+    "kills": 0,
+    "deaths": 1,
+    "assists": 0,
+    "totalMinionsKilled": 6,
+    "neutralMinionsKilled": 0,
+    "goldEarned": 12450,
+    "visionScore": 31,
+    "item0": 3157,
+    "item1": 3020,
+    "item2": 4645,
+    "item3": 0,
+    "item4": 1058,
+    "item5": 3089,
+    "item6": 3363,
+    "summoner1Id": 4,
+    "summoner2Id": 14,
+    "gameEndedInEarlySurrender": true,
+    "participantId": 1,
+    "totalDamageDealtToChampions": 900,
+    "firstBloodKill": false,
+    "firstBloodAssist": false,
+    "challenges": {
+     "killParticipation": 0.0,
+     "teamDamagePercentage": 0.2,
+     "dragonTakedowns": 0,
+     "baronTakedowns": 0,
+     "riftHeraldTakedowns": 0,
+     "turretTakedowns": 0,
+     "visionScorePerMinute": 0.3
+    }
+   },
+   {
+    "puuid": "PUUID-OTHER",
+    "riotIdGameName": "P-PUUID-OTHER",
+    "riotIdTagline": "EUW",
+    "championName": "Yasuo",
+    "champLevel": 16,
+    "teamPosition": "MIDDLE",
+    "teamId": 200,
+    "win": true,
+    "kills": 1,
+    "deaths": 0,
+    "assists": 0,
+    "totalMinionsKilled": 8,
+    "neutralMinionsKilled": 0,
+    "goldEarned": 12450,
+    "visionScore": 31,
+    "item0": 3157,
+    "item1": 3020,
+    "item2": 4645,
+    "item3": 0,
+    "item4": 1058,
+    "item5": 3089,
+    "item6": 3363,
+    "summoner1Id": 4,
+    "summoner2Id": 14,
+    "gameEndedInEarlySurrender": true,
+    "participantId": 2,
+    "totalDamageDealtToChampions": 1200,
+    "firstBloodKill": true,
+    "firstBloodAssist": false,
+    "challenges": {
+     "killParticipation": 1.0,
+     "teamDamagePercentage": 0.25,
+     "dragonTakedowns": 0,
+     "baronTakedowns": 0,
+     "riftHeraldTakedowns": 0,
+     "turretTakedowns": 0,
+     "visionScorePerMinute": 0.2
+    }
+   }
+  ],
+  "teams": [
+   {
+    "teamId": 100,
+    "win": false,
+    "objectives": {
+     "champion": {
+      "first": true,
+      "kills": 20
+     },
+     "dragon": {
+      "first": true,
+      "kills": 2
+     },
+     "baron": {
+      "first": false,
+      "kills": 1
+     }
+    }
+   },
+   {
+    "teamId": 200,
+    "win": true,
+    "objectives": {
+     "champion": {
+      "first": false,
+      "kills": 14
+     },
+     "dragon": {
+      "first": false,
+      "kills": 1
+     },
+     "baron": {
+      "first": false,
+      "kills": 0
+     }
+    }
+   }
+  ]
+ }
+}

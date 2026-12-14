@@ -63,6 +63,7 @@ config :phoenix, :json_library, Jason
 
 # Riot-API-Adapter (Port: ElixirLolCode.Ports.RiotApi)
 config :elixir_lol_code, :riot_api, ElixirLolCode.Adapters.RiotHttp
+config :elixir_lol_code, :match_store, ElixirLolCode.Adapters.MatchStoreEcto
 
 # Data-Dragon-Standardversion (Bilder), falls keine aus Matches ableitbar ist
 config :elixir_lol_code, :ddragon_version, "15.24.1"

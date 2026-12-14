@@ -1,0 +1,119 @@
+defmodule ElixirLolCode.Adapters.MatchStoreMemory do
+  @moduledoc """
+  In-Memory-Adapter für `ElixirLolCode.Ports.MatchStore` (nur Tests).
+
+  Globaler, benannter Agent (in `test/test_helper.exs` gestartet) → Tests, die ihn
+  nutzen, müssen `async: false` sein und im `setup` `reset/0` aufrufen.
+  """
+  @behaviour ElixirLolCode.Ports.MatchStore
+
+  use Agent
+
+  alias ElixirLolCode.Matches.{PlayerGame, TrackedPlayer}
+
+  @empty %{matches: %{}, tracked: %{}}
+
+  def start_link(_opts \\ []), do: Agent.start_link(fn -> @empty end, name: __MODULE__)
+
+  @doc "Leert den Speicher."
+  def reset, do: Agent.update(__MODULE__, fn _ -> @empty end)
+
+  @doc "Testhilfe: legt PlayerGames direkt ab (ohne Roh-JSON)."
+  @spec put_games([PlayerGame.t()]) :: :ok
+  def put_games(games) do
+    games
+    |> Enum.group_by(& &1.match_id)
+    |> Enum.each(fn {match_id, match_games} -> store_match(match_id, %{}, nil, match_games) end)
+  end
+
+  @impl true
+  def stored_match_ids(match_ids) do
+    stored = Agent.get(__MODULE__, & &1.matches)
+    match_ids |> Enum.filter(&Map.has_key?(stored, &1)) |> MapSet.new()
+  end
+
+  @impl true
+  def store_match(match_id, raw_match, raw_timeline, player_games) do
+    Agent.update(__MODULE__, fn state ->
+      entry = %{raw_match: raw_match, raw_timeline: raw_timeline, games: player_games}
+      update_in(state.matches, &Map.put_new(&1, match_id, entry))
+    end)
+  end
+
+  @impl true
+  def player_games(puuid, opts \\ []) do
+    queue_id = Keyword.get(opts, :queue_id, 420)
+    since = Keyword.get(opts, :since)
+
+    __MODULE__
+    |> Agent.get(& &1.matches)
+    |> Map.values()
+    |> Enum.flat_map(& &1.games)
+    |> Enum.filter(&(&1.puuid == puuid and &1.queue_id == queue_id))
+    |> Enum.filter(
+      &(is_nil(since) or (&1.ended_at && DateTime.compare(&1.ended_at, since) != :lt))
+    )
+    |> Enum.sort_by(&sort_key/1, :desc)
+    |> then(fn games ->
+      case Keyword.get(opts, :limit) do
+        nil -> games
+        limit -> Enum.take(games, limit)
+      end
+    end)
+  end
+
+  defp sort_key(%PlayerGame{ended_at: nil}), do: 0
+  defp sort_key(%PlayerGame{ended_at: ended_at}), do: DateTime.to_unix(ended_at, :millisecond)
+
+  @impl true
+  def count_player_games(puuid, opts \\ []), do: length(player_games(puuid, opts))
+
+  @impl true
+  def upsert_tracked_player(%TrackedPlayer{} = player) do
+    Agent.get_and_update(__MODULE__, fn state ->
+      merged =
+        case Map.get(state.tracked, player.puuid) do
+          nil ->
+            player
+
+          existing ->
+            %{
+              existing
+              | game_name: player.game_name,
+                tag_line: player.tag_line,
+                platform: player.platform
+            }
+        end
+
+      {{:ok, merged}, put_in(state, [:tracked, player.puuid], merged)}
+    end)
+  end
+
+  @impl true
+  def get_tracked_player(puuid), do: Agent.get(__MODULE__, &Map.get(&1.tracked, puuid))
+
+  @impl true
+  def list_tracked_players(opts \\ []) do
+    players = Agent.get(__MODULE__, &Map.values(&1.tracked))
+
+    case Keyword.fetch(opts, :auto_sync) do
+      {:ok, value} -> Enum.filter(players, &(&1.auto_sync == value))
+      :error -> players
+    end
+    |> Enum.sort_by(& &1.puuid)
+  end
+
+  @impl true
+  def update_tracked_player(puuid, changes) do
+    Agent.get_and_update(__MODULE__, fn state ->
+      case Map.get(state.tracked, puuid) do
+        nil ->
+          {{:error, :not_found}, state}
+
+        existing ->
+          updated = struct(existing, changes)
+          {{:ok, updated}, put_in(state, [:tracked, puuid], updated)}
+      end
+    end)
+  end
+end
