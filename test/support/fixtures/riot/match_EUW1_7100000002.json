@@ -1,0 +1,63 @@
+{
+ "metadata": {
+  "dataVersion": "2",
+  "matchId": "EUW1_7100000002",
+  "participants": [
+   "PUUID-RANK-BROKEN",
+   "PUUID-ENEMY-JGL",
+   "PUUID-OPP-TOP"
+  ]
+ },
+ "info": {
+  "gameCreation": 1765583740000,
+  "gameStartTimestamp": 1765583800000,
+  "gameEndTimestamp": 1765585600000,
+  "gameDuration": 1800,
+  "gameMode": "CLASSIC",
+  "gameVersion": "16.24.1",
+  "mapId": 11,
+  "platformId": "EUW1",
+  "queueId": 420,
+  "participants": [
+   {
+    "puuid": "PUUID-RANK-BROKEN",
+    "riotIdGameName": "Puuid-Rank-Broken",
+    "riotIdTagline": "EUW",
+    "championName": "Zed",
+    "teamPosition": "MIDDLE",
+    "teamId": 200,
+    "win": true,
+    "kills": 8,
+    "deaths": 3,
+    "assists": 4,
+    "gameEndedInEarlySurrender": false
+   },
+   {
+    "puuid": "PUUID-ENEMY-JGL",
+    "riotIdGameName": "Puuid-Enemy-Jgl",
+    "riotIdTagline": "EUW",
+    "championName": "MonkeyKing",
+    "teamPosition": "JUNGLE",
+    "teamId": 200,
+    "win": true,
+    "kills": 4,
+    "deaths": 4,
+    "assists": 9,
+    "gameEndedInEarlySurrender": false
+   },
+   {
+    "puuid": "PUUID-OPP-TOP",
+    "riotIdGameName": "Puuid-Opp-Top",
+    "riotIdTagline": "EUW",
+    "championName": "Garen",
+    "teamPosition": "TOP",
+    "teamId": 100,
+    "win": false,
+    "kills": 2,
+    "deaths": 6,
+    "assists": 3,
+    "gameEndedInEarlySurrender": false
+   }
+  ]
+ }
+}

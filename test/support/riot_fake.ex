@@ -11,8 +11,12 @@ defmodule ElixirLolCode.Adapters.RiotFake do
 
   Jede andere Riot-ID liefert `account.json` mit dem angefragten gameName/tagLine.
 
-  `match_ids_page/3` blättert über `match_ids.json` (`start`/`count`); mit `queue`
-  werden nur IDs geliefert, deren Match-Fixture diese `queueId` hat.
+  `match_ids_page/3` blättert über `match_ids_<puuid>.json`, sonst `match_ids.json`
+  (`start`/`count`); mit `queue` werden nur IDs geliefert, deren Match-Fixture diese
+  `queueId` hat. Für die Gegner-Steckbriefe gibt es eigene Listen für
+  `PUUID-RANK-BROKEN` (Zed Mid) und `PUUID-ENEMY-JGL` (Wukong Jungle), Matches
+  `EUW1_7100000001..06` (neuestes zuerst, 5 Siege, dann 1 Niederlage).
+  `"PUUID-MASTERY-BROKEN"` → `{:error, :rate_limited}`.
   `timeline/2` liest `timeline_<id>.json`, sonst `{:error, :not_found}`.
 
   Live-Spiel:
@@ -80,13 +84,22 @@ defmodule ElixirLolCode.Adapters.RiotFake do
   end
 
   @impl true
-  def match_ids_page(_puuid, _region, page_opts) do
+  def match_ids_page("PUUID-MASTERY-BROKEN", _region, _page_opts), do: {:error, :rate_limited}
+
+  def match_ids_page(puuid, _region, page_opts) do
     start = Map.get(page_opts, :start, 0)
     count = Map.get(page_opts, :count, 20)
     queue = Map.get(page_opts, :queue)
 
-    with {:ok, ids} <- fixture("match_ids.json") do
+    with {:ok, ids} <- match_ids_fixture(puuid) do
       {:ok, ids |> Enum.filter(&in_queue?(&1, queue)) |> Enum.drop(start) |> Enum.take(count)}
+    end
+  end
+
+  defp match_ids_fixture(puuid) do
+    case fixture("match_ids_#{puuid}.json") do
+      {:error, :not_found} -> fixture("match_ids.json")
+      found -> found
     end
   end
 
