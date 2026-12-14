@@ -42,7 +42,40 @@
       "jungleMinionsKilled": 0
      }
     },
-    "events": []
+    "events": [
+     {
+      "type": "ITEM_PURCHASED",
+      "timestamp": 1000,
+      "participantId": 1,
+      "itemId": 1056
+     },
+     {
+      "type": "ITEM_PURCHASED",
+      "timestamp": 1200,
+      "participantId": 1,
+      "itemId": 2003
+     },
+     {
+      "type": "ITEM_PURCHASED",
+      "timestamp": 1300,
+      "participantId": 1,
+      "itemId": 2003
+     },
+     {
+      "type": "ITEM_PURCHASED",
+      "timestamp": 1400,
+      "participantId": 2,
+      "itemId": 1055
+     },
+     {
+      "type": "ITEM_UNDO",
+      "timestamp": 1500,
+      "participantId": 1,
+      "beforeId": 2003,
+      "afterId": 0,
+      "goldGain": 50
+     }
+    ]
    },
    {
     "timestamp": 300000,
@@ -68,6 +101,41 @@
     },
     "events": [
      {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 60000,
+      "participantId": 1,
+      "skillSlot": 1,
+      "levelUpType": "NORMAL"
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 60500,
+      "participantId": 2,
+      "skillSlot": 1,
+      "levelUpType": "NORMAL"
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 110000,
+      "participantId": 1,
+      "skillSlot": 2,
+      "levelUpType": "NORMAL"
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 170000,
+      "participantId": 1,
+      "skillSlot": 3,
+      "levelUpType": "NORMAL"
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 230000,
+      "participantId": 1,
+      "skillSlot": 1,
+      "levelUpType": "NORMAL"
+     },
+     {
       "type": "CHAMPION_KILL",
       "timestamp": 250000,
       "killerId": 1,
@@ -77,6 +145,12 @@
        "x": 7200,
        "y": 7400
       }
+     },
+     {
+      "type": "ITEM_PURCHASED",
+      "timestamp": 280000,
+      "participantId": 1,
+      "itemId": 1058
      }
     ]
    },
@@ -102,7 +176,54 @@
       "jungleMinionsKilled": 0
      }
     },
-    "events": []
+    "events": [
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 320000,
+      "participantId": 1,
+      "skillSlot": 1,
+      "levelUpType": "NORMAL"
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 380000,
+      "participantId": 1,
+      "skillSlot": 4,
+      "levelUpType": "NORMAL"
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 430000,
+      "participantId": 1,
+      "skillSlot": 1,
+      "levelUpType": "NORMAL"
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 500000,
+      "participantId": 1,
+      "skillSlot": 3,
+      "levelUpType": "NORMAL"
+     },
+     {
+      "type": "ITEM_PURCHASED",
+      "timestamp": 540000,
+      "participantId": 1,
+      "itemId": 3020
+     },
+     {
+      "type": "ITEM_PURCHASED",
+      "timestamp": 590000,
+      "participantId": 1,
+      "itemId": 4645
+     },
+     {
+      "type": "ITEM_SOLD",
+      "timestamp": 595000,
+      "participantId": 1,
+      "itemId": 1056
+     }
+    ]
    },
    {
     "timestamp": 900000,
@@ -128,6 +249,20 @@
     },
     "events": [
      {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 610000,
+      "participantId": 1,
+      "skillSlot": 1,
+      "levelUpType": "NORMAL"
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 680000,
+      "participantId": 1,
+      "skillSlot": 3,
+      "levelUpType": "NORMAL"
+     },
+     {
       "type": "CHAMPION_KILL",
       "timestamp": 700000,
       "killerId": 2,
@@ -139,6 +274,26 @@
       }
      },
      {
+      "type": "ITEM_PURCHASED",
+      "timestamp": 700000,
+      "participantId": 1,
+      "itemId": 1058
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 720000,
+      "participantId": 1,
+      "skillSlot": 4,
+      "levelUpType": "NORMAL"
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 760000,
+      "participantId": 1,
+      "skillSlot": 3,
+      "levelUpType": "NORMAL"
+     },
+     {
       "type": "CHAMPION_KILL",
       "timestamp": 800000,
       "killerId": 1,
@@ -148,6 +303,31 @@
        "x": 8100,
        "y": 7900
       }
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "timestamp": 820000,
+      "participantId": 1,
+      "skillSlot": 3,
+      "levelUpType": "NORMAL"
+     },
+     {
+      "type": "ITEM_PURCHASED",
+      "timestamp": 850000,
+      "participantId": 1,
+      "itemId": 3157
+     },
+     {
+      "type": "ITEM_PURCHASED",
+      "timestamp": 890000,
+      "participantId": 1,
+      "itemId": 3089
+     },
+     {
+      "type": "ITEM_DESTROYED",
+      "timestamp": 890000,
+      "participantId": 1,
+      "itemId": 1058
      }
     ]
    }

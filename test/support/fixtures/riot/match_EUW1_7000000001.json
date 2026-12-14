@@ -55,6 +55,63 @@
      "riftHeraldTakedowns": 0,
      "turretTakedowns": 3,
      "visionScorePerMinute": 1.01
+    },
+    "perks": {
+     "statPerks": {
+      "defense": 5011,
+      "flex": 5008,
+      "offense": 5005
+     },
+     "styles": [
+      {
+       "description": "primaryStyle",
+       "style": 8100,
+       "selections": [
+        {
+         "perk": 8112,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        },
+        {
+         "perk": 8139,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        },
+        {
+         "perk": 8138,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        },
+        {
+         "perk": 8135,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        }
+       ]
+      },
+      {
+       "description": "subStyle",
+       "style": 8200,
+       "selections": [
+        {
+         "perk": 8226,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        },
+        {
+         "perk": 8210,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        }
+       ]
+      }
+     ]
     }
    },
    {
@@ -95,6 +152,63 @@
      "riftHeraldTakedowns": 1,
      "turretTakedowns": 1,
      "visionScorePerMinute": 0.8
+    },
+    "perks": {
+     "statPerks": {
+      "defense": 5011,
+      "flex": 5008,
+      "offense": 5005
+     },
+     "styles": [
+      {
+       "description": "primaryStyle",
+       "style": 8000,
+       "selections": [
+        {
+         "perk": 8010,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        },
+        {
+         "perk": 9111,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        },
+        {
+         "perk": 9104,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        },
+        {
+         "perk": 8299,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        }
+       ]
+      },
+      {
+       "description": "subStyle",
+       "style": 8100,
+       "selections": [
+        {
+         "perk": 8143,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        },
+        {
+         "perk": 8135,
+         "var1": 0,
+         "var2": 0,
+         "var3": 0
+        }
+       ]
+      }
+     ]
     }
    }
   ],
