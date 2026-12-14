@@ -11,21 +11,35 @@ defmodule ElixirLolCode.Adapters.DDragonHttp do
   @base_url "https://ddragon.leagueoflegends.com"
 
   @impl true
-  def champions(version) do
+  def champions(version), do: fetch(version, "champion.json", &is_map/1)
+
+  @impl true
+  def items(version), do: fetch(version, "item.json", &is_map/1)
+
+  @impl true
+  def runes(version), do: fetch(version, "runesReforged.json", &is_list/1)
+
+  @impl true
+  def summoner_spells(version), do: fetch(version, "summoner.json", &is_map/1)
+
+  defp fetch(version, file, valid_body?) do
     [
       base_url: @base_url,
-      url: "/cdn/#{URI.encode(version, &URI.char_unreserved?/1)}/data/de_DE/champion.json",
+      url: "/cdn/#{URI.encode(version, &URI.char_unreserved?/1)}/data/de_DE/#{file}",
       receive_timeout: 5_000,
       max_retries: 1
     ]
     |> Keyword.merge(configured_req_options())
     |> Req.new()
     |> Req.request()
-    |> map_result()
+    |> map_result(valid_body?)
   end
 
-  defp map_result({:ok, %Req.Response{status: 200, body: body}}) when is_map(body),
-    do: {:ok, body}
+  defp map_result({:ok, %Req.Response{status: 200, body: body}} = result, valid_body?) do
+    if valid_body?.(body), do: {:ok, body}, else: map_result(result)
+  end
+
+  defp map_result(result, _valid_body?), do: map_result(result)
 
   defp map_result({:ok, %Req.Response{status: 404}}), do: {:error, :not_found}
   defp map_result({:ok, %Req.Response{status: status}}), do: {:error, {:http_error, status}}
