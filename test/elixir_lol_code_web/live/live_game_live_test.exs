@@ -86,4 +86,15 @@ defmodule ElixirLolCodeWeb.LiveGameLiveTest do
     {_view, _html, rendered} = render_live(conn, "/summoners/euw1/Missing-EUW/live")
     assert rendered =~ "Beschwörer nicht gefunden"
   end
+
+  test "the profile header links to the live game", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/summoners/euw1/Faker Fan-EUW")
+    with_log(fn -> render_async(view) end)
+
+    assert has_element?(
+             view,
+             ~s|#live-game-link[href="/summoners/euw1/Faker%20Fan-EUW/live"]|,
+             "Live-Spiel"
+           )
+  end
 end
