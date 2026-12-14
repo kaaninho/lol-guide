@@ -1,0 +1,124 @@
+defmodule ElixirLolCodeWeb.ItemAdviceLiveTest do
+  # Globale Fakes (LiveClient, Memory-Stores, StaticData-Cache) → nicht async.
+  use ElixirLolCodeWeb.ConnCase, async: false
+
+  import Phoenix.LiveViewTest
+  import ExUnit.CaptureLog
+
+  alias ElixirLolCode.Adapters.{BuildStoreMemory, LiveClientFake, MatchStoreMemory}
+  alias ElixirLolCode.Builds.PlayerBuild
+  alias ElixirLolCode.StaticData
+  alias ElixirLolCodeWeb.ItemAdviceComponents
+
+  @path "/summoners/euw1/Faker Fan-EUW/live"
+
+  setup do
+    MatchStoreMemory.reset()
+    BuildStoreMemory.reset()
+    LiveClientFake.reset()
+    StaticData.clear_cache()
+
+    on_exit(fn ->
+      LiveClientFake.reset()
+      StaticData.clear_cache()
+    end)
+  end
+
+  defp store_builds do
+    builds =
+      for n <- 1..3 do
+        %PlayerBuild{
+          match_id: "EUW1_#{n}",
+          puuid: "PUUID-ME",
+          champion_name: "Ahri",
+          win: true,
+          patch: "16.24",
+          item_purchases: [6655, 4645, 3089]
+        }
+      end
+
+    :ok = BuildStoreMemory.store_builds(builds)
+  end
+
+  # Seite öffnen, Spectator-Spiel laden, dann einen Poll auslösen und abwarten.
+  defp open_and_poll(conn) do
+    {:ok, view, _html} = live(conn, @path)
+    with_log(fn -> render_async(view, 2_000) end)
+    send(view.pid, :item_advice_poll)
+    with_log(fn -> render_async(view, 2_000) end)
+    view
+  end
+
+  test "shows the next item, what to buy now and the hints", %{conn: conn} do
+    store_builds()
+    view = open_and_poll(conn)
+
+    assert has_element?(view, "#item-advice-gold", "1.300 Gold")
+    assert has_element?(view, "#item-advice-next", "Rabadons Todeshaube")
+    assert has_element?(view, "#item-advice-next", "3 Spiele")
+    assert has_element?(view, ~s|#item-advice-next img[src$="/img/item/3089.png"]|)
+
+    assert has_element?(
+             view,
+             "#item-advice-buy-now",
+             "Mit 1.300 Gold: Explosionszauberstab (850)"
+           )
+
+    assert has_element?(view, "#item-advice-buy-now", "kostet dich noch 2.400 Gold")
+    assert has_element?(view, "#item-hint-anti_heal", "Anti-Heilung: Vergessenheitskugel (800)")
+    assert has_element?(view, "#item-hint-anti_heal", "Wukong und Naafiri (Lebensraub-Items)")
+  end
+
+  test "without own games there is no recommendation but the hints stay", %{conn: conn} do
+    view = open_and_poll(conn)
+
+    assert has_element?(view, "#item-advice-no-data", "Ahri")
+    refute has_element?(view, "#item-advice-buy-now")
+    assert has_element?(view, "#item-hint-anti_heal")
+  end
+
+  test "no game on this PC", %{conn: conn} do
+    LiveClientFake.put_response({:error, :not_in_game})
+    view = open_and_poll(conn)
+
+    assert has_element?(
+             view,
+             "#item-advice-not-in-game",
+             "Live-Daten erst sichtbar, wenn das Spiel auf diesem PC läuft."
+           )
+
+    refute has_element?(view, "#item-advice-live")
+  end
+
+  test "someone else is playing on this PC", %{conn: conn} do
+    store_builds()
+    raw = put_in(LiveClientFake.fixture(), ["activePlayer", "riotId"], "Enemy Mid#EUW")
+    LiveClientFake.put_response({:ok, raw})
+    view = open_and_poll(conn)
+
+    assert has_element?(view, "#item-advice-other-player", "Enemy Mid#EUW")
+    refute has_element?(view, "#item-advice-live")
+  end
+
+  test "unreadable live data shows an error state", %{conn: conn} do
+    LiveClientFake.put_response({:error, {:http_error, 500}})
+    view = open_and_poll(conn)
+    assert has_element?(view, "#item-advice-error")
+  end
+
+  test "no section when the summoner is not in a game", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/summoners/euw1/Offline-EUW/live")
+    with_log(fn -> render_async(view, 2_000) end)
+    send(view.pid, :item_advice_poll)
+    render(view)
+
+    refute has_element?(view, "#item-advice")
+  end
+
+  test "gold/1 formats thousands with dots" do
+    assert ItemAdviceComponents.gold(850) == "850"
+    assert ItemAdviceComponents.gold(1300) == "1.300"
+    assert ItemAdviceComponents.gold(1_234_567) == "1.234.567"
+    assert ItemAdviceComponents.gold(nil) == "–"
+  end
+end

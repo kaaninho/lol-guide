@@ -1,0 +1,110 @@
+defmodule ElixirLolCodeWeb.ItemAdvicePoller do
+  @moduledoc """
+  Polling der Live Client Data API für die Live-Spiel-Seite, als LiveView-Hooks
+  (`attach/1` im `mount`), damit `LiveGameLive` nur einen Einhängepunkt braucht.
+
+  Erwartet die Assigns `:riot_id` und `:game` (`AsyncResult` mit `LiveGame.Game`).
+  Setzt `:item_advice` auf einen Zustand:
+
+    * `:waiting` – noch nichts abgefragt / Spiel (Spectator) lädt noch
+    * `:not_in_game` – auf diesem PC läuft kein Spiel
+    * `{:other_player, riot_id | nil}` – am PC spielt jemand anderes
+    * `{:ok, ItemAdvice.Advice.t()}` | `{:error, reason}`
+
+  Intervalle: #{3}s mit laufendem Spiel des Spielers am PC, sonst #{15}s; solange das
+  Spectator-Spiel noch lädt, 1 s. Nur verbunden (kein Polling beim statischen Render).
+  """
+
+  import Phoenix.Component, only: [assign: 3]
+  import Phoenix.LiveView, only: [attach_hook: 4, connected?: 1, start_async: 3]
+
+  alias ElixirLolCode.{ItemAdvice, LiveClient}
+  alias Phoenix.LiveView.AsyncResult
+
+  @poll :item_advice_poll
+  @fast_ms 3_000
+  @slow_ms 15_000
+  @loading_ms 1_000
+
+  @spec attach(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  def attach(socket) do
+    socket
+    |> assign(:item_advice, :waiting)
+    |> assign(:item_advice_timer, nil)
+    |> assign(:item_advice_prepared, false)
+    |> attach_hook(:item_advice_info, :handle_info, &handle_info/2)
+    |> attach_hook(:item_advice_async, :handle_async, &handle_async/3)
+    |> then(&if(connected?(&1), do: schedule(&1, @loading_ms), else: &1))
+  end
+
+  defp handle_info(@poll, socket), do: {:halt, poll(socket)}
+  defp handle_info(_message, socket), do: {:cont, socket}
+
+  defp handle_async(:item_advice, result, socket) do
+    state =
+      case result do
+        {:ok, state} -> state
+        {:exit, reason} -> {:error, {:exit, reason}}
+      end
+
+    socket =
+      socket
+      |> assign(:item_advice, state)
+      |> assign(:item_advice_prepared, socket.assigns.item_advice_prepared or ok?(state))
+      |> schedule(if ok?(state), do: @fast_ms, else: @slow_ms)
+
+    {:halt, socket}
+  end
+
+  defp handle_async(_name, _result, socket), do: {:cont, socket}
+
+  defp poll(socket) do
+    socket = cancel_timer(socket)
+
+    case socket.assigns.game do
+      %AsyncResult{ok?: true, result: %{me: %{puuid: puuid}}} when is_binary(puuid) ->
+        riot_id = socket.assigns.riot_id
+        prepared? = socket.assigns.item_advice_prepared
+        start_async(socket, :item_advice, fn -> fetch(riot_id, puuid, prepared?) end)
+
+      %AsyncResult{loading: loading} when loading != nil ->
+        schedule(socket, @loading_ms)
+
+      _no_game ->
+        schedule(socket, @slow_ms)
+    end
+  end
+
+  defp fetch(riot_id, puuid, prepared?) do
+    case LiveClient.snapshot() do
+      {:ok, snapshot} ->
+        if LiveClient.belongs_to?(snapshot, riot_id) do
+          unless prepared?, do: ItemAdvice.prepare(puuid)
+          ItemAdvice.advise(puuid, snapshot)
+        else
+          {:other_player, snapshot.active_riot_id}
+        end
+
+      {:error, :not_in_game} ->
+        :not_in_game
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp ok?({:ok, _advice}), do: true
+  defp ok?(_state), do: false
+
+  defp schedule(socket, ms) do
+    socket = cancel_timer(socket)
+    assign(socket, :item_advice_timer, Process.send_after(self(), @poll, ms))
+  end
+
+  defp cancel_timer(%{assigns: %{item_advice_timer: ref}} = socket) when is_reference(ref) do
+    Process.cancel_timer(ref)
+    assign(socket, :item_advice_timer, nil)
+  end
+
+  defp cancel_timer(socket), do: socket
+end
