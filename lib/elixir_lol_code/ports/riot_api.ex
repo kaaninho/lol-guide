@@ -51,6 +51,22 @@ defmodule ElixirLolCode.Ports.RiotApi do
   @doc "match-v5 Timeline: `/lol/match/v5/matches/{matchId}/timeline` (regional)."
   @callback timeline(match_id :: String.t(), region :: String.t()) :: result(map())
 
+  @doc """
+  spectator-v5 laufendes Spiel: `/lol/spectator/v5/active-games/by-summoner/{puuid}`
+  (Plattform). Ist der Spieler gerade nicht im Spiel, liefert Riot 404 → `{:error, :not_found}`.
+  """
+  @callback active_game(puuid :: String.t(), platform :: String.t()) :: result(map())
+
+  @doc """
+  champion-mastery-v4 Top-Champions:
+  `/lol/champion-mastery/v4/champion-masteries/by-puuid/{puuid}/top?count=` (Plattform).
+  """
+  @callback champion_masteries_top(
+              puuid :: String.t(),
+              platform :: String.t(),
+              count :: pos_integer()
+            ) :: result([map()])
+
   @doc "Der konfigurierte Adapter."
   @spec impl() :: module()
   def impl, do: Application.fetch_env!(:elixir_lol_code, :riot_api)

@@ -53,6 +53,11 @@ defmodule ElixirLolCode.SyncTest do
         error -> {:error, error}
       end
     end
+
+    @impl true
+    def active_game(p, pl), do: RiotFake.active_game(p, pl)
+    @impl true
+    def champion_masteries_top(p, pl, c), do: RiotFake.champion_masteries_top(p, pl, c)
   end
 
   setup do

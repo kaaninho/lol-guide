@@ -49,6 +49,13 @@ defmodule ElixirLolCode.Adapters.RiotRateLimited do
   @impl true
   def timeline(match_id, region), do: limited(region, :timeline, [match_id, region])
 
+  @impl true
+  def active_game(puuid, platform), do: limited(platform, :active_game, [puuid, platform])
+
+  @impl true
+  def champion_masteries_top(puuid, platform, count),
+    do: limited(platform, :champion_masteries_top, [puuid, platform, count])
+
   defp limited(host, fun, args) do
     key = host |> to_string() |> String.downcase()
     limiter = Keyword.get(config(), :limiter, RateLimiter)

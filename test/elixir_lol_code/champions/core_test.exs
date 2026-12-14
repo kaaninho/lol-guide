@@ -19,6 +19,29 @@ defmodule ElixirLolCode.Champions.CoreTest do
     assert Core.names_from_champion_json(nil) == %{}
   end
 
+  test "ids_by_key/1 maps numeric keys to ids and skips broken entries" do
+    raw = %{
+      "data" => %{
+        "Ahri" => %{"id" => "Ahri", "key" => "103", "name" => "Ahri"},
+        "MonkeyKing" => %{"id" => "MonkeyKing", "key" => "62", "name" => "Wukong"},
+        "NoKey" => %{"id" => "NoKey", "name" => "No Key"},
+        "IntKey" => %{"id" => "IntKey", "key" => 5}
+      }
+    }
+
+    assert Core.ids_by_key(raw) == %{"103" => "Ahri", "62" => "MonkeyKing"}
+    assert Core.ids_by_key(%{"oops" => 1}) == %{}
+    assert Core.ids_by_key(nil) == %{}
+  end
+
+  test "id_for_key/2 accepts integer and string keys" do
+    ids = %{"103" => "Ahri"}
+    assert Core.id_for_key(ids, 103) == "Ahri"
+    assert Core.id_for_key(ids, "103") == "Ahri"
+    assert Core.id_for_key(ids, 1) == nil
+    assert Core.id_for_key(ids, nil) == nil
+  end
+
   test "display_name/2 prefers Data Dragon, else humanizes the id" do
     assert Core.display_name(@names, "MonkeyKing") == "Wukong"
     assert Core.display_name(@names, "Chogath") == "Cho'Gath"

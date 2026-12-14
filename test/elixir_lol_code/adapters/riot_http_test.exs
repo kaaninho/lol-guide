@@ -133,6 +133,36 @@ defmodule ElixirLolCode.Adapters.RiotHttpTest do
       assert {:error, :not_found} = RiotHttp.timeline("EUW1_123", "europe")
     end
 
+    test "active_game uses the spectator-v5 endpoint on the platform host" do
+      Req.Test.expect(RiotHttp, fn conn ->
+        assert conn.host == "euw1.api.riotgames.com"
+        assert conn.request_path == "/lol/spectator/v5/active-games/by-summoner/abc-123"
+        assert Plug.Conn.get_req_header(conn, "x-riot-token") == [@api_key]
+        Req.Test.json(conn, %{"gameId" => 1, "participants" => []})
+      end)
+
+      assert {:ok, %{"gameId" => 1}} = RiotHttp.active_game("abc-123", "euw1")
+    end
+
+    test "active_game maps 404 (not in game) to :not_found" do
+      Req.Test.expect(RiotHttp, &status(&1, 404))
+      assert {:error, :not_found} = RiotHttp.active_game("abc-123", "euw1")
+    end
+
+    test "champion_masteries_top sends count to the platform host" do
+      Req.Test.expect(RiotHttp, fn conn ->
+        assert conn.host == "kr.api.riotgames.com"
+
+        assert conn.request_path ==
+                 "/lol/champion-mastery/v4/champion-masteries/by-puuid/abc-123/top"
+
+        assert conn.query_string == "count=3"
+        Req.Test.json(conn, [%{"championId" => 103, "championPoints" => 1000}])
+      end)
+
+      assert {:ok, [%{"championId" => 103}]} = RiotHttp.champion_masteries_top("abc-123", "kr", 3)
+    end
+
     test "match fetches a single match" do
       Req.Test.expect(RiotHttp, fn conn ->
         assert conn.host == "europe.api.riotgames.com"

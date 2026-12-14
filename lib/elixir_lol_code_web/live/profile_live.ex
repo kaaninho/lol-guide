@@ -153,6 +153,15 @@ defmodule ElixirLolCodeWeb.ProfileLive do
       >
         Erkenntnisse
       </.link>
+      <.link
+        id="live-game-link"
+        navigate={
+          ~p"/summoners/#{@profile.platform}/#{"#{@profile.game_name}-#{@profile.tag_line}"}/live"
+        }
+        class="shrink-0 rounded-lg border border-emerald-500/60 px-4 py-2 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/10"
+      >
+        Live-Spiel
+      </.link>
     </section>
     """
   end

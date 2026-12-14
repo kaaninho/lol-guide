@@ -15,6 +15,12 @@ defmodule ElixirLolCode.ChampionsTest do
     assert Champions.names("16.24.1") == Champions.names("16.24.1")
   end
 
+  test "ids_by_key/1 maps numeric keys to ids from the same cached champion.json" do
+    assert %{"103" => "Ahri", "62" => "MonkeyKing"} = Champions.ids_by_key("16.24.1")
+    assert Champions.id_for_key(Champions.ids_by_key("16.24.1"), 31) == "Chogath"
+    assert Champions.ids_by_key("0.0.0") == %{}
+  end
+
   test "names/1 returns an empty map when Data Dragon fails" do
     assert Champions.names("0.0.0") == %{}
     assert Champions.display_name(Champions.names("0.0.0"), "AurelionSol") == "Aurelion Sol"

@@ -14,6 +14,16 @@ defmodule ElixirLolCode.Adapters.RiotFake do
   `match_ids_page/3` blättert über `match_ids.json` (`start`/`count`); mit `queue`
   werden nur IDs geliefert, deren Match-Fixture diese `queueId` hat.
   `timeline/2` liest `timeline_<id>.json`, sonst `{:error, :not_found}`.
+
+  Live-Spiel:
+
+    * `active_game/2` liest `active_game_<puuid>.json`, sonst `{:error, :not_found}`
+      (= nicht im Spiel). gameName `"Offline"` → PUUID `"PUUID-OFFLINE"` (nicht im Spiel),
+      gameName `"LiveLimited"` → PUUID `"PUUID-LIVE-LIMITED"` (`active_game` → `:rate_limited`).
+    * `champion_masteries_top/3` liefert die ersten `count` Einträge aus
+      `champion_masteries.json` (mit der angefragten PUUID).
+    * PUUID `"PUUID-RANK-BROKEN"` → league-v4 `{:http_error, 500}`,
+      `"PUUID-UNRANKED"` → `[]`, `"PUUID-MASTERY-BROKEN"` → Mastery `{:http_error, 500}`.
   """
 
   @behaviour ElixirLolCode.Ports.RiotApi
@@ -25,6 +35,14 @@ defmodule ElixirLolCode.Adapters.RiotFake do
   def account_by_riot_id("Limited", _tag_line, _region), do: {:error, :rate_limited}
   def account_by_riot_id("Broken", _tag_line, _region), do: {:error, {:http_error, 500}}
 
+  def account_by_riot_id("Offline", tag_line, _region),
+    do: {:ok, %{"puuid" => "PUUID-OFFLINE", "gameName" => "Offline", "tagLine" => tag_line}}
+
+  def account_by_riot_id("LiveLimited", tag_line, _region),
+    do:
+      {:ok,
+       %{"puuid" => "PUUID-LIVE-LIMITED", "gameName" => "LiveLimited", "tagLine" => tag_line}}
+
   def account_by_riot_id(game_name, tag_line, _region) do
     with {:ok, account} <- fixture("account.json") do
       {:ok, Map.merge(account, %{"gameName" => game_name, "tagLine" => tag_line})}
@@ -35,6 +53,8 @@ defmodule ElixirLolCode.Adapters.RiotFake do
   def summoner_by_puuid(_puuid, _platform), do: fixture("summoner.json")
 
   @impl true
+  def league_entries_by_puuid("PUUID-RANK-BROKEN", _platform), do: {:error, {:http_error, 500}}
+  def league_entries_by_puuid("PUUID-UNRANKED", _platform), do: {:ok, []}
   def league_entries_by_puuid(_puuid, _platform), do: fixture("league_entries.json")
 
   @impl true
@@ -74,4 +94,18 @@ defmodule ElixirLolCode.Adapters.RiotFake do
 
   @impl true
   def timeline(match_id, _region), do: fixture("timeline_#{match_id}.json")
+
+  @impl true
+  def active_game("PUUID-LIVE-LIMITED", _platform), do: {:error, :rate_limited}
+  def active_game(puuid, _platform), do: fixture("active_game_#{puuid}.json")
+
+  @impl true
+  def champion_masteries_top("PUUID-MASTERY-BROKEN", _platform, _count),
+    do: {:error, {:http_error, 500}}
+
+  def champion_masteries_top(puuid, _platform, count) do
+    with {:ok, masteries} <- fixture("champion_masteries.json") do
+      {:ok, masteries |> Enum.take(count) |> Enum.map(&Map.put(&1, "puuid", puuid))}
+    end
+  end
 end
