@@ -2,8 +2,8 @@ defmodule ElixirLolCodeWeb.ProfileLive do
   @moduledoc "Profilseite eines Beschwörers (lädt asynchron über die Shell)."
   use ElixirLolCodeWeb, :live_view
 
-  alias ElixirLolCode.Profiles
-  alias ElixirLolCodeWeb.{DDragon, SummonerPath}
+  alias ElixirLolCode.{Profiles, Sync}
+  alias ElixirLolCodeWeb.{DDragon, SummonerPath, SyncPanelComponent}
 
   @impl true
   def mount(%{"platform" => platform, "riot_id" => slug}, _session, socket) do
@@ -18,10 +18,22 @@ defmodule ElixirLolCodeWeb.ProfileLive do
      |> assign(:version, DDragon.default_version())
      |> assign_async(:profile, fn ->
        case Profiles.fetch_profile(riot_id, platform) do
-         {:ok, profile} -> {:ok, %{profile: profile}}
-         {:error, reason} -> {:error, reason}
+         {:ok, profile} ->
+           # Jeder gesuchte Spieler wird gespeichert/synchronisiert (läuft im Hintergrund).
+           Sync.track(profile.puuid, profile.game_name, profile.tag_line, profile.platform)
+           {:ok, %{profile: profile}}
+
+         {:error, reason} ->
+           {:error, reason}
        end
      end)}
+  end
+
+  # Sync-Status (PubSub-Abo der SyncPanelComponent) an die Komponente weiterreichen.
+  @impl true
+  def handle_info({:sync_status, status}, socket) do
+    send_update(SyncPanelComponent, id: "sync-panel", status: status)
+    {:noreply, socket}
   end
 
   @impl true
@@ -57,6 +69,7 @@ defmodule ElixirLolCodeWeb.ProfileLive do
           <div class="space-y-6">
             <.ranked_section ranked={profile.ranked} />
             <.stats_card stats={profile.stats} version={@version} />
+            <.live_component module={SyncPanelComponent} id="sync-panel" puuid={profile.puuid} />
           </div>
           <div class="lg:col-span-2">
             <.match_list matches={profile.matches} version={@version} now={@now} />

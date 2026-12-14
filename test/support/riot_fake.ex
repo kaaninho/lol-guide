@@ -10,6 +10,10 @@ defmodule ElixirLolCode.Adapters.RiotFake do
     * gameName `"Broken"`  → `{:error, {:http_error, 500}}`
 
   Jede andere Riot-ID liefert `account.json` mit dem angefragten gameName/tagLine.
+
+  `match_ids_page/3` blättert über `match_ids.json` (`start`/`count`); mit `queue`
+  werden nur IDs geliefert, deren Match-Fixture diese `queueId` hat.
+  `timeline/2` liest `timeline_<id>.json`, sonst `{:error, :not_found}`.
   """
 
   @behaviour ElixirLolCode.Ports.RiotApi
@@ -51,10 +55,23 @@ defmodule ElixirLolCode.Adapters.RiotFake do
     end
   end
 
-  # VERTRAG – Implementierung: Sync-Agent
   @impl true
-  def match_ids_page(_puuid, _region, _page_opts), do: raise("not implemented")
+  def match_ids_page(_puuid, _region, page_opts) do
+    start = Map.get(page_opts, :start, 0)
+    count = Map.get(page_opts, :count, 20)
+    queue = Map.get(page_opts, :queue)
+
+    with {:ok, ids} <- fixture("match_ids.json") do
+      {:ok, ids |> Enum.filter(&in_queue?(&1, queue)) |> Enum.drop(start) |> Enum.take(count)}
+    end
+  end
+
+  defp in_queue?(_match_id, nil), do: true
+
+  defp in_queue?(match_id, queue) do
+    match?({:ok, %{"info" => %{"queueId" => ^queue}}}, match(match_id, nil))
+  end
 
   @impl true
-  def timeline(_match_id, _region), do: raise("not implemented")
+  def timeline(match_id, _region), do: fixture("timeline_#{match_id}.json")
 end

@@ -55,6 +55,25 @@ defmodule ElixirLolCode.Adapters.RiotHttp do
     get(region, ["lol", "match", "v5", "matches", match_id])
   end
 
+  @impl true
+  def match_ids_page(puuid, region, page_opts) do
+    params =
+      [
+        start: Map.get(page_opts, :start, 0),
+        count: Map.get(page_opts, :count),
+        queue: Map.get(page_opts, :queue),
+        startTime: Map.get(page_opts, :start_time)
+      ]
+      |> Enum.reject(fn {_key, value} -> is_nil(value) end)
+
+    get(region, ["lol", "match", "v5", "matches", "by-puuid", puuid, "ids"], params: params)
+  end
+
+  @impl true
+  def timeline(match_id, region) do
+    get(region, ["lol", "match", "v5", "matches", match_id, "timeline"])
+  end
+
   # -- HTTP ------------------------------------------------------------------
 
   defp get(host, segments, extra \\ []) do
@@ -134,11 +153,4 @@ defmodule ElixirLolCode.Adapters.RiotHttp do
     |> Application.get_env(__MODULE__, [])
     |> Keyword.get(:req_options, [])
   end
-
-  # VERTRAG – Implementierung: Sync-Agent
-  @impl true
-  def match_ids_page(_puuid, _region, _page_opts), do: raise("not implemented")
-
-  @impl true
-  def timeline(_match_id, _region), do: raise("not implemented")
 end

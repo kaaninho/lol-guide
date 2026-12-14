@@ -79,6 +79,60 @@ defmodule ElixirLolCode.Adapters.RiotHttpTest do
       assert {:ok, ["NA1_1", "NA1_2"]} = RiotHttp.match_ids_by_puuid("abc", "americas", 5)
     end
 
+    test "match_ids_page sends start, count, queue and startTime" do
+      Req.Test.expect(RiotHttp, fn conn ->
+        assert conn.host == "europe.api.riotgames.com"
+        assert conn.request_path == "/lol/match/v5/matches/by-puuid/abc/ids"
+
+        assert URI.decode_query(conn.query_string) == %{
+                 "start" => "100",
+                 "count" => "100",
+                 "queue" => "420",
+                 "startTime" => "1700000000"
+               }
+
+        Req.Test.json(conn, ["EUW1_1"])
+      end)
+
+      assert {:ok, ["EUW1_1"]} =
+               RiotHttp.match_ids_page("abc", "europe", %{
+                 start: 100,
+                 count: 100,
+                 queue: 420,
+                 start_time: 1_700_000_000
+               })
+    end
+
+    test "match_ids_page omits nil params" do
+      Req.Test.expect(RiotHttp, fn conn ->
+        assert URI.decode_query(conn.query_string) == %{"start" => "0", "count" => "20"}
+        Req.Test.json(conn, [])
+      end)
+
+      assert {:ok, []} =
+               RiotHttp.match_ids_page("abc", "europe", %{
+                 start: 0,
+                 count: 20,
+                 queue: nil,
+                 start_time: nil
+               })
+    end
+
+    test "timeline fetches the match timeline" do
+      Req.Test.expect(RiotHttp, fn conn ->
+        assert conn.host == "europe.api.riotgames.com"
+        assert conn.request_path == "/lol/match/v5/matches/EUW1_123/timeline"
+        Req.Test.json(conn, %{"info" => %{"frames" => []}})
+      end)
+
+      assert {:ok, %{"info" => %{"frames" => []}}} = RiotHttp.timeline("EUW1_123", "europe")
+    end
+
+    test "timeline maps 404" do
+      Req.Test.expect(RiotHttp, &status(&1, 404))
+      assert {:error, :not_found} = RiotHttp.timeline("EUW1_123", "europe")
+    end
+
     test "match fetches a single match" do
       Req.Test.expect(RiotHttp, fn conn ->
         assert conn.host == "europe.api.riotgames.com"

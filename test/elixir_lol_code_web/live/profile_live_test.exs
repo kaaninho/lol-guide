@@ -1,7 +1,15 @@
 defmodule ElixirLolCodeWeb.ProfileLiveTest do
-  use ElixirLolCodeWeb.ConnCase, async: true
+  # Die Profilseite trackt/synchronisiert Spieler (globaler MatchStoreMemory) → nicht async.
+  use ElixirLolCodeWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import ElixirLolCode.SyncTestHelpers
+
+  setup do
+    reset_sync!()
+    on_exit(&reset_sync!/0)
+    :ok
+  end
 
   alias ElixirLolCodeWeb.{DDragon, ProfileLive, SummonerPath}
 
