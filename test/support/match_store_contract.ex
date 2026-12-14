@@ -160,6 +160,16 @@ defmodule ElixirLolCode.MatchStoreContract do
           assert @store.raw_matches([]) == %{}
         end
 
+        test "raw_timelines/1 returns stored timelines, skips missing ones" do
+          {id1, raw1, timeline1, games1} = fixture_match(1)
+          :ok = @store.store_match(id1, raw1, timeline1, games1)
+          {id3, raw3, _timeline3, games3} = fixture_match(3)
+          :ok = @store.store_match(id3, raw3, nil, games3)
+
+          assert @store.raw_timelines([id1, id3, "EUW1_UNKNOWN"]) == %{id1 => timeline1}
+          assert @store.raw_timelines([]) == %{}
+        end
+
         test "unknown player has no games" do
           store!(fixture_match(1))
           assert @store.player_games("PUUID-NOBODY") == []

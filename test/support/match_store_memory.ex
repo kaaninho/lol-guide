@@ -36,6 +36,17 @@ defmodule ElixirLolCode.Adapters.MatchStoreMemory do
   end
 
   @impl true
+  def raw_timelines(match_ids) do
+    stored = Agent.get(__MODULE__, & &1.matches)
+
+    for id <- match_ids,
+        entry = Map.get(stored, id),
+        entry.raw_timeline not in [nil, %{}],
+        into: %{},
+        do: {id, entry.raw_timeline}
+  end
+
+  @impl true
   def stored_match_ids(match_ids) do
     stored = Agent.get(__MODULE__, & &1.matches)
     match_ids |> Enum.filter(&Map.has_key?(stored, &1)) |> MapSet.new()
