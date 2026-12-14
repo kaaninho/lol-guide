@@ -14,12 +14,16 @@ defmodule ElixirLolCode.Profiles do
     * Summoner fehlgeschlagen → `summoner: nil` (Core kommt damit zurecht)
     * Match-IDs fehlgeschlagen → keine Matches
     * einzelne Matches fehlgeschlagen → übersprungen (Logger.warning)
+
+  Nebenbei wird eine Rang-Momentaufnahme für den LP-Verlauf gespeichert
+  (`ElixirLolCode.RankHistory.record_entries/3`, best effort).
   """
 
   require Logger
 
   alias ElixirLolCode.Ports.{MatchStore, RiotApi}
   alias ElixirLolCode.Profiles.{Core, Profile}
+  alias ElixirLolCode.RankHistory
 
   @match_count 20
   @match_concurrency 4
@@ -54,6 +58,8 @@ defmodule ElixirLolCode.Profiles do
           raw_matches: raw_matches(api, Enum.take(match_ids, @match_count), region)
         })
 
+      # LP-Verlauf: Momentaufnahme speichern (nur bei Änderung, Fehler nur geloggt).
+      RankHistory.record_entries(profile.puuid, profile.ranked)
       {:ok, profile}
     end
   end
