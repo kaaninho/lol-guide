@@ -45,7 +45,23 @@ Core-Validierung: `{:error, :invalid_riot_id | :invalid_platform | :invalid_matc
   eine Zeile Zusammenfassung + kurzer Body, was und warum. Trailer:
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 - Verträge (Structs, Port-Callbacks, Core-`@spec`s) nicht ändern. Wenn nötig: im Abschlussbericht begründen.
-- Nur die eigenen Dateien anfassen; nie pushen, nie auf main committen, nie mergen.
+- Nur die eigenen Dateien anfassen; nie pushen, nie auf main committen, nie selbst nach main mergen
+  (die Integration macht der Koordinator, siehe unten).
+
+## Git-Historie: linear, ein Merge-Commit pro Feature
+main hat eine LINEARE Historie aus Feature-"Blasen": jedes Feature (auch Fixes und Doku) ist
+eine Reihe von Commits auf einem eigenen Branch, die mit genau einem Merge-Commit auf main landet.
+So sieht man in `git log --graph`, welche Commits zu welchem Feature gehören.
+
+- Branch-Namen: `feat/<thema>`, `fix/<thema>`, `docs/<thema>`, `chore/<thema>`; immer von der aktuellen main abzweigen.
+- NIE main oder andere Branches in einen Feature-Branch mergen. Neuen Stand von main holen = `git rebase main`.
+  Braucht ein Feature ein anderes, wird erst das andere nach main integriert, dann rebased.
+- Integration (Koordinator): erst den Branch auf main rebasen, Tests grün, dann
+  `git switch main && git merge --no-ff <branch>` (Message `Merge branch '<branch>'` + eine Zeile, was das Feature bringt).
+  Kein Fast-Forward, kein Squash, kein Merge eines nicht rebasten Branches.
+- Ergebnis-Check: `git log --graph --oneline` zeigt eine gerade Linie auf main, jede Blase zweigt
+  vom direkt vorherigen Merge-Commit ab.
+- Nach der Integration den Feature-Branch und seinen Worktree löschen.
 
 ## Riot-Endpunkte
 - account-v1 (regional: europe/americas/asia/sea): `/riot/account/v1/accounts/by-riot-id/{gameName}/{tagLine}`
