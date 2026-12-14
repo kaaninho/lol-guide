@@ -1,0 +1,274 @@
+defmodule ElixirLolCode.ItemAdvice.CoreTest do
+  use ExUnit.Case, async: true
+
+  alias ElixirLolCode.Adapters.{GameDataFake, LiveClientFake}
+  alias ElixirLolCode.Builds.PlayerBuild
+  alias ElixirLolCode.ItemAdvice.{Advice, Core, Hint, Purchase}
+  alias ElixirLolCode.LiveClient.Core, as: LiveCore
+  alias ElixirLolCode.LiveClient.{Player, Snapshot}
+  alias ElixirLolCode.StaticData.Core, as: StaticCore
+
+  @ludens 6655
+  @shadowflame 4645
+  @rabadon 3089
+  @zhonya 3157
+  @rod 1058
+  @wand 1026
+  @tome 1052
+  @orb 3916
+
+  setup_all do
+    {:ok, raw_items} = GameDataFake.items("16.24.1")
+    {:ok, raw_champions} = GameDataFake.champions("16.24.1")
+
+    %{
+      items: StaticCore.items_from_item_json(raw_items),
+      champions: StaticCore.champions_from_json(raw_champions)
+    }
+  end
+
+  defp build(n, purchases, win, champion \\ "Ahri") do
+    %PlayerBuild{
+      match_id: "EUW1_#{n}",
+      puuid: "PUUID-ME",
+      champion_name: champion,
+      win: win,
+      patch: "16.24",
+      item_purchases: purchases
+    }
+  end
+
+  defp player(champion_id, items \\ [], name \\ nil) do
+    %Player{
+      team: :chaos,
+      champion_id: champion_id,
+      champion_name: name || champion_id,
+      items: items
+    }
+  end
+
+  defp paths(builds, items) do
+    for b <- builds, do: {ElixirLolCode.Builds.Core.finished_items(b, items), b.win}
+  end
+
+  describe "next_item_rows/4" do
+    test "prefix paths (order-insensitive) ranked by cautious win rate", %{items: items} do
+      builds =
+        for(n <- 1..3, do: build(n, [1056, @ludens, 3020, @shadowflame, @rabadon], true)) ++
+          [
+            build(4, [@shadowflame, @ludens, @zhonya], true),
+            build(5, [@shadowflame, @ludens, @zhonya], false),
+            build(6, [@shadowflame, @ludens, @zhonya], false),
+            build(7, [@ludens, @zhonya, @shadowflame], true),
+            build(8, [@ludens], true)
+          ]
+
+      assert {:win_rate, [rabadon, zhonya]} =
+               Core.next_item_rows(paths(builds, items), [@shadowflame, @ludens], items)
+
+      assert %{key: @rabadon, label: "Rabadons Todeshaube", games: 3, wins: 3, low_sample: false} =
+               rabadon
+
+      assert rabadon.win_rate == 100.0
+      assert rabadon.confidence > zhonya.confidence
+      assert %{key: @zhonya, games: 3, wins: 1} = zhonya
+    end
+
+    test "trusted candidates come before low-sample ones", %{items: items} do
+      builds =
+        for(n <- 1..3, do: build(n, [@ludens, @zhonya], n != 1)) ++
+          [build(4, [@ludens, @rabadon], true)]
+
+      assert {:win_rate, [%{key: @zhonya}, %{key: @rabadon, low_sample: true}]} =
+               Core.next_item_rows(paths(builds, items), [@ludens], items)
+    end
+
+    test "too few games: the most frequent next step", %{items: items} do
+      builds = [
+        build(1, [@ludens, @zhonya], false),
+        build(2, [@ludens, @zhonya], false),
+        build(3, [@ludens, @rabadon], true)
+      ]
+
+      assert {:frequency, [%{key: @zhonya, games: 2}, %{key: @rabadon}]} =
+               Core.next_item_rows(paths(builds, items), [@ludens], items)
+    end
+
+    test "no matching start: paths containing the owned items, then popular items",
+         %{items: items} do
+      builds = [
+        build(1, [@ludens, @zhonya, @shadowflame], true),
+        build(2, [@rabadon, @ludens], true),
+        build(3, [@rabadon, @shadowflame], false)
+      ]
+
+      assert {:relaxed, [%{key: @ludens, games: 1}]} =
+               Core.next_item_rows(paths(builds, items), [@zhonya], items)
+
+      assert {:popular, [%{key: @ludens, games: 2, wins: 2} | _]} =
+               Core.next_item_rows(paths(builds, items), [@orb], items)
+
+      assert {:none, []} = Core.next_item_rows([], [], items)
+    end
+
+    test "no owned items: first items of the paths", %{items: items} do
+      builds = for n <- 1..3, do: build(n, [@ludens, @zhonya], true)
+
+      assert {:win_rate, [%{key: @ludens, games: 3}]} =
+               Core.next_item_rows(paths(builds, items), [], items)
+    end
+  end
+
+  describe "purchase_plan/4" do
+    test "own components are credited, the rest is bought greedily", %{items: items} do
+      # Rabadon = 1550 + Stab (besessen) + Zauberstab 850
+      assert {2400, false, [%Purchase{item_id: @wand, name: "Explosionszauberstab", cost: 850}]} =
+               Core.purchase_plan(@rabadon, [@ludens, @rod], 1300, items)
+
+      assert {2400, true, [%Purchase{item_id: @rabadon, cost: 2400}]} =
+               Core.purchase_plan(@rabadon, [@rod], 2400, items)
+
+      assert {3600, false, []} = Core.purchase_plan(@rabadon, [], 300, items)
+    end
+
+    test "largest component first, then what still fits", %{items: items} do
+      assert {3200, false, [%Purchase{item_id: @rod, cost: 1200}]} =
+               Core.purchase_plan(@shadowflame, [], 1500, items)
+
+      assert {3200, false, [%Purchase{item_id: @rod}, %Purchase{item_id: @tome}]} =
+               Core.purchase_plan(@shadowflame, [], 1650, items)
+    end
+
+    test "too expensive components are split into their sub-components" do
+      items = %{
+        1 => %{name: "A", gold: 1200, base: 500, from: [2]},
+        2 => %{name: "B", gold: 700, base: 300, from: [3]},
+        3 => %{name: "C", gold: 400, base: 400, from: []}
+      }
+
+      assert {1200, false, [%Purchase{item_id: 3, name: "C", cost: 400}]} =
+               Core.purchase_plan(1, [], 500, items)
+
+      # zwei gleiche Komponenten: nur eine besessen
+      items = Map.put(items, 4, %{name: "D", gold: 1100, base: 300, from: [3, 3]})
+      assert {700, false, [%Purchase{item_id: 3}]} = Core.purchase_plan(4, [3], 450, items)
+    end
+
+    test "unknown or missing target", %{items: items} do
+      assert Core.purchase_plan(nil, [], 1000, items) == {nil, false, []}
+      assert Core.purchase_plan(999_999, [], 1000, items) == {nil, false, []}
+    end
+  end
+
+  describe "hints/4" do
+    test "anti-heal against a healing champion, item by own class", ctx do
+      assert [%Hint{kind: :anti_heal, item_id: @orb, item_name: "Vergessenheitskugel"} = hint] =
+               Core.hints(player("Ahri"), [player("Soraka")], ctx.items, ctx.champions)
+
+      assert hint.reason == "Heilung im Gegnerteam: Soraka (Heilung im Kit)."
+    end
+
+    test "anti-heal needs two lifesteal holders and is skipped when owned", ctx do
+      one = [player("Zed", [3072]), player("Garen")]
+      two = [player("MonkeyKing", [3072], "Wukong"), player("Naafiri", [3072])]
+
+      assert Core.hints(player("Ahri"), one, ctx.items, ctx.champions) == []
+
+      assert [%Hint{kind: :anti_heal, reason: reason}] =
+               Core.hints(player("Ahri"), two, ctx.items, ctx.champions)
+
+      assert reason =~ "Wukong und Naafiri (Lebensraub-Items)"
+      assert Core.hints(player("Ahri", [@orb]), two, ctx.items, ctx.champions) == []
+    end
+
+    test "armor against a mostly physical team", ctx do
+      enemies = Enum.map(~w(Zed Garen Jinx LeeSin Lux), &player/1)
+
+      assert [%Hint{kind: :armor, title: "Rüstung", item_id: @zhonya} = hint] =
+               Core.hints(player("Ahri"), enemies, ctx.items, ctx.champions)
+
+      assert hint.reason ==
+               "4 von 5 Gegnern machen überwiegend körperlichen Schaden (Zed, Garen, Jinx und LeeSin)."
+
+      assert Core.hints(player("Ahri", [@zhonya]), enemies, ctx.items, ctx.champions) == []
+    end
+
+    test "magic resist against a mostly magic team; item only if in the catalog", ctx do
+      enemies = Enum.map(~w(Lux AurelionSol Chogath Thresh Zed), &player/1)
+
+      assert [%Hint{kind: :magic_resist, item_id: nil, reason: reason}] =
+               Core.hints(player("Ahri"), enemies, ctx.items, ctx.champions)
+
+      assert reason =~ "4 von 5 Gegnern machen überwiegend magischen Schaden"
+    end
+
+    test "balanced or unknown teams give no damage hint", ctx do
+      balanced = Enum.map(~w(Zed Garen Lux AurelionSol Thresh), &player/1)
+      assert Core.hints(player("Ahri"), balanced, ctx.items, ctx.champions) == []
+
+      unknown = Enum.map(~w(Zed Garen Unknown1 Unknown2 Unknown3), &player/1)
+      assert Core.hints(player("Ahri"), unknown, ctx.items, ctx.champions) == []
+    end
+
+    test "at most two hints; without own profile no item", ctx do
+      enemies = Enum.map(~w(Soraka Zed Garen Jinx LeeSin), &player/1)
+
+      assert [%Hint{kind: :anti_heal}, %Hint{kind: :armor}] =
+               Core.hints(player("Ahri"), enemies, ctx.items, ctx.champions)
+
+      assert [%Hint{item_id: nil}, %Hint{item_id: nil}] =
+               Core.hints(player("Mystery"), enemies, ctx.items, ctx.champions)
+    end
+  end
+
+  test "champion_class/1" do
+    assert Core.champion_class(%{tags: ["Tank", "Mage"], attack: 3, magic: 7}) == :tank
+    assert Core.champion_class(%{tags: ["Mage"], attack: 3, magic: 8}) == :ap
+    assert Core.champion_class(%{tags: ["Fighter", "Tank"], attack: 8, magic: 2}) == :ad
+    assert Core.champion_class(nil) == nil
+  end
+
+  describe "advise/2" do
+    test "the fixture game: next item, hint and what to buy now", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+
+      builds =
+        for(n <- 1..3, do: build(n, [@ludens, @shadowflame, @rabadon], true)) ++
+          [build(4, [@ludens, @zhonya], false), build(5, [@zhonya], true, "Lux")]
+
+      assert {:ok, %Advice{} = advice} =
+               Core.advise(
+                 Map.merge(ctx, %{snapshot: snapshot, builds: builds, version: "16.24.1"})
+               )
+
+      assert advice.champion_id == "Ahri"
+      assert advice.owned_finished == [@ludens, @shadowflame]
+      assert advice.basis == :win_rate
+      assert %{key: @rabadon, games: 3} = advice.next_item
+      assert advice.alternatives == []
+      assert advice.champion_games == 4
+      assert advice.gold == 1300
+      assert advice.target_cost == 2400
+      refute advice.complete_now?
+      assert [%Purchase{item_id: @wand, cost: 850}] = advice.buy_now
+      assert advice.version == "16.24.1"
+
+      # Wukong und Naafiri mit Blutdürster; Schaden gemischt (Naafiri unbekannt)
+      assert [%Hint{kind: :anti_heal, item_id: @orb}] = advice.hints
+    end
+
+    test "without own games: no recommendation, hints still work", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+
+      assert {:ok, %Advice{next_item: nil, basis: :none, buy_now: [], target_cost: nil} = advice} =
+               Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: []}))
+
+      assert [%Hint{}] = advice.hints
+    end
+
+    test "without own player" do
+      assert Core.advise(%{snapshot: %Snapshot{}, builds: [], items: %{}, champions: %{}}) ==
+               {:error, :no_player}
+    end
+  end
+end

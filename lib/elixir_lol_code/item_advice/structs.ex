@@ -1,0 +1,84 @@
+defmodule ElixirLolCode.ItemAdvice.Hint do
+  @moduledoc """
+  Situativer Hinweis zum Gegnerteam (regelbasiert, siehe `ItemAdvice.Core`).
+
+  - `kind`: `:anti_heal` | `:armor` | `:magic_resist`
+  - `title`: kurze Überschrift, `reason`: Begründung (deutsch)
+  - `item_id`: passendes Item für die eigene Champion-Klasse oder `nil`
+    (Klasse unbekannt oder Item nicht im Katalog dieser Version)
+  """
+  @enforce_keys [:kind, :title, :reason]
+  defstruct [:kind, :title, :reason, :item_id, :item_name, :item_gold]
+
+  @type t :: %__MODULE__{
+          kind: :anti_heal | :armor | :magic_resist,
+          title: String.t(),
+          reason: String.t(),
+          item_id: pos_integer() | nil,
+          item_name: String.t() | nil,
+          item_gold: non_neg_integer() | nil
+        }
+end
+
+defmodule ElixirLolCode.ItemAdvice.Purchase do
+  @moduledoc "Ein Kauf, den das aktuelle Gold erlaubt (`cost` = Preis unter Anrechnung eigener Komponenten)."
+  @enforce_keys [:item_id, :cost]
+  defstruct [:item_id, :name, :cost]
+
+  @type t :: %__MODULE__{item_id: pos_integer(), name: String.t() | nil, cost: non_neg_integer()}
+end
+
+defmodule ElixirLolCode.ItemAdvice.Advice do
+  @moduledoc """
+  Empfehlung „Was kaufe ich als Nächstes?“ für den Spieler am PC.
+
+  - `owned_finished`: eigene fertige Items (Slot-Reihenfolge – die Kaufreihenfolge kennt der
+    Client nicht)
+  - `next_item`: `Insights.Row` (key = Item-ID, label = Name) oder `nil`;
+    `alternatives`: bis zu zwei weitere Kandidaten aus derselben Liste
+  - `basis`: woher die Empfehlung stammt –
+    `:win_rate` (passende eigene Kernpfade, beste vorsichtige Winrate ab `min_games` Spielen),
+    `:frequency` (passende Pfade, aber zu wenige Spiele → häufigster nächster Schritt),
+    `:relaxed` (kein Pfad mit genau diesem Anfang → Pfade, die alle eigenen Items enthalten),
+    `:popular` (häufigstes noch fehlendes fertiges Item mit diesem Champion) oder `:none`
+  - `champion_games`: eigene Spiele mit diesem Champion und bekannter Kaufreihenfolge
+  - `hints`: höchstens zwei situative Hinweise
+  - `gold`: aktuelles Gold; `target_cost`: was das empfohlene Item noch kostet (eigene
+    Komponenten angerechnet) oder `nil`; `complete_now?`: reicht das Gold dafür;
+    `buy_now`: sonst die Komponenten, die das Gold jetzt erlaubt (größte zuerst)
+  - `version`: Data-Dragon-Version für Item-Bilder
+  """
+  defstruct [
+    :champion_id,
+    :champion_name,
+    :next_item,
+    :target_cost,
+    :version,
+    basis: :none,
+    owned_finished: [],
+    alternatives: [],
+    champion_games: 0,
+    hints: [],
+    gold: 0,
+    complete_now?: false,
+    buy_now: []
+  ]
+
+  @type basis :: :win_rate | :frequency | :relaxed | :popular | :none
+
+  @type t :: %__MODULE__{
+          champion_id: String.t() | nil,
+          champion_name: String.t() | nil,
+          next_item: ElixirLolCode.Insights.Row.t() | nil,
+          target_cost: non_neg_integer() | nil,
+          version: String.t() | nil,
+          basis: basis(),
+          owned_finished: [pos_integer()],
+          alternatives: [ElixirLolCode.Insights.Row.t()],
+          champion_games: non_neg_integer(),
+          hints: [ElixirLolCode.ItemAdvice.Hint.t()],
+          gold: non_neg_integer(),
+          complete_now?: boolean(),
+          buy_now: [ElixirLolCode.ItemAdvice.Purchase.t()]
+        }
+end
