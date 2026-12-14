@@ -332,7 +332,7 @@ defmodule ElixirLolCode.Profiles.CoreTest do
 
     test "zero duration gives 0.0 cs per minute" do
       match = raw_match(%{"gameDuration" => 0}, [participant(%{"totalMinionsKilled" => 5})])
-      assert {:ok, %{cs: 5, cs_per_minute: 0.0}} = Core.to_match_summary(match, @me)
+      assert {:ok, %{cs: 5, cs_per_minute: +0.0}} = Core.to_match_summary(match, @me)
     end
 
     test "zero deaths kda" do
