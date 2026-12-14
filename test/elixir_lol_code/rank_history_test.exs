@@ -43,6 +43,9 @@ defmodule ElixirLolCode.RankHistoryTest do
     def active_game(p, pl), do: RiotFake.active_game(p, pl)
     @impl true
     def champion_masteries_top(p, pl, c), do: RiotFake.champion_masteries_top(p, pl, c)
+    @impl true
+    def champion_mastery_by_champion(p, pl, c),
+      do: RiotFake.champion_mastery_by_champion(p, pl, c)
   end
 
   setup do

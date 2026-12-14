@@ -67,6 +67,17 @@ defmodule ElixirLolCode.Ports.RiotApi do
               count :: pos_integer()
             ) :: result([map()])
 
+  @doc """
+  champion-mastery-v4 für genau einen Champion:
+  `/lol/champion-mastery/v4/champion-masteries/by-puuid/{puuid}/by-champion/{championId}`
+  (Plattform). Hat der Spieler den Champion nie gespielt, liefert Riot 404 → `{:error, :not_found}`.
+  """
+  @callback champion_mastery_by_champion(
+              puuid :: String.t(),
+              platform :: String.t(),
+              champion_key :: integer()
+            ) :: result(map())
+
   @doc "Der konfigurierte Adapter."
   @spec impl() :: module()
   def impl, do: Application.fetch_env!(:elixir_lol_code, :riot_api)

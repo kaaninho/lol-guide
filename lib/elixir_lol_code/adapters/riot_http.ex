@@ -88,6 +88,20 @@ defmodule ElixirLolCode.Adapters.RiotHttp do
     )
   end
 
+  @impl true
+  def champion_mastery_by_champion(puuid, platform, champion_key) do
+    get(platform, [
+      "lol",
+      "champion-mastery",
+      "v4",
+      "champion-masteries",
+      "by-puuid",
+      puuid,
+      "by-champion",
+      champion_key
+    ])
+  end
+
   # -- HTTP ------------------------------------------------------------------
 
   defp get(host, segments, extra \\ []) do

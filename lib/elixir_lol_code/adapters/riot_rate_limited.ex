@@ -56,6 +56,10 @@ defmodule ElixirLolCode.Adapters.RiotRateLimited do
   def champion_masteries_top(puuid, platform, count),
     do: limited(platform, :champion_masteries_top, [puuid, platform, count])
 
+  @impl true
+  def champion_mastery_by_champion(puuid, platform, champion_key),
+    do: limited(platform, :champion_mastery_by_champion, [puuid, platform, champion_key])
+
   defp limited(host, fun, args) do
     key = host |> to_string() |> String.downcase()
     limiter = Keyword.get(config(), :limiter, RateLimiter)

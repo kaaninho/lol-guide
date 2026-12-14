@@ -57,6 +57,9 @@ defmodule ElixirLolCode.Adapters.RiotRateLimitedTest do
 
     assert RiotRateLimited.champion_masteries_top("p", "euw1", 3) ==
              RiotFake.champion_masteries_top("p", "euw1", 3)
+
+    assert RiotRateLimited.champion_mastery_by_champion("p", "euw1", 238) ==
+             RiotFake.champion_mastery_by_champion("p", "euw1", 238)
   end
 
   test "limits per host" do

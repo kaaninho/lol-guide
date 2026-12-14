@@ -22,8 +22,12 @@ defmodule ElixirLolCode.Adapters.RiotFake do
       gameName `"LiveLimited"` → PUUID `"PUUID-LIVE-LIMITED"` (`active_game` → `:rate_limited`).
     * `champion_masteries_top/3` liefert die ersten `count` Einträge aus
       `champion_masteries.json` (mit der angefragten PUUID).
+    * `champion_mastery_by_champion/3` liefert den Eintrag mit der `championId` aus
+      `champion_masteries.json` (mit der angefragten PUUID), sonst `{:error, :not_found}`
+      (= Champion nie gespielt).
     * PUUID `"PUUID-RANK-BROKEN"` → league-v4 `{:http_error, 500}`,
-      `"PUUID-UNRANKED"` → `[]`, `"PUUID-MASTERY-BROKEN"` → Mastery `{:http_error, 500}`.
+      `"PUUID-UNRANKED"` → `[]`, `"PUUID-MASTERY-BROKEN"` → Mastery `{:http_error, 500}`
+      (beide Mastery-Abfragen).
   """
 
   @behaviour ElixirLolCode.Ports.RiotApi
@@ -106,6 +110,19 @@ defmodule ElixirLolCode.Adapters.RiotFake do
   def champion_masteries_top(puuid, _platform, count) do
     with {:ok, masteries} <- fixture("champion_masteries.json") do
       {:ok, masteries |> Enum.take(count) |> Enum.map(&Map.put(&1, "puuid", puuid))}
+    end
+  end
+
+  @impl true
+  def champion_mastery_by_champion("PUUID-MASTERY-BROKEN", _platform, _champion_key),
+    do: {:error, {:http_error, 500}}
+
+  def champion_mastery_by_champion(puuid, _platform, champion_key) do
+    with {:ok, masteries} <- fixture("champion_masteries.json") do
+      case Enum.find(masteries, &(&1["championId"] == champion_key)) do
+        nil -> {:error, :not_found}
+        mastery -> {:ok, Map.put(mastery, "puuid", puuid)}
+      end
     end
   end
 end
