@@ -61,6 +61,24 @@ defmodule ElixirLolCode.Profiles.Core do
 
   def parse_riot_id(_input), do: {:error, :invalid_riot_id}
 
+  @doc """
+  Rohes account-v1-JSON → `%{puuid, game_name, tag_line}`. Fehlende Namen werden mit
+  den gesuchten Werten aus `fallback` (`{game_name, tag_line}`) aufgefüllt.
+  """
+  @spec to_account(map(), {String.t(), String.t()}) ::
+          {:ok, %{puuid: String.t(), game_name: String.t(), tag_line: String.t()}}
+          | {:error, :invalid_account}
+  def to_account(%{"puuid" => puuid} = raw, {game_name, tag_line}) when is_binary(puuid) do
+    {:ok,
+     %{
+       puuid: puuid,
+       game_name: get(raw, "gameName", game_name),
+       tag_line: get(raw, "tagLine", tag_line)
+     }}
+  end
+
+  def to_account(_raw, _fallback), do: {:error, :invalid_account}
+
   @doc ~s|Plattform → Routing-Region, z. B. "euw1" → "europe".|
   @spec region_for_platform(String.t()) :: {:ok, String.t()} | {:error, :invalid_platform}
   def region_for_platform(platform) when is_binary(platform) do

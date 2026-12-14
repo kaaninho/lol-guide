@@ -238,7 +238,7 @@ defmodule ElixirLolCode.Insights.CoreTest do
       assert ahri.metrics == %{avg_gold_diff_at_15: 200.0, overall_win_rate: 50.0}
       assert %Row{key: "Annie", confidence: 20.7} = annie
       assert annie.metrics == %{avg_gold_diff_at_15: nil, overall_win_rate: 100.0}
-      assert %Row{key: "Yasuo", games: 1, wins: 0, confidence: 0.0} = yasuo
+      assert %Row{key: "Yasuo", games: 1, wins: 0, confidence: +0.0} = yasuo
     end
 
     test "team_position filter", %{games: games} do

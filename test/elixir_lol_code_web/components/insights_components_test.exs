@@ -8,7 +8,11 @@ defmodule ElixirLolCodeWeb.InsightsComponentsTest do
   alias ElixirLolCodeWeb.InsightsComponents, as: C
 
   test "overview shows games, record and win rate" do
-    html = render_component(&C.overview/1, report: %Report{games: 20, wins: 12, losses: 8})
+    html =
+      render_component(&C.overview/1,
+        report: %Report{games: 20, wins: 12, losses: 8, win_rate: 60.0}
+      )
+
     assert html =~ "20"
     assert html =~ "12S 8N"
     assert html =~ "60,0 %"

@@ -22,18 +22,13 @@ defmodule ElixirLolCode.Insights do
   @doc "Riot-ID + Plattform → PUUID und Anzeigename (über account-v1)."
   @spec resolve_player(String.t(), String.t()) ::
           {:ok, player()}
-          | {:error, :invalid_riot_id | :invalid_platform | RiotApi.error()}
+          | {:error, :invalid_riot_id | :invalid_platform | :invalid_account | RiotApi.error()}
   def resolve_player(riot_id, platform) do
     with {:ok, {game_name, tag_line}} <- ProfilesCore.parse_riot_id(riot_id),
          {:ok, region} <- ProfilesCore.region_for_platform(platform),
-         {:ok, account} <- RiotApi.impl().account_by_riot_id(game_name, tag_line, region) do
-      {:ok,
-       %{
-         puuid: Map.fetch!(account, "puuid"),
-         game_name: Map.get(account, "gameName", game_name),
-         tag_line: Map.get(account, "tagLine", tag_line),
-         platform: platform
-       }}
+         {:ok, raw_account} <- RiotApi.impl().account_by_riot_id(game_name, tag_line, region),
+         {:ok, account} <- ProfilesCore.to_account(raw_account, {game_name, tag_line}) do
+      {:ok, Map.put(account, :platform, platform)}
     end
   end
 
@@ -50,12 +45,7 @@ defmodule ElixirLolCode.Insights do
   @doc "Alle Lane-Gegner-Champions aus den Matchups, alphabetisch (für eine Auswahl)."
   @spec enemy_champions(String.t()) :: [String.t()]
   def enemy_champions(puuid) do
-    puuid
-    |> games()
-    |> Core.matchups(min_games: 1)
-    |> Enum.map(fn %Row{key: {_mine, enemy}} -> enemy end)
-    |> Enum.uniq()
-    |> Enum.sort()
+    puuid |> games() |> Core.enemy_champions()
   end
 
   defp games(puuid), do: MatchStore.impl().player_games(puuid, queue_id: @queue_id)
