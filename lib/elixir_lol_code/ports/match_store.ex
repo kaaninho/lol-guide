@@ -15,6 +15,13 @@ defmodule ElixirLolCode.Ports.MatchStore do
   """
   @callback raw_matches([String.t()]) :: %{optional(String.t()) => map()}
 
+  @doc """
+  Gespeicherte Timeline-Roh-JSONs zu den übergebenen Match-IDs (`%{match_id => raw_timeline}`).
+  Matches ohne Timeline oder unbekannte IDs fehlen in der Map. Timelines sind groß:
+  nur in Batches (z. B. ≤ 50 IDs) abfragen.
+  """
+  @callback raw_timelines([String.t()]) :: %{optional(String.t()) => map()}
+
   @doc "Welche der übergebenen Match-IDs sind bereits gespeichert?"
   @callback stored_match_ids([String.t()]) :: MapSet.t(String.t())
 

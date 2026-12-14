@@ -34,6 +34,20 @@ defmodule ElixirLolCode.Adapters.MatchStoreEcto do
   end
 
   @impl true
+  def raw_timelines([]), do: %{}
+
+  def raw_timelines(match_ids) when is_list(match_ids) do
+    from(m in Match,
+      where: m.match_id in ^Enum.uniq(match_ids),
+      select: {m.match_id, m.raw_timeline}
+    )
+    |> Repo.all()
+    # SQLite speichert eine fehlende Timeline als JSON-null → erst nach dem Laden filtern
+    |> Enum.reject(fn {_id, timeline} -> timeline in [nil, %{}] end)
+    |> Map.new()
+  end
+
+  @impl true
   def stored_match_ids([]), do: MapSet.new()
 
   def stored_match_ids(match_ids) when is_list(match_ids) do
