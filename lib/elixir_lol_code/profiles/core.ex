@@ -164,6 +164,7 @@ defmodule ElixirLolCode.Profiles.Core do
 
     %MatchSummary{
       match_id: match_id(raw_match, info),
+      game_version: get(info, "gameVersion", nil),
       queue_id: queue_id,
       queue_name: Map.get(@queue_names, queue_id, "Other"),
       champion_name: get(p, "championName", ""),
@@ -284,7 +285,7 @@ defmodule ElixirLolCode.Profiles.Core do
   @doc """
   Baut das Profil aus rohen Daten. `raw_matches` in beliebiger Reihenfolge;
   Ergebnis-Matches sind nach `ended_at` absteigend sortiert, Matches ohne den
-  Spieler werden verworfen.
+  Spieler werden verworfen. `game_version` = Spielversion des neuesten Matches (für Bild-URLs).
   """
   @spec build_profile(%{
           platform: String.t(),
@@ -317,6 +318,7 @@ defmodule ElixirLolCode.Profiles.Core do
       platform: Map.get(input, :platform),
       summoner_level: get(summoner, "summonerLevel", nil),
       profile_icon_id: get(summoner, "profileIconId", nil),
+      game_version: newest_game_version(matches),
       ranked: to_ranked_entries(Map.get(input, :league_entries) || []),
       matches: matches,
       stats: stats(matches)
@@ -328,6 +330,11 @@ defmodule ElixirLolCode.Profiles.Core do
   defp sort_key(%DateTime{} = dt), do: DateTime.to_unix(dt, :millisecond)
 
   # Wie Map.get/3, behandelt aber auch JSON-null als fehlend.
+  # matches sind absteigend sortiert → erstes Match mit Version ist das neueste.
+  defp newest_game_version(matches) do
+    Enum.find_value(matches, & &1.game_version)
+  end
+
   defp get(map, key, default) when is_map(map) do
     case Map.get(map, key) do
       nil -> default

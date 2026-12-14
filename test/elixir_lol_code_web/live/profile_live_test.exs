@@ -32,7 +32,8 @@ defmodule ElixirLolCodeWeb.ProfileLiveTest do
       assert html =~ "Defeat"
       assert html =~ "Remake"
       assert html =~ "/img/profileicon/4568.png"
-      assert html =~ "/img/champion/Ahri.png"
+      # Bild-Version aus dem neuesten Match (Fixture: gameVersion 16.24.1)
+      assert html =~ "/cdn/16.24.1/img/champion/Ahri.png"
       assert html =~ "/img/item/3157.png"
       assert has_element?(view, "#match-EUW1_7000000002")
     end

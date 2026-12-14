@@ -77,7 +77,7 @@ config :elixir_lol_code, :auto_sync_interval_ms, :timer.minutes(15)
 config :elixir_lol_code, :match_store, ElixirLolCode.Adapters.MatchStoreEcto
 
 # Data-Dragon-Standardversion (Bilder), falls keine aus Matches ableitbar ist
-config :elixir_lol_code, :ddragon_version, "15.24.1"
+config :elixir_lol_code, :ddragon_version, "16.24.1"
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

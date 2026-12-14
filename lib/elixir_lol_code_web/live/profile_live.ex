@@ -63,16 +63,20 @@ defmodule ElixirLolCodeWeb.ProfileLive do
       </:failed>
 
       <div id="profile" class="space-y-6">
-        <.header_card profile={profile} version={@version} />
+        <.header_card profile={profile} version={image_version(profile, @version)} />
 
         <div class="grid gap-6 lg:grid-cols-3">
           <div class="space-y-6">
             <.ranked_section ranked={profile.ranked} />
-            <.stats_card stats={profile.stats} version={@version} />
+            <.stats_card stats={profile.stats} version={image_version(profile, @version)} />
             <.live_component module={SyncPanelComponent} id="sync-panel" puuid={profile.puuid} />
           </div>
           <div class="lg:col-span-2">
-            <.match_list matches={profile.matches} version={@version} now={@now} />
+            <.match_list
+              matches={profile.matches}
+              version={image_version(profile, @version)}
+              now={@now}
+            />
           </div>
         </div>
       </div>
@@ -375,4 +379,8 @@ defmodule ElixirLolCodeWeb.ProfileLive do
 
   defp error_message(_failure, _riot_id, _platform),
     do: "The Riot API could not be reached. Please try again later."
+
+  # Data-Dragon-Version passend zum neuesten Match (neue Champions/Items haben sonst keine Bilder).
+  defp image_version(profile, default),
+    do: DDragon.version_from_game_version(profile.game_version, default)
 end

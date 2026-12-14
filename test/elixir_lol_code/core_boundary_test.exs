@@ -58,4 +58,49 @@ defmodule ElixirLolCode.CoreBoundaryTest do
       assert Profiles.missing_match_ids(["A"], %{}) == ["A"]
     end
   end
+
+  describe "Profiles.Core game versions (Data-Dragon-Bilder)" do
+    test "match summaries carry gameVersion, the profile takes the newest one" do
+      newer = match_with_version(2_000, "16.24.712.1")
+      older = match_with_version(1_000, "16.23.500.1")
+
+      profile =
+        Profiles.build_profile(%{
+          platform: "euw1",
+          account: %{"puuid" => "ME", "gameName" => "Me", "tagLine" => "EUW"},
+          summoner: nil,
+          league_entries: [],
+          raw_matches: [older, newer]
+        })
+
+      assert Enum.map(profile.matches, & &1.game_version) == ["16.24.712.1", "16.23.500.1"]
+      assert profile.game_version == "16.24.712.1"
+    end
+
+    test "no matches → no game version" do
+      profile =
+        Profiles.build_profile(%{
+          platform: "euw1",
+          account: %{"puuid" => "ME"},
+          summoner: nil,
+          league_entries: [],
+          raw_matches: []
+        })
+
+      assert profile.game_version == nil
+    end
+  end
+
+  defp match_with_version(end_ms, version) do
+    %{
+      "metadata" => %{"matchId" => "EUW1_#{end_ms}"},
+      "info" => %{
+        "gameEndTimestamp" => end_ms,
+        "gameDuration" => 1800,
+        "gameVersion" => version,
+        "queueId" => 420,
+        "participants" => [%{"puuid" => "ME", "championName" => "Ahri"}]
+      }
+    }
+  end
 end
