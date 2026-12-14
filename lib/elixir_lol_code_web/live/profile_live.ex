@@ -112,6 +112,15 @@ defmodule ElixirLolCodeWeb.ProfileLive do
           <span :if={@profile.summoner_level} class="ml-2">Level {@profile.summoner_level}</span>
         </p>
       </div>
+      <.link
+        id="insights-link"
+        navigate={
+          ~p"/summoners/#{@profile.platform}/#{"#{@profile.game_name}-#{@profile.tag_line}"}/insights"
+        }
+        class="ml-auto shrink-0 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
+      >
+        Erkenntnisse
+      </.link>
     </section>
     """
   end
