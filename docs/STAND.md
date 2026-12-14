@@ -28,7 +28,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
-| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Nächstes Item“ live aus dem League-Client auf diesem PC; Matchup-Karte „Dein Matchup“ aus der eigenen Historie (Gegner per Klick wählbar) |
+| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC; Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick) |
 
 UI auf Deutsch; echte Champion-Namen und Bildversion aus Data Dragon.
 
@@ -48,7 +48,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
 
 - **Shells:** `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
-  `RankHistory`, `LaneDetails`, `Builds`, `LiveGame`, `LiveClient`, `ItemAdvice`, `Matchups`, `Champions`, `StaticData`; dazu `RateLimiter`
+  `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
 - **Konfig** (`config/config.exs`, Test-Overrides in `config/test.exs`): Adapter-Schlüssel `:riot_api`,
@@ -68,6 +68,18 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Noch nie gegen einen echten League-Client getestet (Feldnamen nach Riot-Doku/Brief).
 - [ ] Kaufreihenfolge kennt der Client nicht → eigene fertige Items werden als Menge verglichen.
 - [ ] Heuristiken (Heiler-Liste, 70-%-Schadensschwelle, Vorschlags-Items je Klasse) stehen in `ItemAdvice.Core`.
+
+**Gegner-Team auf einen Blick**
+- Schadensprofil je Champion = Ø Anteil körperlich/magisch/echt je Spiel aus ALLEN gespeicherten Solo/Duo-Spielen
+  (`MatchStore.participant_damage/1`, SQLite `json_each` über `matches.raw_match`, ~1 s bei ~800 Matches);
+  gecacht in `:persistent_term`, neu berechnet, sobald sich `MatchStore.count_matches/1` ändert. Unter 5 Spielen
+  Schätzung aus Data Dragon `info.attack`/`info.magic`. `ItemAdvice` nutzt dieselben Profile für Rüstung/MR.
+- Kein eigenes Polling: `ItemAdvicePoller` legt den Snapshot in `:live_snapshot` ab und meldet `:live_snapshot_updated`,
+  `EnemyTeamLoader` rechnet daraufhin neu. Ohne Live-Client nur Schadensprofil und Bedrohungen.
+- Konstanten/Schwellen (CC- und Unsichtbarkeits-Listen, Stärke-Formel, 125 %/75 %) in `EnemyTeam.Core`.
+- [ ] Noch nie gegen ein echtes Spiel getestet; Gegner ohne bekannte Champion-ID (neuer Champion, alte Data-Dragon-Version)
+  bekommen keine Live-Werte (Zuordnung Spectator ↔ Live Client über ID bzw. Namen).
+- [ ] `Report.meta` ist für spätere Meta-Daten reserviert (derzeit `nil`).
 
 **Rangverlauf**
 - [ ] Startet erst jetzt (Riot hat keine historischen LP).

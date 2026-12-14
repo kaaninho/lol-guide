@@ -3,6 +3,7 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
 
   alias ElixirLolCode.Adapters.{GameDataFake, LiveClientFake}
   alias ElixirLolCode.Builds.PlayerBuild
+  alias ElixirLolCode.EnemyTeam.Core, as: EnemyTeamCore
   alias ElixirLolCode.ItemAdvice.{Advice, Core, Hint, Purchase}
   alias ElixirLolCode.LiveClient.Core, as: LiveCore
   alias ElixirLolCode.LiveClient.{Player, Snapshot}
@@ -208,6 +209,33 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
 
       unknown = Enum.map(~w(Zed Garen Unknown1 Unknown2 Unknown3), &player/1)
       assert Core.hints(player("Ahri"), unknown, ctx.items, ctx.champions) == []
+    end
+
+    test "real damage profiles from stored games beat the Data Dragon rating", ctx do
+      # Laut Data Dragon körperlich (Zed, Garen, Jinx, LeeSin) …
+      enemies = Enum.map(~w(Zed Garen Jinx LeeSin Lux), &player/1)
+
+      # … laut gespeicherten Spielen machen Garen und Jinx aber magischen Schaden
+      real =
+        EnemyTeamCore.damage_profiles(
+          for name <- ~w(Garen Jinx), _ <- 1..5 do
+            %{champion_name: name, physical: 100, magic: 900, true_damage: 0}
+          end
+        )
+
+      assert [%Hint{kind: :armor}] = Core.hints(player("Ahri"), enemies, ctx.items, ctx.champions)
+      assert Core.hints(player("Ahri"), enemies, ctx.items, ctx.champions, real) == []
+
+      # Zu wenige Spiele → weiter Data Dragon
+      few =
+        EnemyTeamCore.damage_profiles(
+          for name <- ~w(Garen Jinx), _ <- 1..4 do
+            %{champion_name: name, physical: 100, magic: 900, true_damage: 0}
+          end
+        )
+
+      assert [%Hint{kind: :armor}] =
+               Core.hints(player("Ahri"), enemies, ctx.items, ctx.champions, few)
     end
 
     test "at most two hints; without own profile no item", ctx do

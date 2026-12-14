@@ -48,6 +48,41 @@ defmodule ElixirLolCode.Adapters.MatchStoreEcto do
   end
 
   @impl true
+  def participant_damage(opts \\ []) do
+    queue_id = Keyword.get(opts, :queue_id, @default_queue_id)
+
+    # Teilnehmer direkt in SQLite aus dem JSON lesen (json_each) – deutlich schneller,
+    # als alle Roh-Matches nach Elixir zu laden und zu dekodieren.
+    from(m in Match,
+      join: p in fragment("json_each(?, '$.info.participants')", m.raw_match),
+      on: true,
+      where: m.queue_id == ^queue_id,
+      select: %{
+        champion_name: fragment("json_extract(?, '$.championName')", p.value),
+        physical: fragment("json_extract(?, '$.physicalDamageDealtToChampions')", p.value),
+        magic: fragment("json_extract(?, '$.magicDamageDealtToChampions')", p.value),
+        true_damage: fragment("json_extract(?, '$.trueDamageDealtToChampions')", p.value)
+      }
+    )
+    |> Repo.all()
+    |> Enum.map(fn row ->
+      Map.new(row, fn {key, value} -> {key, damage_value(key, value)} end)
+    end)
+  end
+
+  defp damage_value(:champion_name, value) when is_binary(value) and value != "", do: value
+  defp damage_value(:champion_name, _value), do: nil
+  defp damage_value(_key, value) when is_integer(value) and value >= 0, do: value
+  defp damage_value(_key, value) when is_float(value) and value >= 0, do: trunc(value)
+  defp damage_value(_key, _value), do: nil
+
+  @impl true
+  def count_matches(opts \\ []) do
+    queue_id = Keyword.get(opts, :queue_id, @default_queue_id)
+    Repo.aggregate(from(m in Match, where: m.queue_id == ^queue_id), :count)
+  end
+
+  @impl true
   def stored_match_ids([]), do: MapSet.new()
 
   def stored_match_ids(match_ids) when is_list(match_ids) do

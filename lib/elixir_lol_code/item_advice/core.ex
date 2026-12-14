@@ -27,8 +27,10 @@ defmodule ElixirLolCode.ItemAdvice.Core do
     wenn man schon ein Anti-Heil-Item hat.
   - **Rüstung** bzw. **Magieresistenz**, wenn mindestens 70 % der einschätzbaren Gegner
     (mindestens drei) überwiegend körperlichen bzw. magischen Schaden machen. Grundlage
-    ist Riots grobe Einstufung `info.attack`/`info.magic` aus `champion.json`
-    (höher gewinnt, Gleichstand zählt halb) – pragmatisch, ohne Itemisierung der Gegner.
+    ist das echte Schadensprofil des Champions aus den gespeicherten Spielen
+    (`damage_profiles`, siehe `EnemyTeam.Core`: ≥ 60 % eines Typs, sonst gemischt), sobald
+    es genug Spiele gibt – sonst Riots grobe Einstufung `info.attack`/`info.magic` aus
+    `champion.json` (höher gewinnt, Gleichstand zählt halb). Gemischt zählt halb.
 
   Das vorgeschlagene Item hängt von der eigenen Klasse ab: `:tank` (erster Tag „Tank“),
   `:ap` (`magic` > `attack`), sonst `:ad`; es wird nur genannt, wenn es im Katalog
@@ -45,6 +47,8 @@ defmodule ElixirLolCode.ItemAdvice.Core do
 
   alias ElixirLolCode.Builds.Core, as: BuildsCore
   alias ElixirLolCode.Builds.PlayerBuild
+  alias ElixirLolCode.EnemyTeam.Core, as: EnemyTeamCore
+  alias ElixirLolCode.EnemyTeam.DamageProfile
   alias ElixirLolCode.Insights.Core, as: InsightsCore
   alias ElixirLolCode.Insights.Row
   alias ElixirLolCode.ItemAdvice.{Advice, Hint, Purchase}
@@ -77,6 +81,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
           required(:builds) => [PlayerBuild.t()],
           required(:items) => map(),
           required(:champions) => map(),
+          optional(:damage_profiles) => EnemyTeamCore.profiles(),
           optional(:version) => String.t()
         }
 
@@ -119,7 +124,14 @@ defmodule ElixirLolCode.ItemAdvice.Core do
        alternatives: rows |> Enum.drop(1) |> Enum.take(@max_alternatives),
        basis: if(next_item, do: basis, else: :none),
        champion_games: length(paths),
-       hints: hints(me, snapshot.enemies, items, input.champions),
+       hints:
+         hints(
+           me,
+           snapshot.enemies,
+           items,
+           input.champions,
+           Map.get(input, :damage_profiles, %{})
+         ),
        gold: gold,
        target_cost: target_cost,
        complete_now?: complete_now?,
@@ -213,15 +225,16 @@ defmodule ElixirLolCode.ItemAdvice.Core do
 
   @doc """
   Situative Hinweise für `me` gegen `enemies` (höchstens #{@max_hints}, Reihenfolge:
-  Anti-Heilung, Rüstung, Magieresistenz). `champions` = `StaticData.champions/1`.
+  Anti-Heilung, Rüstung, Magieresistenz). `champions` = `StaticData.champions/1`,
+  `damage_profiles` = echte Profile (`EnemyTeam.damage_profiles/0`, optional).
   """
-  @spec hints(Player.t(), [Player.t()], map(), map()) :: [Hint.t()]
-  def hints(%Player{} = me, enemies, items, champions) do
+  @spec hints(Player.t(), [Player.t()], map(), map(), EnemyTeamCore.profiles()) :: [Hint.t()]
+  def hints(%Player{} = me, enemies, items, champions, damage_profiles \\ %{}) do
     class = champion_class(Map.get(champions, me.champion_id))
 
     [
       anti_heal_hint(me, enemies, items, class),
-      damage_hint(me, enemies, items, champions, class)
+      damage_hint(me, enemies, items, champions, damage_profiles, class)
     ]
     |> Enum.reject(&is_nil/1)
     |> Enum.take(@max_hints)
@@ -265,11 +278,10 @@ defmodule ElixirLolCode.ItemAdvice.Core do
     end
   end
 
-  defp damage_hint(me, enemies, items, champions, class) do
+  defp damage_hint(me, enemies, items, champions, damage_profiles, class) do
     profiles =
       for enemy <- enemies,
-          profile = Map.get(champions, enemy.champion_id),
-          kind = damage_kind(profile),
+          kind = enemy_damage_kind(enemy, champions, damage_profiles),
           do: {enemy, kind}
 
     known = length(profiles)
@@ -303,6 +315,21 @@ defmodule ElixirLolCode.ItemAdvice.Core do
           "(#{names(Enum.map(dealers, &elem(&1, 0)))})."
 
       %{hint | reason: reason}
+    end
+  end
+
+  # Echtes Profil (genug gespeicherte Spiele) vor Data-Dragon-Einstufung.
+  defp enemy_damage_kind(enemy, champions, damage_profiles) do
+    case EnemyTeamCore.damage_profile(enemy.champion_id, damage_profiles, %{}) do
+      %DamageProfile{source: :matches} = profile ->
+        case EnemyTeamCore.damage_kind(profile) do
+          :physical -> :ad
+          :magic -> :ap
+          :mixed -> :mixed
+        end
+
+      _no_real_profile ->
+        damage_kind(Map.get(champions, enemy.champion_id))
     end
   end
 
@@ -407,7 +434,9 @@ defmodule ElixirLolCode.ItemAdvice.Core do
 
   defp finished?(items, id), do: match?(%{finished: true}, Map.get(items, id))
 
-  defp heal_item?(items, id) do
+  @doc "Hat das Item Lebensraub/Omnivampir (Data-Dragon-Tags `LifeSteal`/`SpellVamp`)?"
+  @spec heal_item?(map(), pos_integer()) :: boolean()
+  def heal_item?(items, id) do
     case Map.get(items, id) do
       %{tags: tags} when is_list(tags) -> Enum.any?(tags, &(&1 in @heal_tags))
       _ -> false
