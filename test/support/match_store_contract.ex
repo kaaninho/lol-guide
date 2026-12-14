@@ -170,6 +170,52 @@ defmodule ElixirLolCode.MatchStoreContract do
           assert @store.raw_timelines([]) == %{}
         end
 
+        test "participant_damage/1 reads all participants of all stored raw matches" do
+          {id, raw, nil, games} = full_match("EUW1_DMG", 1_765_000_000_000)
+
+          raw =
+            update_in(raw, ["info", "participants"], fn participants ->
+              participants
+              |> Enum.with_index()
+              |> Enum.map(fn
+                # Älteres Roh-JSON ohne Schadensfelder → nil
+                {p, 0} ->
+                  p
+
+                {p, i} ->
+                  Map.merge(p, %{
+                    "physicalDamageDealtToChampions" => 1000 * i,
+                    "magicDamageDealtToChampions" => 500,
+                    "trueDamageDealtToChampions" => i
+                  })
+              end)
+            end)
+
+          :ok = @store.store_match(id, raw, nil, games)
+          # PlayerGames ohne Roh-JSON (z. B. ältere Speicherung) liefern nichts
+          {id2, _raw2, nil, games2} = full_match("EUW1_NO_RAW", 1_765_100_000_000)
+          :ok = @store.store_match(id2, %{}, nil, games2)
+
+          rows = @store.participant_damage([])
+          assert length(rows) == 10
+
+          assert %{champion_name: "C0-100", physical: nil, magic: nil, true_damage: nil} in rows
+          assert %{champion_name: "C0-200", physical: 1000, magic: 500, true_damage: 1} in rows
+          assert %{champion_name: "C4-200", physical: 9000, magic: 500, true_damage: 9} in rows
+
+          assert @store.participant_damage(queue_id: 440) == []
+        end
+
+        test "count_matches/1 counts stored matches of all players per queue" do
+          assert @store.count_matches([]) == 0
+          store!(fixture_match(1))
+          store!(full_match("EUW1_FULL", 1_765_000_000_000))
+
+          assert @store.count_matches([]) == 2
+          assert @store.count_matches(queue_id: 420) == 2
+          assert @store.count_matches(queue_id: 440) == 0
+        end
+
         test "unknown player has no games" do
           store!(fixture_match(1))
           assert @store.player_games("PUUID-NOBODY") == []

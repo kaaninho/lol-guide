@@ -22,6 +22,26 @@ defmodule ElixirLolCode.Ports.MatchStore do
   """
   @callback raw_timelines([String.t()]) :: %{optional(String.t()) => map()}
 
+  @typedoc """
+  Schaden eines Teilnehmers an Champions laut gespeichertem Roh-Match (match-v5,
+  `championName`, `physical`/`magic`/`trueDamageDealtToChampions`). Fehlende Felder → `nil`.
+  """
+  @type participant_damage :: %{
+          champion_name: String.t() | nil,
+          physical: non_neg_integer() | nil,
+          magic: non_neg_integer() | nil,
+          true_damage: non_neg_integer() | nil
+        }
+
+  @doc """
+  Schaden an Champions je Teilnehmer aus ALLEN gespeicherten Roh-Matches (alle 10 Teilnehmer,
+  Spieler egal); Matches ohne Roh-JSON fehlen. Option `queue_id` (Default 420).
+  """
+  @callback participant_damage(opts :: keyword()) :: [participant_damage()]
+
+  @doc "Anzahl gespeicherter Matches (alle Spieler). Option `queue_id` (Default 420)."
+  @callback count_matches(opts :: keyword()) :: non_neg_integer()
+
   @doc "Welche der übergebenen Match-IDs sind bereits gespeichert?"
   @callback stored_match_ids([String.t()]) :: MapSet.t(String.t())
 

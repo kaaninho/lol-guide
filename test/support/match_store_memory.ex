@@ -47,6 +47,46 @@ defmodule ElixirLolCode.Adapters.MatchStoreMemory do
   end
 
   @impl true
+  def participant_damage(opts \\ []) do
+    queue_id = Keyword.get(opts, :queue_id, 420)
+
+    for entry <- Agent.get(__MODULE__, &Map.values(&1.matches)),
+        match_queue_id(entry) == queue_id,
+        participant <- participants(entry.raw_match) do
+      %{
+        champion_name: string_or_nil(participant["championName"]),
+        physical: damage_or_nil(participant["physicalDamageDealtToChampions"]),
+        magic: damage_or_nil(participant["magicDamageDealtToChampions"]),
+        true_damage: damage_or_nil(participant["trueDamageDealtToChampions"])
+      }
+    end
+  end
+
+  @impl true
+  def count_matches(opts \\ []) do
+    queue_id = Keyword.get(opts, :queue_id, 420)
+
+    __MODULE__
+    |> Agent.get(&Map.values(&1.matches))
+    |> Enum.count(&(match_queue_id(&1) == queue_id))
+  end
+
+  # Wie MatchStoreEcto: Queue des Matches = Queue des ersten PlayerGames.
+  defp match_queue_id(%{games: [first | _]}), do: first.queue_id
+  defp match_queue_id(_entry), do: nil
+
+  defp participants(%{"info" => %{"participants" => participants}}) when is_list(participants),
+    do: Enum.filter(participants, &is_map/1)
+
+  defp participants(_raw_match), do: []
+
+  defp string_or_nil(value) when is_binary(value) and value != "", do: value
+  defp string_or_nil(_value), do: nil
+
+  defp damage_or_nil(value) when is_integer(value) and value >= 0, do: value
+  defp damage_or_nil(_value), do: nil
+
+  @impl true
   def stored_match_ids(match_ids) do
     stored = Agent.get(__MODULE__, & &1.matches)
     match_ids |> Enum.filter(&Map.has_key?(stored, &1)) |> MapSet.new()
