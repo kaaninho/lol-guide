@@ -17,6 +17,8 @@ defmodule ElixirLolCode.Sync do
 
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.Ports.MatchStore
+  alias ElixirLolCode.Profiles.Core, as: ProfilesCore
+  alias ElixirLolCode.RateLimiter
   alias ElixirLolCode.Sync.{Core, Status, Worker}
 
   @worker_supervisor ElixirLolCode.Sync.WorkerSupervisor
@@ -82,6 +84,24 @@ defmodule ElixirLolCode.Sync do
     # Worker beendet sich gerade → gespeicherten Stand liefern
     :exit, _ -> stored_status(puuid)
   end
+
+  @doc """
+  Riot-Anfragekontingent des Hosts, über den der Sync dieses Spielers läuft (Match-v5
+  auf der Routing-Region, z. B. "europe"). `nil`, wenn der Spieler nicht getrackt ist.
+  """
+  @spec request_budget(String.t()) :: ElixirLolCode.RateLimit.Budget.t() | nil
+  def request_budget(puuid) do
+    with %TrackedPlayer{platform: platform} <- MatchStore.impl().get_tracked_player(puuid),
+         {:ok, region} <- ProfilesCore.region_for_platform(platform) do
+      RateLimiter.budget(region)
+    else
+      _ -> nil
+    end
+  end
+
+  @doc "Ungefähr ladbare Matches für eine Anzahl Anfragen (siehe `Sync.Core`)."
+  @spec matches_for_requests(non_neg_integer()) :: non_neg_integer()
+  defdelegate matches_for_requests(requests), to: Core
 
   @doc "Fortschritt (gespeicherte Spiele relativ zum Backfill-Ziel) in Prozent oder nil."
   @spec progress_percent(Status.t()) :: non_neg_integer() | nil

@@ -94,4 +94,18 @@ defmodule ElixirLolCodeWeb.SyncPanelComponentTest do
     assert html =~ "Fehler"
     assert html =~ "Riot-API-Key ungültig oder abgelaufen."
   end
+
+  test "shows the Riot request budget for the player's region", %{conn: conn} do
+    view = open_profile(conn)
+
+    html = eventually(view, &(&1 =~ "sync-panel-budget"))
+    assert html =~ "Riot-Anfragen · EUROPE"
+    assert html =~ "pro Stunde frei"
+    assert html =~ "Gerade frei:"
+    assert has_element?(view, "#sync-panel-budget-remaining")
+
+    # Refresh-Nachricht der LiveView wird ohne Fehler verarbeitet
+    send(view.pid, :refresh_budget)
+    assert has_element?(view, "#sync-panel-budget")
+  end
 end

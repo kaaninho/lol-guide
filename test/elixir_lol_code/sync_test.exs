@@ -265,4 +265,19 @@ defmodule ElixirLolCode.SyncTest do
   test "RiotFake is the configured adapter in tests" do
     assert ElixirLolCode.Ports.RiotApi.impl() == RiotFake
   end
+
+  describe "request_budget/1" do
+    test "uses the routing region of the tracked player" do
+      Sync.track("PUUID-ME", "Faker Fan", "EUW", "euw1")
+
+      assert %ElixirLolCode.RateLimit.Budget{key: "europe", hour_capacity: capacity} =
+               Sync.request_budget("PUUID-ME")
+
+      assert capacity > 0
+    end
+
+    test "is nil for players that are not tracked" do
+      assert Sync.request_budget("PUUID-UNKNOWN") == nil
+    end
+  end
 end

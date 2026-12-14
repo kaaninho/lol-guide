@@ -122,4 +122,17 @@ defmodule ElixirLolCode.RateLimiterTest do
     {ms, :ok} = timed(fn -> RateLimiter.acquire("k", server: limiter) end)
     assert ms < 400
   end
+
+  test "budget/2 reports the snapshot without consuming requests" do
+    limiter = start_limiter(limits: [{10, 1_000}, {100, 120_000}], background_share: 0.7)
+    :ok = RateLimiter.acquire("europe", server: limiter)
+    :ok = RateLimiter.acquire("europe", server: limiter)
+
+    budget = RateLimiter.budget("europe", server: limiter)
+
+    assert %{key: "europe", hour_used: 2, hour_capacity: 3_000, background_share: 0.7} = budget
+    assert [%{max: 10, used: 2, remaining: 8}, %{max: 100, used: 2}] = budget.windows
+    assert RateLimiter.budget("europe", server: limiter).hour_used == 2
+    assert RateLimiter.budget("americas", server: limiter).hour_used == 0
+  end
 end

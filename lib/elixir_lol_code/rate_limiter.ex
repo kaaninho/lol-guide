@@ -72,6 +72,15 @@ defmodule ElixirLolCode.RateLimiter do
     GenServer.cast(Keyword.get(opts, :server, __MODULE__), {:penalize, key, ms})
   end
 
+  @doc """
+  Momentaufnahme des Kontingents für `key` (siehe `ElixirLolCode.RateLimit.Budget`),
+  inkl. `background_share`. Verbucht nichts. Option `:server`.
+  """
+  @spec budget(term(), keyword()) :: ElixirLolCode.RateLimit.Budget.t()
+  def budget(key, opts \\ []) do
+    GenServer.call(Keyword.get(opts, :server, __MODULE__), {:budget, key})
+  end
+
   @doc "Setzt die Priorität für Requests des aufrufenden Prozesses."
   @spec put_priority(priority()) :: :ok
   def put_priority(priority) when priority in [:interactive, :background] do
@@ -94,6 +103,11 @@ defmodule ElixirLolCode.RateLimiter do
   def handle_call({:acquire, key, priority}, from, state) do
     state = update_in(state.queues, &enqueue(&1, key, priority, from))
     {:noreply, drain(state, key)}
+  end
+
+  def handle_call({:budget, key}, _from, state) do
+    budget = %{Core.budget(state.core, key, now()) | background_share: state.share}
+    {:reply, budget, state}
   end
 
   @impl true

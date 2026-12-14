@@ -16,6 +16,7 @@ defmodule ElixirLolCodeWeb.ProfileLive do
      |> assign(:platform, platform)
      |> assign(:now, DateTime.utc_now())
      |> assign(:version, DDragon.default_version())
+     |> schedule_budget_refresh()
      |> assign_async(:champion_names, fn -> {:ok, %{champion_names: Champions.names()}} end)
      |> assign_async(:profile, fn ->
        case Profiles.fetch_profile(riot_id, platform) do
@@ -35,6 +36,22 @@ defmodule ElixirLolCodeWeb.ProfileLive do
   def handle_info({:sync_status, status}, socket) do
     send_update(SyncPanelComponent, id: "sync-panel", status: status)
     {:noreply, socket}
+  end
+
+  # Kontingent-Anzeige im Sync-Panel regelmäßig auffrischen.
+  def handle_info(:refresh_budget, socket) do
+    if socket.assigns.profile.ok? do
+      send_update(SyncPanelComponent, id: "sync-panel", refresh_budget: true)
+    end
+
+    {:noreply, schedule_budget_refresh(socket)}
+  end
+
+  @budget_refresh_ms 5_000
+
+  defp schedule_budget_refresh(socket) do
+    if connected?(socket), do: Process.send_after(self(), :refresh_budget, @budget_refresh_ms)
+    socket
   end
 
   @impl true
