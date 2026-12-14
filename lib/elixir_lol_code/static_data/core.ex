@@ -20,11 +20,20 @@ defmodule ElixirLolCode.StaticData.Core do
   @finished_min_gold 2000
   @summoners_rift "11"
 
+  @typedoc """
+  Ein Item. `gold` = Gesamtpreis, `base` = Kombinationspreis (Gesamtpreis minus
+  Komponenten), `from`/`into` = Rezeptbaum (Item-IDs), `tags` = Data-Dragon-Tags
+  (z. B. "Armor", "SpellBlock", "LifeSteal").
+  """
   @type item :: %{
           name: String.t(),
           image: String.t(),
           gold: non_neg_integer(),
-          finished: boolean()
+          base: non_neg_integer(),
+          finished: boolean(),
+          from: [non_neg_integer()],
+          into: [non_neg_integer()],
+          tags: [String.t()]
         }
   @type items :: %{optional(non_neg_integer()) => item()}
   @type rune :: %{name: String.t(), icon: String.t() | nil}
@@ -36,7 +45,7 @@ defmodule ElixirLolCode.StaticData.Core do
   @spec finished_min_gold() :: pos_integer()
   def finished_min_gold, do: @finished_min_gold
 
-  @doc "Rohes `item.json` → `%{item_id => %{name, image, gold, finished}}`."
+  @doc "Rohes `item.json` → `%{item_id => %{name, image, gold, base, finished, from, into, tags}}`."
   @spec items_from_item_json(term()) :: items()
   def items_from_item_json(%{"data" => data}) when is_map(data) do
     for {raw_id, %{"name" => name} = raw} <- data,
@@ -48,7 +57,11 @@ defmodule ElixirLolCode.StaticData.Core do
          name: name,
          image: get_in(raw, ["image", "full"]) || "#{id}.png",
          gold: gold_total(raw),
-         finished: finished_item?(raw)
+         base: gold_value(raw, "base") || gold_total(raw),
+         finished: finished_item?(raw),
+         from: id_list(raw["from"]),
+         into: id_list(raw["into"]),
+         tags: Enum.filter(List.wrap(raw["tags"]), &is_binary/1)
        }}
     end
   end
@@ -74,12 +87,58 @@ defmodule ElixirLolCode.StaticData.Core do
 
   def finished_item?(_raw), do: false
 
-  defp gold_total(raw) do
-    case get_in(raw, ["gold", "total"]) do
-      total when is_integer(total) and total >= 0 -> total
-      _ -> 0
+  defp gold_total(raw), do: gold_value(raw, "total") || 0
+
+  defp gold_value(raw, key) do
+    case raw do
+      %{"gold" => %{^key => value}} when is_integer(value) and value >= 0 -> value
+      _ -> nil
     end
   end
+
+  defp id_list(ids) when is_list(ids) do
+    for id <- ids, {int, ""} <- [Integer.parse(to_string(id))], do: int
+  end
+
+  defp id_list(_ids), do: []
+
+  @typedoc """
+  Champion-Profil aus `champion.json`: Anzeigename, Rollen-Tags ("Mage", "Tank", …) und
+  Riots grobe Einstufung 0–10 für Angriff (`attack`, körperlich), Magie (`magic`) und
+  Verteidigung (`defense`).
+  """
+  @type champion :: %{
+          name: String.t(),
+          tags: [String.t()],
+          attack: non_neg_integer(),
+          magic: non_neg_integer(),
+          defense: non_neg_integer()
+        }
+  @type champions :: %{optional(String.t()) => champion()}
+
+  @doc "Rohes `champion.json` → `%{champion_id => %{name, tags, attack, magic, defense}}`."
+  @spec champions_from_json(term()) :: champions()
+  def champions_from_json(%{"data" => data}) when is_map(data) do
+    for {_key, %{"id" => id, "name" => name} = raw} <- data,
+        is_binary(id) and is_binary(name),
+        into: %{} do
+      info = if is_map(raw["info"]), do: raw["info"], else: %{}
+
+      {id,
+       %{
+         name: name,
+         tags: Enum.filter(List.wrap(raw["tags"]), &is_binary/1),
+         attack: rating(info["attack"]),
+         magic: rating(info["magic"]),
+         defense: rating(info["defense"])
+       }}
+    end
+  end
+
+  def champions_from_json(_raw), do: %{}
+
+  defp rating(value) when is_integer(value) and value >= 0, do: value
+  defp rating(_value), do: 0
 
   @doc """
   Rohes `runesReforged.json` → `%{id => %{name, icon}}` für Runenbäume UND Runen

@@ -2,18 +2,18 @@ defmodule ElixirLolCode.Adapters.GameDataFake do
   @moduledoc "Test-Adapter für `Ports.GameData` mit einem kleinen festen `champion.json`."
   @behaviour ElixirLolCode.Ports.GameData
 
-  # {id, numerischer key, Anzeigename} wie in Data Dragons champion.json
+  # {id, numerischer key, Anzeigename, Tags, {attack, magic, defense}} wie in champion.json
   @champions [
-    {"Ahri", "103", "Ahri"},
-    {"AurelionSol", "136", "Aurelion Sol"},
-    {"Chogath", "31", "Cho'Gath"},
-    {"MonkeyKing", "62", "Wukong"},
-    {"Lux", "99", "Lux"},
-    {"Garen", "86", "Garen"},
-    {"LeeSin", "64", "Lee Sin"},
-    {"Jinx", "222", "Jinx"},
-    {"Thresh", "412", "Thresh"},
-    {"Zed", "238", "Zed"}
+    {"Ahri", "103", "Ahri", ["Mage", "Assassin"], {3, 8, 4}},
+    {"AurelionSol", "136", "Aurelion Sol", ["Mage"], {2, 8, 3}},
+    {"Chogath", "31", "Cho'Gath", ["Tank", "Mage"], {3, 7, 7}},
+    {"MonkeyKing", "62", "Wukong", ["Fighter", "Tank"], {8, 2, 5}},
+    {"Lux", "99", "Lux", ["Mage", "Support"], {2, 9, 4}},
+    {"Garen", "86", "Garen", ["Fighter", "Tank"], {7, 1, 7}},
+    {"LeeSin", "64", "Lee Sin", ["Fighter", "Assassin"], {8, 3, 5}},
+    {"Jinx", "222", "Jinx", ["Marksman"], {9, 4, 2}},
+    {"Thresh", "412", "Thresh", ["Support", "Tank"], {5, 6, 6}},
+    {"Zed", "238", "Zed", ["Assassin"], {9, 1, 2}}
   ]
 
   @impl true
@@ -24,26 +24,40 @@ defmodule ElixirLolCode.Adapters.GameDataFake do
      %{
        "type" => "champion",
        "data" =>
-         Map.new(@champions, fn {id, key, name} ->
-           {id, %{"id" => id, "key" => key, "name" => name}}
+         Map.new(@champions, fn {id, key, name, tags, {attack, magic, defense}} ->
+           {id,
+            %{
+              "id" => id,
+              "key" => key,
+              "name" => name,
+              "tags" => tags,
+              "info" => %{"attack" => attack, "magic" => magic, "defense" => defense}
+            }}
          end)
      }}
   end
 
   # --- Items, Runen, Beschwörerzauber (Build-Analyse) ---------------------
 
-  # id => {Name, Gesamtgold, into, Tags, kaufbar?}
+  # id => {Name, Gesamtgold, Kombinationspreis, from, into, Tags, kaufbar?}
   @items %{
-    "1056" => {"Dorans Ring", 400, [], ["Lane", "Mana"], true},
-    "1058" => {"Unnötig großer Stab", 1200, ["3089", "4645"], ["SpellDamage"], true},
-    "2003" => {"Heiltrank", 50, [], ["Consumable"], true},
-    "3020" => {"Zauberschuhe", 1100, [], ["Boots"], true},
-    "3089" => {"Rabadons Todeshaube", 3600, [], ["SpellDamage"], true},
-    "3157" => {"Zhonyas Stundenglas", 3250, [], ["Armor", "SpellDamage"], true},
-    "3363" => {"Weitsicht-Änderung", 0, [], ["Trinket", "Vision"], true},
-    "4645" => {"Schattenflamme", 3200, [], ["SpellDamage"], true},
-    "6655" => {"Ludens Begleiter", 2750, [], ["SpellDamage", "Mana"], true},
-    "3870" => {"Traumbringer", 2000, [], ["SpellDamage"], false}
+    "1026" =>
+      {"Explosionszauberstab", 850, 850, [], ["3089", "3157", "6655"], ["SpellDamage"], true},
+    "1052" =>
+      {"Verstärkender Foliant", 400, 400, [], ["3916", "4645", "6655"], ["SpellDamage"], true},
+    "1056" => {"Dorans Ring", 400, 400, [], [], ["Lane", "Mana"], true},
+    "1058" => {"Unnötig großer Stab", 1200, 1200, [], ["3089", "4645"], ["SpellDamage"], true},
+    "2003" => {"Heiltrank", 50, 50, [], [], ["Consumable"], true},
+    "3020" => {"Zauberschuhe", 1100, 800, [], [], ["Boots"], true},
+    "3072" => {"Blutdürster", 3400, 3400, [], [], ["Damage", "LifeSteal"], true},
+    "3089" => {"Rabadons Todeshaube", 3600, 1550, ["1058", "1026"], [], ["SpellDamage"], true},
+    "3157" => {"Zhonyas Stundenglas", 3250, 2400, ["1026"], [], ["Armor", "SpellDamage"], true},
+    "3363" => {"Weitsicht-Änderung", 0, 0, [], [], ["Trinket", "Vision"], true},
+    "3916" => {"Vergessenheitskugel", 800, 400, ["1052"], [], ["SpellDamage"], true},
+    "4645" => {"Schattenflamme", 3200, 1600, ["1058", "1052"], [], ["SpellDamage"], true},
+    "6655" =>
+      {"Ludens Begleiter", 2750, 1500, ["1026", "1052"], [], ["SpellDamage", "Mana"], true},
+    "3870" => {"Traumbringer", 2000, 2000, [], [], ["SpellDamage"], false}
   }
 
   @impl true
@@ -51,14 +65,15 @@ defmodule ElixirLolCode.Adapters.GameDataFake do
 
   def items(_version) do
     data =
-      Map.new(@items, fn {id, {name, gold, into, tags, purchasable}} ->
+      Map.new(@items, fn {id, {name, gold, base, from, into, tags, purchasable}} ->
         {id,
          %{
            "name" => name,
+           "from" => from,
            "into" => into,
            "tags" => tags,
            "image" => %{"full" => "#{id}.png"},
-           "gold" => %{"total" => gold, "purchasable" => purchasable},
+           "gold" => %{"total" => gold, "base" => base, "purchasable" => purchasable},
            "maps" => %{"11" => true, "12" => true}
          }}
       end)

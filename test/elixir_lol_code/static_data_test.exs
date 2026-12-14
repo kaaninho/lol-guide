@@ -15,12 +15,14 @@ defmodule ElixirLolCode.StaticDataTest do
     assert %{8112 => %{name: "Elektrokution"}} = StaticData.runes("16.24.1")
     assert %{4 => %{name: "Blitz"}} = StaticData.summoner_spells("16.24.1")
     assert StaticData.items("16.24.1") == StaticData.items("16.24.1")
+    assert %{"Ahri" => %{tags: ["Mage", "Assassin"], magic: 8}} = StaticData.champions("16.24.1")
   end
 
   test "returns empty maps when Data Dragon fails" do
     assert StaticData.items("0.0.0") == %{}
     assert StaticData.runes("0.0.0") == %{}
     assert StaticData.summoner_spells("0.0.0") == %{}
+    assert StaticData.champions("0.0.0") == %{}
   end
 
   describe "DDragonHttp adapter" do
