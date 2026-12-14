@@ -3,7 +3,7 @@
 ## Architektur: Functional Core / Imperative Shell + Ports & Adapters (STRIKT)
 
 ```
-Web (LiveView) ──► Shell (Profiles, Sync, Insights) ──► Ports (behaviours) ◄── Adapter (HTTP, Ecto, Fakes)
+Web (LiveView) ──► Shell (Profiles, Sync, Insights, …) ──► Ports (behaviours) ◄── Adapter (HTTP, Ecto, Fakes)
                           │
                           ▼
                   Functional Core (pure)
@@ -12,12 +12,12 @@ Web (LiveView) ──► Shell (Profiles, Sync, Insights) ──► Ports (behav
 | Schicht | Module | Regeln |
 |---|---|---|
 | **Functional Core** | `Profiles.Core`, `Matches.Core`, `Insights.Core`, `Sync.Core`, `RateLimit.Core` + Structs | Nur reine Funktionen. Kein IO, kein HTTP, kein Repo, kein `Application.get_env`, keine Prozesse/PubSub, kein Logger, keine aktuelle Zeit (`DateTime.utc_now`) – alles kommt als Argument rein. Jede Entscheidung über Daten gehört hierher. |
-| **Ports** | `Ports.RiotApi`, `Ports.MatchStore` | `@behaviour` mit `@callback`s. `impl/0` liefert den konfigurierten Adapter. |
-| **Adapter** | `Adapters.RiotHttp` (Req), `Adapters.MatchStoreEcto` (SQLite), Test: `RiotFake`, `MatchStoreMemory` | Implementieren genau einen Port. Nur Übersetzung (HTTP/SQL ↔ Map/Struct) und Fehler-Mapping. Keine Geschäftslogik. |
-| **Imperative Shell** | `Profiles`, `Sync` (+ Worker), `Insights` | Orchestriert: Port aufrufen → Core füttern → Ergebnis speichern/senden. Seiteneffekte, Nebenläufigkeit, Konfiguration, Zeit leben NUR hier. Dünn halten. |
+| **Ports** | `Ports.RiotApi`, `Ports.MatchStore`, `Ports.RankHistoryStore`, `Ports.LaneStore`, `Ports.BuildStore`, `Ports.GameData` | `@behaviour` mit `@callback`s. `impl/0` liefert den konfigurierten Adapter. |
+| **Adapter** | `RiotHttp` (Req, hinter dem Decorator `RiotRateLimited`), `*Ecto` (SQLite), `DDragonHttp`; Test: `RiotFake`, `*Memory`, `GameDataFake` (Übersicht: `docs/STAND.md`) | Implementieren genau einen Port. Nur Übersetzung (HTTP/SQL ↔ Map/Struct) und Fehler-Mapping. Keine Geschäftslogik. |
+| **Imperative Shell** | `Profiles`, `Sync` (+ Worker), `Insights`, `RankHistory`, `LaneDetails`, `Builds`, `LiveGame`, `Champions`, `StaticData`, `RateLimiter` | Orchestriert: Port aufrufen → Core füttern → Ergebnis speichern/senden. Seiteneffekte, Nebenläufigkeit, Konfiguration, Zeit leben NUR hier. Dünn halten. |
 | **Web** | `lib/elixir_lol_code_web/live/*` | Spricht nur mit Shell-Modulen, nie direkt mit Adaptern, Ports oder dem Repo. |
 
-Adapter-Auswahl: `config :elixir_lol_code, :riot_api, …` und `:match_store, …` (test: Fakes).
+Adapter-Auswahl je Port per Config-Schlüssel (`:riot_api`, `:match_store`, `:rank_history_store`, `:lane_store`, `:build_store`, `:game_data`; test: Fakes/Memory). Neue Store-Ports bekommen geteilte Contract-Tests in `test/support/*_contract.ex`.
 API-Key: Umgebungsvariable `RIOT_API_KEY` → `:riot_api_key`. Niemals committen.
 
 ## Domäne

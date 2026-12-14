@@ -26,16 +26,15 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Suche | `/` | Riot-ID + Plattform |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
 | Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
-| Lane-Phase | `…/lane` | Lane-Phase pro Spiel mit Minikarte und Tipps |
-| Builds | `…/builds` | Item-Builds je Champion/Gegner |
+| Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
+| Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
 | Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik |
 
 UI auf Deutsch; echte Champion-Namen und Bildversion aus Data Dragon.
 
 ## 3. Architektur-Landkarte
 
-FC/IS + Ports & Adapters, Regeln in `CLAUDE.md` (dort sind erst `RiotApi` und `MatchStore` beschrieben –
-inzwischen gibt es mehr Ports). Je Feature: Shell `lib/elixir_lol_code/<feature>.ex`, Core
+FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_lol_code/<feature>.ex`, Core
 `lib/elixir_lol_code/<feature>/core.ex` (+ `structs.ex`).
 
 | Port (`Ports.*`) | Prod-Adapter | Test-Adapter |
