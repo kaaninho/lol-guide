@@ -72,7 +72,11 @@
       "timestamp": 250000,
       "killerId": 1,
       "victimId": 2,
-      "assistingParticipantIds": []
+      "assistingParticipantIds": [],
+      "position": {
+       "x": 7200,
+       "y": 7400
+      }
      }
     ]
    },
@@ -128,14 +132,22 @@
       "timestamp": 700000,
       "killerId": 2,
       "victimId": 1,
-      "assistingParticipantIds": []
+      "assistingParticipantIds": [],
+      "position": {
+       "x": 6500,
+       "y": 6900
+      }
      },
      {
       "type": "CHAMPION_KILL",
       "timestamp": 800000,
       "killerId": 1,
       "victimId": 2,
-      "assistingParticipantIds": []
+      "assistingParticipantIds": [],
+      "position": {
+       "x": 8100,
+       "y": 7900
+      }
      }
     ]
    }
