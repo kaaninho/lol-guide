@@ -11,6 +11,11 @@ defmodule ElixirLolCodeWeb.ItemAdvicePoller do
     * `{:other_player, riot_id | nil}` – am PC spielt jemand anderes
     * `{:ok, ItemAdvice.Advice.t()}` | `{:error, reason}`
 
+  Außerdem `:live_snapshot`: der zuletzt gelesene `LiveClient.Snapshot`, wenn er zum
+  gesuchten Spieler gehört, sonst `nil`. Nach jeder Abfrage geht `:live_snapshot_updated`
+  an die LiveView (z. B. für `ElixirLolCodeWeb.EnemyTeamLoader`) – wer `attach/1` nutzt,
+  muss diese Nachricht behandeln.
+
   Intervalle: #{3}s mit laufendem Spiel des Spielers am PC, sonst #{15}s; solange das
   Spectator-Spiel noch lädt, 1 s. Nur verbunden (kein Polling beim statischen Render).
   """
@@ -32,6 +37,7 @@ defmodule ElixirLolCodeWeb.ItemAdvicePoller do
     |> assign(:item_advice, :waiting)
     |> assign(:item_advice_timer, nil)
     |> assign(:item_advice_prepared, false)
+    |> assign(:live_snapshot, nil)
     |> attach_hook(:item_advice_info, :handle_info, &handle_info/2)
     |> attach_hook(:item_advice_async, :handle_async, &handle_async/3)
     |> then(&if(connected?(&1), do: schedule(&1, @loading_ms), else: &1))
@@ -41,15 +47,18 @@ defmodule ElixirLolCodeWeb.ItemAdvicePoller do
   defp handle_info(_message, socket), do: {:cont, socket}
 
   defp handle_async(:item_advice, result, socket) do
-    state =
+    {state, snapshot} =
       case result do
-        {:ok, state} -> state
-        {:exit, reason} -> {:error, {:exit, reason}}
+        {:ok, {state, snapshot}} -> {state, snapshot}
+        {:exit, reason} -> {{:error, {:exit, reason}}, nil}
       end
+
+    send(self(), :live_snapshot_updated)
 
     socket =
       socket
       |> assign(:item_advice, state)
+      |> assign(:live_snapshot, snapshot)
       |> assign(:item_advice_prepared, socket.assigns.item_advice_prepared or ok?(state))
       |> schedule(if ok?(state), do: @fast_ms, else: @slow_ms)
 
@@ -80,16 +89,16 @@ defmodule ElixirLolCodeWeb.ItemAdvicePoller do
       {:ok, snapshot} ->
         if LiveClient.belongs_to?(snapshot, riot_id) do
           unless prepared?, do: ItemAdvice.prepare(puuid)
-          ItemAdvice.advise(puuid, snapshot)
+          {ItemAdvice.advise(puuid, snapshot), snapshot}
         else
-          {:other_player, snapshot.active_riot_id}
+          {{:other_player, snapshot.active_riot_id}, nil}
         end
 
       {:error, :not_in_game} ->
-        :not_in_game
+        {:not_in_game, nil}
 
       {:error, reason} ->
-        {:error, reason}
+        {{:error, reason}, nil}
     end
   end
 

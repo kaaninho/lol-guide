@@ -4,6 +4,7 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
 
   alias ElixirLolCode.LiveGame
   alias ElixirLolCodeWeb.{DDragon, ItemAdviceComponents, ItemAdvicePoller, SummonerPath}
+  alias ElixirLolCodeWeb.{EnemyTeamComponents, EnemyTeamLoader}
 
   @ddragon "https://ddragon.leagueoflegends.com"
 
@@ -19,7 +20,8 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
      |> assign(:profile_path, ~p"/summoners/#{platform}/#{slug}")
      |> assign(:version, DDragon.default_version())
      |> load_game()
-     |> ItemAdvicePoller.attach()}
+     |> ItemAdvicePoller.attach()
+     |> EnemyTeamLoader.attach()}
   end
 
   @impl true
@@ -117,6 +119,12 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
               platform={@platform}
             />
           </div>
+          <EnemyTeamComponents.enemy_team
+            :if={game.me}
+            enemy_team={@enemy_team}
+            game_id={game.game_id}
+            version={@version}
+          />
           <ItemAdviceComponents.item_advice :if={game.me} state={@item_advice} version={@version} />
           <.live_component
             :if={game.me}
