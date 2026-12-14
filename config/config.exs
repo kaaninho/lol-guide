@@ -76,6 +76,7 @@ config :elixir_lol_code, ElixirLolCode.RateLimiter,
 config :elixir_lol_code, :auto_sync_interval_ms, :timer.minutes(15)
 config :elixir_lol_code, :match_store, ElixirLolCode.Adapters.MatchStoreEcto
 config :elixir_lol_code, :rank_history_store, ElixirLolCode.Adapters.RankHistoryStoreEcto
+config :elixir_lol_code, :lane_store, ElixirLolCode.Adapters.LaneStoreEcto
 
 # Statische Spieldaten (Champion-Namen) aus Data Dragon
 config :elixir_lol_code, :game_data, ElixirLolCode.Adapters.DDragonHttp
