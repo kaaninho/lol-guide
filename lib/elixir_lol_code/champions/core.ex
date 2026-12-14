@@ -19,6 +19,32 @@ defmodule ElixirLolCode.Champions.Core do
 
   def names_from_champion_json(_raw), do: %{}
 
+  @typedoc ~s|Numerischer Champion-Key als String ("103") → Champion-ID ("Ahri").|
+  @type ids_by_key :: %{optional(String.t()) => String.t()}
+
+  @doc """
+  Rohes `champion.json` → `%{key => id}` (z. B. `%{"103" => "Ahri"}`). Spectator- und
+  Mastery-Endpunkte liefern nur numerische `championId`s; damit werden sie auf die
+  Data-Dragon-IDs abgebildet. Unbrauchbare Einträge werden ignoriert.
+  """
+  @spec ids_by_key(term()) :: ids_by_key()
+  def ids_by_key(%{"data" => data}) when is_map(data) do
+    for {_name, %{"id" => id, "key" => key}} <- data,
+        is_binary(id) and id != "" and is_binary(key) and key != "",
+        into: %{},
+        do: {key, id}
+  end
+
+  def ids_by_key(_raw), do: %{}
+
+  @doc ~s|Champion-ID zu einem numerischen Key (Integer oder String), sonst `nil`.|
+  @spec id_for_key(ids_by_key(), integer() | String.t() | nil) :: String.t() | nil
+  def id_for_key(ids_by_key, key) when is_integer(key),
+    do: Map.get(ids_by_key, Integer.to_string(key))
+
+  def id_for_key(ids_by_key, key) when is_binary(key), do: Map.get(ids_by_key, key)
+  def id_for_key(_ids_by_key, _key), do: nil
+
   @doc """
   Anzeigename für eine Champion-ID. Ohne Data-Dragon-Eintrag wird die ID lesbar
   gemacht ("AurelionSol" → "Aurelion Sol"). `nil`/"" bleiben `nil`.

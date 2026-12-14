@@ -1,6 +1,6 @@
 defmodule ElixirLolCode.Champions do
   @moduledoc """
-  Imperative Shell für Champion-Anzeigenamen: lädt `champion.json` einmal pro
+  Imperative Shell für Champion-Anzeigenamen und Key→ID-Zuordnung: lädt `champion.json` einmal pro
   Data-Dragon-Version über den Port `GameData` und cacht das Ergebnis in
   `:persistent_term`. Schlägt das Laden fehl, gibt es eine leere Map (die Anzeige
   fällt dann auf lesbar gemachte IDs zurück) und nach #{div(600_000, 60_000)} Minuten
@@ -20,12 +20,27 @@ defmodule ElixirLolCode.Champions do
   def names, do: names(Application.get_env(:elixir_lol_code, :ddragon_version, @fallback_version))
 
   @spec names(String.t()) :: Core.names()
-  def names(version) do
+  def names(version), do: version |> cached() |> Map.fetch!(:names)
+
+  @doc """
+  `%{numerischer Key => Champion-ID}` (z. B. `%{"103" => "Ahri"}`) für die konfigurierte
+  Data-Dragon-Version; gleicher Cache wie `names/0`.
+  """
+  @spec ids_by_key() :: Core.ids_by_key()
+  def ids_by_key,
+    do: ids_by_key(Application.get_env(:elixir_lol_code, :ddragon_version, @fallback_version))
+
+  @spec ids_by_key(String.t()) :: Core.ids_by_key()
+  def ids_by_key(version), do: version |> cached() |> Map.fetch!(:ids_by_key)
+
+  @empty %{names: %{}, ids_by_key: %{}}
+
+  defp cached(version) do
     key = {__MODULE__, GameData.impl(), version}
 
     case :persistent_term.get(key, nil) do
-      {:ok, names} -> names
-      {:failed, at} -> if stale?(at), do: load(key, version), else: %{}
+      {:ok, data} -> data
+      {:failed, at} -> if stale?(at), do: load(key, version), else: @empty
       nil -> load(key, version)
     end
   end
@@ -35,6 +50,9 @@ defmodule ElixirLolCode.Champions do
 
   @doc "`{Anzeigename, ID}`-Paare für Auswahlfelder (siehe `Champions.Core.select_options/2`)."
   defdelegate select_options(names, ids), to: Core
+
+  @doc "Champion-ID zu einem numerischen Key (siehe `Champions.Core.id_for_key/2`)."
+  defdelegate id_for_key(ids_by_key, key), to: Core
 
   @doc "Leert den Cache (für Tests)."
   @spec clear_cache() :: :ok
@@ -46,14 +64,14 @@ defmodule ElixirLolCode.Champions do
   defp load(key, version) do
     case GameData.impl().champions(version) do
       {:ok, raw} ->
-        names = Core.names_from_champion_json(raw)
-        :persistent_term.put(key, {:ok, names})
-        names
+        data = %{names: Core.names_from_champion_json(raw), ids_by_key: Core.ids_by_key(raw)}
+        :persistent_term.put(key, {:ok, data})
+        data
 
       {:error, reason} ->
         Logger.warning("Champion names for #{version} unavailable: #{inspect(reason)}")
         :persistent_term.put(key, {:failed, System.monotonic_time(:millisecond)})
-        %{}
+        @empty
     end
   end
 
