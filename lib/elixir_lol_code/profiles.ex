@@ -6,6 +6,9 @@ defmodule ElixirLolCode.Profiles do
   und übergibt die rohen Daten an den Functional Core
   (`ElixirLolCode.Profiles.Core`). Datenentscheidungen trifft der Core.
 
+  Matches, die schon im `MatchStore` liegen, werden nicht erneut bei Riot geladen –
+  das spart Rate-Limit, während im Hintergrund ein Sync läuft.
+
   Fehlerverhalten:
     * Account oder League-Einträge fehlgeschlagen → Abbruch mit `{:error, reason}`
     * Summoner fehlgeschlagen → `summoner: nil` (Core kommt damit zurecht)
@@ -15,13 +18,13 @@ defmodule ElixirLolCode.Profiles do
 
   require Logger
 
-  alias ElixirLolCode.Ports.RiotApi
+  alias ElixirLolCode.Ports.{MatchStore, RiotApi}
   alias ElixirLolCode.Profiles.{Core, Profile}
 
   @match_count 20
   @match_concurrency 4
-  @match_timeout 15_000
-  @task_timeout 15_000
+  @match_timeout 30_000
+  @task_timeout 30_000
 
   @type reason :: :invalid_riot_id | :invalid_platform | RiotApi.error()
 
@@ -48,16 +51,21 @@ defmodule ElixirLolCode.Profiles do
           account: account,
           summoner: summoner,
           league_entries: league_entries,
-          raw_matches: fetch_matches(api, match_ids, region)
+          raw_matches: raw_matches(api, Enum.take(match_ids, @match_count), region)
         })
 
       {:ok, profile}
     end
   end
 
+  defp raw_matches(api, match_ids, region) do
+    stored = MatchStore.impl().raw_matches(match_ids)
+    missing = Core.missing_match_ids(match_ids, stored)
+    Map.values(stored) ++ fetch_matches(api, missing, region)
+  end
+
   defp fetch_matches(api, match_ids, region) do
     match_ids
-    |> Enum.take(@match_count)
     |> Task.async_stream(fn id -> {id, api.match(id, region)} end,
       max_concurrency: @match_concurrency,
       ordered: true,

@@ -7,6 +7,7 @@ defmodule ElixirLolCode.Insights do
   """
 
   alias ElixirLolCode.Insights.{Core, Report, Row}
+  alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.Ports.{MatchStore, RiotApi}
   alias ElixirLolCode.Profiles.Core, as: ProfilesCore
 
@@ -19,14 +20,28 @@ defmodule ElixirLolCode.Insights do
           platform: String.t()
         }
 
-  @doc "Riot-ID + Plattform → PUUID und Anzeigename (über account-v1)."
+  @doc """
+  Riot-ID + Plattform → PUUID und Anzeigename. Bekannte (getrackte) Spieler kommen
+  aus dem `MatchStore`, nur unbekannte kosten einen Riot-Aufruf (account-v1).
+  """
   @spec resolve_player(String.t(), String.t()) ::
           {:ok, player()}
           | {:error, :invalid_riot_id | :invalid_platform | :invalid_account | RiotApi.error()}
   def resolve_player(riot_id, platform) do
     with {:ok, {game_name, tag_line}} <- ProfilesCore.parse_riot_id(riot_id),
-         {:ok, region} <- ProfilesCore.region_for_platform(platform),
-         {:ok, raw_account} <- RiotApi.impl().account_by_riot_id(game_name, tag_line, region),
+         {:ok, region} <- ProfilesCore.region_for_platform(platform) do
+      case MatchStore.impl().find_tracked_player(game_name, tag_line, platform) do
+        %TrackedPlayer{} = tracked ->
+          {:ok, Map.take(tracked, [:puuid, :game_name, :tag_line, :platform])}
+
+        nil ->
+          resolve_via_riot(game_name, tag_line, region, platform)
+      end
+    end
+  end
+
+  defp resolve_via_riot(game_name, tag_line, region, platform) do
+    with {:ok, raw_account} <- RiotApi.impl().account_by_riot_id(game_name, tag_line, region),
          {:ok, account} <- ProfilesCore.to_account(raw_account, {game_name, tag_line}) do
       {:ok, Map.put(account, :platform, platform)}
     end

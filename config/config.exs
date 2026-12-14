@@ -70,7 +70,7 @@ config :elixir_lol_code, :riot_api_inner, ElixirLolCode.Adapters.RiotHttp
 # gepolstert (Latenz-Jitter zwischen unserer Uhr und Riots Zählung).
 config :elixir_lol_code, ElixirLolCode.RateLimiter,
   limits: [{20, 1_100}, {100, 121_000}],
-  background_share: 0.8
+  background_share: 0.7
 
 # Sync: Auto-Sync-Intervall für Spieler mit auto_sync = true
 config :elixir_lol_code, :auto_sync_interval_ms, :timer.minutes(15)

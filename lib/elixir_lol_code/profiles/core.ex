@@ -79,6 +79,15 @@ defmodule ElixirLolCode.Profiles.Core do
 
   def to_account(_raw, _fallback), do: {:error, :invalid_account}
 
+  @doc """
+  Welche Match-IDs müssen von Riot geladen werden, weil sie nicht in `stored`
+  (Match-ID → Roh-JSON) liegen? Reihenfolge bleibt erhalten.
+  """
+  @spec missing_match_ids([String.t()], %{optional(String.t()) => map()}) :: [String.t()]
+  def missing_match_ids(match_ids, stored) do
+    Enum.reject(match_ids, &Map.has_key?(stored, &1))
+  end
+
   @doc ~s|Plattform → Routing-Region, z. B. "euw1" → "europe".|
   @spec region_for_platform(String.t()) :: {:ok, String.t()} | {:error, :invalid_platform}
   def region_for_platform(platform) when is_binary(platform) do

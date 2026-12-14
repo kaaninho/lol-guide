@@ -50,4 +50,12 @@ defmodule ElixirLolCode.CoreBoundaryTest do
       assert {:error, :invalid_account} = Profiles.to_account(%{"gameName" => "x"}, {"a", "b"})
     end
   end
+
+  describe "Profiles.Core.missing_match_ids/2" do
+    test "keeps order and drops stored ids" do
+      stored = %{"B" => %{}, "D" => %{}}
+      assert Profiles.missing_match_ids(["A", "B", "C", "D"], stored) == ["A", "C"]
+      assert Profiles.missing_match_ids(["A"], %{}) == ["A"]
+    end
+  end
 end
