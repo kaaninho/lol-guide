@@ -38,6 +38,22 @@ defmodule ElixirLolCode.DataCase do
   def setup_sandbox(tags) do
     pid = Ecto.Adapters.SQL.Sandbox.start_owner!(ElixirLolCode.Repo, shared: not tags[:async])
     on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
+    unless tags[:async], do: on_exit(&stop_sync_workers/0)
+  end
+
+  @doc """
+  Beendet alle Sync-Worker (und damit ihre laufenden Sync-Tasks). Sonst schreibt ein
+  Hintergrund-Sync, den ein Test über `Sync.track/4` angestoßen hat, noch in die geteilten
+  Memory-Stores des nächsten Tests.
+  """
+  def stop_sync_workers do
+    sup = ElixirLolCode.Sync.WorkerSupervisor
+
+    for {_, pid, _, _} <- DynamicSupervisor.which_children(sup), is_pid(pid) do
+      DynamicSupervisor.terminate_child(sup, pid)
+    end
+
+    :ok
   end
 
   @doc """
