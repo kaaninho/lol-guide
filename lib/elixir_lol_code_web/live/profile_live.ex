@@ -2,7 +2,7 @@ defmodule ElixirLolCodeWeb.ProfileLive do
   @moduledoc "Profilseite eines Beschwörers (lädt asynchron über die Shell)."
   use ElixirLolCodeWeb, :live_view
 
-  alias ElixirLolCode.{Profiles, Sync}
+  alias ElixirLolCode.{Champions, Profiles, Sync}
   alias ElixirLolCodeWeb.{DDragon, SummonerPath, SyncPanelComponent}
 
   @impl true
@@ -16,6 +16,7 @@ defmodule ElixirLolCodeWeb.ProfileLive do
      |> assign(:platform, platform)
      |> assign(:now, DateTime.utc_now())
      |> assign(:version, DDragon.default_version())
+     |> assign_async(:champion_names, fn -> {:ok, %{champion_names: Champions.names()}} end)
      |> assign_async(:profile, fn ->
        case Profiles.fetch_profile(riot_id, platform) do
          {:ok, profile} ->
@@ -68,13 +69,18 @@ defmodule ElixirLolCodeWeb.ProfileLive do
         <div class="grid gap-6 lg:grid-cols-3">
           <div class="space-y-6">
             <.ranked_section ranked={profile.ranked} />
-            <.stats_card stats={profile.stats} version={image_version(profile, @version)} />
+            <.stats_card
+              stats={profile.stats}
+              version={image_version(profile, @version)}
+              names={names(@champion_names)}
+            />
             <.live_component module={SyncPanelComponent} id="sync-panel" puuid={profile.puuid} />
           </div>
           <div class="lg:col-span-2">
             <.match_list
               matches={profile.matches}
               version={image_version(profile, @version)}
+              names={names(@champion_names)}
               now={@now}
             />
           </div>
@@ -176,6 +182,7 @@ defmodule ElixirLolCodeWeb.ProfileLive do
 
   attr :stats, :map, required: true
   attr :version, :string, required: true
+  attr :names, :map, default: %{}
 
   defp stats_card(assigns) do
     ~H"""
@@ -206,10 +213,12 @@ defmodule ElixirLolCodeWeb.ProfileLive do
         <li :for={champ <- @stats.top_champions} class="flex items-center gap-3">
           <img
             src={DDragon.champion_icon_url(@version, champ.champion_name)}
-            alt={champ.champion_name}
+            alt={Champions.display_name(@names, champ.champion_name)}
             class="h-8 w-8 rounded-lg"
           />
-          <span class="flex-1 text-sm text-slate-200">{champ.champion_name}</span>
+          <span class="flex-1 text-sm text-slate-200">
+            {Champions.display_name(@names, champ.champion_name)}
+          </span>
           <span class="text-xs text-slate-400">
             {champ.games} {if champ.games == 1, do: "Spiel", else: "Spiele"} · {fmt(
               Float.round(champ.wins * 100 / champ.games, 1)
@@ -223,6 +232,7 @@ defmodule ElixirLolCodeWeb.ProfileLive do
 
   attr :matches, :list, required: true
   attr :version, :string, required: true
+  attr :names, :map, default: %{}
   attr :now, :any, required: true
 
   defp match_list(assigns) do
@@ -252,11 +262,13 @@ defmodule ElixirLolCodeWeb.ProfileLive do
         <div class="flex items-center gap-3">
           <img
             src={DDragon.champion_icon_url(@version, m.champion_name)}
-            alt={m.champion_name}
+            alt={Champions.display_name(@names, m.champion_name)}
             class="h-12 w-12 rounded-xl"
           />
           <div class="text-xs text-slate-400">
-            <p class="text-sm font-medium text-slate-200">{m.champion_name}</p>
+            <p class="text-sm font-medium text-slate-200">
+              {Champions.display_name(@names, m.champion_name)}
+            </p>
             <p>Stufe {m.champion_level}</p>
           </div>
         </div>
@@ -383,6 +395,10 @@ defmodule ElixirLolCodeWeb.ProfileLive do
 
   defp error_message(_failure, _riot_id, _platform),
     do: "Die Riot-API ist nicht erreichbar. Bitte später erneut versuchen."
+
+  # Champion-Namen laden parallel zum Profil; bis dahin (oder bei Fehler) lesbar gemachte IDs.
+  defp names(%{ok?: true, result: names}) when is_map(names), do: names
+  defp names(_async), do: %{}
 
   # Data-Dragon-Version passend zum neuesten Match (neue Champions/Items haben sonst keine Bilder).
   defp image_version(profile, default),

@@ -11,6 +11,8 @@ defmodule ElixirLolCode.Insights.Core do
   - `min_games` (Default 3): darunter `low_sample: true`
   - `utc_offset_minutes` (Default 0): für Stunde/Wochentag/Sessions
   - `session_gap_minutes` (Default 30): Pause, ab der eine neue Session beginnt
+  - `champion_names` (Default `%{}`): `%{id => Anzeigename}` für Labels (Keys bleiben IDs);
+    fehlt ein Name, wird die ID lesbar gemacht ("AurelionSol" → "Aurelion Sol")
 
   Sortierung, wenn nicht anders angegeben: `confidence` absteigend, dann `games` absteigend
   (danach `key`, damit das Ergebnis deterministisch ist).
@@ -26,6 +28,7 @@ defmodule ElixirLolCode.Insights.Core do
     in game_length, ohne `patch` in trend.
   """
 
+  alias ElixirLolCode.Champions.Core, as: ChampionsCore
   alias ElixirLolCode.Insights.{Report, Row}
   alias ElixirLolCode.Matches.PlayerGame
 
@@ -127,7 +130,7 @@ defmodule ElixirLolCode.Insights.Core do
     |> playable()
     |> Enum.group_by(& &1.champion_name)
     |> Enum.map(fn {champ, group} ->
-      build_row(champ, label(champ), group, opts, %{
+      build_row(champ, label(champ, opts), group, opts, %{
         kda: kda(group),
         avg_kills: avg(group, & &1.kills),
         avg_deaths: avg(group, & &1.deaths),
@@ -152,7 +155,7 @@ defmodule ElixirLolCode.Insights.Core do
     |> Enum.filter(&(&1.opponent_champion_name != nil))
     |> Enum.group_by(&{&1.champion_name, &1.opponent_champion_name})
     |> Enum.map(fn {{mine, theirs} = key, group} ->
-      build_row(key, "#{label(mine)} vs. #{label(theirs)}", group, opts, %{
+      build_row(key, "#{label(mine, opts)} vs. #{label(theirs, opts)}", group, opts, %{
         kda: kda(group),
         avg_gold_diff_at_15: avg(group, & &1.gold_diff_at_15),
         avg_cs_diff_at_15: avg(group, & &1.cs_diff_at_15)
@@ -183,7 +186,7 @@ defmodule ElixirLolCode.Insights.Core do
     |> Enum.filter(&(&1.opponent_champion_name == enemy_champion))
     |> Enum.group_by(& &1.champion_name)
     |> Enum.map(fn {champ, group} ->
-      build_row(champ, label(champ), group, opts, %{
+      build_row(champ, label(champ, opts), group, opts, %{
         avg_gold_diff_at_15: avg(group, & &1.gold_diff_at_15),
         overall_win_rate: win_rate(Map.fetch!(by_champion, champ))
       })
@@ -209,7 +212,7 @@ defmodule ElixirLolCode.Insights.Core do
       |> Enum.map(&{&1, game})
     end)
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-    |> Enum.map(fn {champ, group} -> build_row(champ, champ, group, opts, %{}) end)
+    |> Enum.map(fn {champ, group} -> build_row(champ, label(champ, opts), group, opts, %{}) end)
     |> sort_default()
   end
 
@@ -414,7 +417,7 @@ defmodule ElixirLolCode.Insights.Core do
       ahead = Enum.filter(with_gold15, &(&1.gold_diff_at_15 > 0))
       behind = Enum.filter(with_gold15, &(&1.gold_diff_at_15 < 0))
 
-      build_row(champ, label(champ), group, opts, %{
+      build_row(champ, label(champ, opts), group, opts, %{
         avg_gold_diff_at_10: avg(group, & &1.gold_diff_at_10),
         avg_gold_diff_at_15: avg(group, & &1.gold_diff_at_15),
         avg_cs_diff_at_10: avg(group, & &1.cs_diff_at_10),
@@ -444,7 +447,9 @@ defmodule ElixirLolCode.Insights.Core do
         per_champion =
           played
           |> Enum.group_by(& &1.champion_name)
-          |> Enum.map(fn {champ, group} -> objectives_row(champ, label(champ), group, opts) end)
+          |> Enum.map(fn {champ, group} ->
+            objectives_row(champ, label(champ, opts), group, opts)
+          end)
           |> sort_default()
 
         [objectives_row(:all, "Alle Spiele", played, opts) | per_champion]
@@ -501,8 +506,9 @@ defmodule ElixirLolCode.Insights.Core do
   defp allies(%{allies: allies}) when is_list(allies), do: allies
   defp allies(_game), do: []
 
-  defp label(nil), do: "Unbekannt"
-  defp label(name), do: name
+  defp label(id, opts) do
+    ChampionsCore.display_name(Keyword.get(opts, :champion_names, %{}), id) || "Unbekannt"
+  end
 
   defp sort_chronologically(games) do
     Enum.sort_by(games, &(&1.started_at && DateTime.to_unix(&1.started_at, :microsecond)))

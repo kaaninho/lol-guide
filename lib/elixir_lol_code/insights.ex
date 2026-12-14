@@ -6,6 +6,7 @@ defmodule ElixirLolCode.Insights do
   Datenentscheidungen trifft der Core; hier wird nur orchestriert.
   """
 
+  alias ElixirLolCode.Champions
   alias ElixirLolCode.Insights.{Core, Report, Row}
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.Ports.{MatchStore, RiotApi}
@@ -49,12 +50,12 @@ defmodule ElixirLolCode.Insights do
 
   @doc "Alle Auswertungen (Optionen siehe `Insights.Core`, z. B. `utc_offset_minutes`)."
   @spec report(String.t(), keyword()) :: Report.t()
-  def report(puuid, opts \\ []), do: puuid |> games() |> Core.report(opts)
+  def report(puuid, opts \\ []), do: puuid |> games() |> Core.report(with_names(opts))
 
   @doc "Pick-Helfer gegen einen Lane-Gegner (Option `team_position`)."
   @spec pick_suggestions(String.t(), String.t(), keyword()) :: [Row.t()]
   def pick_suggestions(puuid, enemy_champion, opts \\ []) do
-    puuid |> games() |> Core.pick_suggestions(enemy_champion, opts)
+    puuid |> games() |> Core.pick_suggestions(enemy_champion, with_names(opts))
   end
 
   @doc "Alle Lane-Gegner-Champions aus den Matchups, alphabetisch (für eine Auswahl)."
@@ -64,4 +65,7 @@ defmodule ElixirLolCode.Insights do
   end
 
   defp games(puuid), do: MatchStore.impl().player_games(puuid, queue_id: @queue_id)
+
+  # Anzeigenamen der Champions für Labels (Data Dragon, gecacht), wenn nicht übergeben.
+  defp with_names(opts), do: Keyword.put_new_lazy(opts, :champion_names, &Champions.names/0)
 end

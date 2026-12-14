@@ -103,4 +103,35 @@ defmodule ElixirLolCode.CoreBoundaryTest do
       }
     }
   end
+
+  describe "Insights.Core champion display names" do
+    alias ElixirLolCode.Insights.Core, as: InsightsCore
+    alias ElixirLolCode.Matches.PlayerGame
+
+    test "labels use champion_names, keys stay ids, unknown ids are humanized" do
+      games = [
+        %PlayerGame{
+          match_id: "M1",
+          puuid: "ME",
+          champion_name: "MonkeyKing",
+          opponent_champion_name: "AurelionSol",
+          win: true
+        },
+        %PlayerGame{
+          match_id: "M2",
+          puuid: "ME",
+          champion_name: "MonkeyKing",
+          opponent_champion_name: "AurelionSol",
+          win: false
+        }
+      ]
+
+      opts = [champion_names: %{"MonkeyKing" => "Wukong"}]
+
+      assert [%{key: "MonkeyKing", label: "Wukong"}] = InsightsCore.champion_pool(games, opts)
+
+      assert [%{key: {"MonkeyKing", "AurelionSol"}, label: "Wukong vs. Aurelion Sol"}] =
+               InsightsCore.matchups(games, opts)
+    end
+  end
 end
