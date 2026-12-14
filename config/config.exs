@@ -82,6 +82,10 @@ config :elixir_lol_code, :build_store, ElixirLolCode.Adapters.BuildStoreEcto
 # Statische Spieldaten (Champion-Namen) aus Data Dragon
 config :elixir_lol_code, :game_data, ElixirLolCode.Adapters.DDragonHttp
 
+# Live Client Data API des League-Clients (nur lokal, während eines Spiels auf diesem PC)
+config :elixir_lol_code, :live_client, ElixirLolCode.Adapters.LiveClientHttp
+config :elixir_lol_code, ElixirLolCode.Adapters.LiveClientHttp, base_url: "https://127.0.0.1:2999"
+
 # Data-Dragon-Standardversion (Bilder), falls keine aus Matches ableitbar ist
 config :elixir_lol_code, :ddragon_version, "16.24.1"
 

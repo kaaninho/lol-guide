@@ -42,6 +42,11 @@ config :elixir_lol_code, :rank_history_store, ElixirLolCode.Adapters.RankHistory
 config :elixir_lol_code, :lane_store, ElixirLolCode.Adapters.LaneStoreMemory
 config :elixir_lol_code, :build_store, ElixirLolCode.Adapters.BuildStoreMemory
 config :elixir_lol_code, :game_data, ElixirLolCode.Adapters.GameDataFake
+config :elixir_lol_code, :live_client, ElixirLolCode.Adapters.LiveClientFake
+
+config :elixir_lol_code, ElixirLolCode.Adapters.LiveClientHttp,
+  base_url: "https://127.0.0.1:2999",
+  req_options: [plug: {Req.Test, ElixirLolCode.Adapters.LiveClientHttp}]
 
 config :elixir_lol_code, ElixirLolCode.Adapters.DDragonHttp,
   req_options: [plug: {Req.Test, ElixirLolCode.Adapters.DDragonHttp}, retry: false]

@@ -1,0 +1,700 @@
+{
+  "activePlayer": {
+    "abilities": {},
+    "championStats": {
+      "abilityPower": 215.0,
+      "armor": 52.0,
+      "attackDamage": 70.0,
+      "currentHealth": 1210.0,
+      "magicResist": 40.0,
+      "maxHealth": 1450.0
+    },
+    "currentGold": 1300.0,
+    "fullRunes": {},
+    "level": 13,
+    "riotId": "Faker Fan#EUW",
+    "riotIdGameName": "Faker Fan",
+    "riotIdTagLine": "EUW",
+    "summonerName": "Faker Fan#EUW",
+    "teamRelativeColors": true
+  },
+  "allPlayers": [
+    {
+      "championName": "Ahri",
+      "isBot": false,
+      "isDead": false,
+      "items": [
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Ludens Begleiter",
+          "itemID": 6655,
+          "price": 2750,
+          "rawDescription": "GeneratedTip_Item_6655_Description",
+          "rawDisplayName": "Item_6655_Name",
+          "slot": 0
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Zauberschuhe",
+          "itemID": 3020,
+          "price": 1100,
+          "rawDescription": "GeneratedTip_Item_3020_Description",
+          "rawDisplayName": "Item_3020_Name",
+          "slot": 1
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Schattenflamme",
+          "itemID": 4645,
+          "price": 3200,
+          "rawDescription": "GeneratedTip_Item_4645_Description",
+          "rawDisplayName": "Item_4645_Name",
+          "slot": 2
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Unnötig großer Stab",
+          "itemID": 1058,
+          "price": 1200,
+          "rawDescription": "GeneratedTip_Item_1058_Description",
+          "rawDisplayName": "Item_1058_Name",
+          "slot": 3
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Totem-Schutzauge",
+          "itemID": 3340,
+          "price": 0,
+          "rawDescription": "GeneratedTip_Item_3340_Description",
+          "rawDisplayName": "Item_3340_Name",
+          "slot": 6
+        }
+      ],
+      "level": 13,
+      "position": "MIDDLE",
+      "rawChampionName": "game_character_displayname_Ahri",
+      "respawnTimer": 0.0,
+      "riotId": "Faker Fan#EUW",
+      "riotIdGameName": "Faker Fan",
+      "riotIdTagLine": "EUW",
+      "runes": {
+        "keystone": {
+          "displayName": "Elektrokution",
+          "id": 8112,
+          "rawDescription": "perk_tooltip_Electrocute",
+          "rawDisplayName": "perk_displayname_Electrocute"
+        }
+      },
+      "scores": {
+        "assists": 5,
+        "creepScore": 182,
+        "deaths": 2,
+        "kills": 7,
+        "wardScore": 14.2
+      },
+      "skinID": 0,
+      "summonerName": "Faker Fan#EUW",
+      "summonerSpells": {
+        "summonerSpellOne": {
+          "displayName": "Blitz"
+        },
+        "summonerSpellTwo": {
+          "displayName": "Entzünden"
+        }
+      },
+      "team": "ORDER"
+    },
+    {
+      "championName": "Lee Sin",
+      "isBot": false,
+      "isDead": false,
+      "items": [
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Schwarzes Beil",
+          "itemID": 3071,
+          "price": 3000,
+          "rawDescription": "GeneratedTip_Item_3071_Description",
+          "rawDisplayName": "Item_3071_Name",
+          "slot": 0
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Totem-Schutzauge",
+          "itemID": 3340,
+          "price": 0,
+          "rawDescription": "GeneratedTip_Item_3340_Description",
+          "rawDisplayName": "Item_3340_Name",
+          "slot": 6
+        }
+      ],
+      "level": 12,
+      "position": "JUNGLE",
+      "rawChampionName": "game_character_displayname_LeeSin",
+      "respawnTimer": 0.0,
+      "riotId": "Jungle Mate#EUW",
+      "riotIdGameName": "Jungle Mate",
+      "riotIdTagLine": "EUW",
+      "runes": {
+        "keystone": {
+          "displayName": "Elektrokution",
+          "id": 8112,
+          "rawDescription": "perk_tooltip_Electrocute",
+          "rawDisplayName": "perk_displayname_Electrocute"
+        }
+      },
+      "scores": {
+        "assists": 9,
+        "creepScore": 121,
+        "deaths": 4,
+        "kills": 3,
+        "wardScore": 22.0
+      },
+      "skinID": 0,
+      "summonerName": "Jungle Mate#EUW",
+      "summonerSpells": {
+        "summonerSpellOne": {
+          "displayName": "Blitz"
+        },
+        "summonerSpellTwo": {
+          "displayName": "Entzünden"
+        }
+      },
+      "team": "ORDER"
+    },
+    {
+      "championName": "Garen",
+      "isBot": false,
+      "isDead": false,
+      "items": [
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Dreifaltigkeitskraft",
+          "itemID": 3078,
+          "price": 3333,
+          "rawDescription": "GeneratedTip_Item_3078_Description",
+          "rawDisplayName": "Item_3078_Name",
+          "slot": 0
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Totem-Schutzauge",
+          "itemID": 3340,
+          "price": 0,
+          "rawDescription": "GeneratedTip_Item_3340_Description",
+          "rawDisplayName": "Item_3340_Name",
+          "slot": 6
+        }
+      ],
+      "level": 13,
+      "position": "TOP",
+      "rawChampionName": "game_character_displayname_Garen",
+      "respawnTimer": 0.0,
+      "riotId": "Top Mate#EUW",
+      "riotIdGameName": "Top Mate",
+      "riotIdTagLine": "EUW",
+      "runes": {
+        "keystone": {
+          "displayName": "Elektrokution",
+          "id": 8112,
+          "rawDescription": "perk_tooltip_Electrocute",
+          "rawDisplayName": "perk_displayname_Electrocute"
+        }
+      },
+      "scores": {
+        "assists": 2,
+        "creepScore": 170,
+        "deaths": 3,
+        "kills": 4,
+        "wardScore": 8.5
+      },
+      "skinID": 0,
+      "summonerName": "Top Mate#EUW",
+      "summonerSpells": {
+        "summonerSpellOne": {
+          "displayName": "Blitz"
+        },
+        "summonerSpellTwo": {
+          "displayName": "Entzünden"
+        }
+      },
+      "team": "ORDER"
+    },
+    {
+      "championName": "Jinx",
+      "isBot": false,
+      "isDead": false,
+      "items": [
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Klinge der Unendlichkeit",
+          "itemID": 3031,
+          "price": 3450,
+          "rawDescription": "GeneratedTip_Item_3031_Description",
+          "rawDisplayName": "Item_3031_Name",
+          "slot": 0
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Totem-Schutzauge",
+          "itemID": 3340,
+          "price": 0,
+          "rawDescription": "GeneratedTip_Item_3340_Description",
+          "rawDisplayName": "Item_3340_Name",
+          "slot": 6
+        }
+      ],
+      "level": 12,
+      "position": "BOTTOM",
+      "rawChampionName": "game_character_displayname_Jinx",
+      "respawnTimer": 0.0,
+      "riotId": "Bot Mate#EUW",
+      "riotIdGameName": "Bot Mate",
+      "riotIdTagLine": "EUW",
+      "runes": {
+        "keystone": {
+          "displayName": "Elektrokution",
+          "id": 8112,
+          "rawDescription": "perk_tooltip_Electrocute",
+          "rawDisplayName": "perk_displayname_Electrocute"
+        }
+      },
+      "scores": {
+        "assists": 6,
+        "creepScore": 190,
+        "deaths": 3,
+        "kills": 5,
+        "wardScore": 9.1
+      },
+      "skinID": 0,
+      "summonerName": "Bot Mate#EUW",
+      "summonerSpells": {
+        "summonerSpellOne": {
+          "displayName": "Blitz"
+        },
+        "summonerSpellTwo": {
+          "displayName": "Entzünden"
+        }
+      },
+      "team": "ORDER"
+    },
+    {
+      "championName": "Thresh",
+      "isBot": false,
+      "isDead": false,
+      "items": [
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Weitsicht-Änderung",
+          "itemID": 3363,
+          "price": 0,
+          "rawDescription": "GeneratedTip_Item_3363_Description",
+          "rawDisplayName": "Item_3363_Name",
+          "slot": 6
+        }
+      ],
+      "level": 10,
+      "position": "UTILITY",
+      "rawChampionName": "game_character_displayname_Thresh",
+      "respawnTimer": 0.0,
+      "riotId": "Support Mate#EUW",
+      "riotIdGameName": "Support Mate",
+      "riotIdTagLine": "EUW",
+      "runes": {
+        "keystone": {
+          "displayName": "Elektrokution",
+          "id": 8112,
+          "rawDescription": "perk_tooltip_Electrocute",
+          "rawDisplayName": "perk_displayname_Electrocute"
+        }
+      },
+      "scores": {
+        "assists": 14,
+        "creepScore": 30,
+        "deaths": 4,
+        "kills": 0,
+        "wardScore": 41.0
+      },
+      "skinID": 0,
+      "summonerName": "Support Mate#EUW",
+      "summonerSpells": {
+        "summonerSpellOne": {
+          "displayName": "Blitz"
+        },
+        "summonerSpellTwo": {
+          "displayName": "Entzünden"
+        }
+      },
+      "team": "ORDER"
+    },
+    {
+      "championName": "Zed",
+      "isBot": false,
+      "isDead": false,
+      "items": [
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Youmuus Geistklinge",
+          "itemID": 3142,
+          "price": 2800,
+          "rawDescription": "GeneratedTip_Item_3142_Description",
+          "rawDisplayName": "Item_3142_Name",
+          "slot": 0
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Totem-Schutzauge",
+          "itemID": 3340,
+          "price": 0,
+          "rawDescription": "GeneratedTip_Item_3340_Description",
+          "rawDisplayName": "Item_3340_Name",
+          "slot": 6
+        }
+      ],
+      "level": 12,
+      "position": "MIDDLE",
+      "rawChampionName": "game_character_displayname_Zed",
+      "respawnTimer": 0.0,
+      "riotId": "Enemy Mid#EUW",
+      "riotIdGameName": "Enemy Mid",
+      "riotIdTagLine": "EUW",
+      "runes": {
+        "keystone": {
+          "displayName": "Elektrokution",
+          "id": 8112,
+          "rawDescription": "perk_tooltip_Electrocute",
+          "rawDisplayName": "perk_displayname_Electrocute"
+        }
+      },
+      "scores": {
+        "assists": 2,
+        "creepScore": 160,
+        "deaths": 5,
+        "kills": 5,
+        "wardScore": 10.0
+      },
+      "skinID": 0,
+      "summonerName": "Enemy Mid#EUW",
+      "summonerSpells": {
+        "summonerSpellOne": {
+          "displayName": "Blitz"
+        },
+        "summonerSpellTwo": {
+          "displayName": "Entzünden"
+        }
+      },
+      "team": "CHAOS"
+    },
+    {
+      "championName": "Wukong",
+      "isBot": false,
+      "isDead": true,
+      "items": [
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Blutdürster",
+          "itemID": 3072,
+          "price": 3400,
+          "rawDescription": "GeneratedTip_Item_3072_Description",
+          "rawDisplayName": "Item_3072_Name",
+          "slot": 0
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Totem-Schutzauge",
+          "itemID": 3340,
+          "price": 0,
+          "rawDescription": "GeneratedTip_Item_3340_Description",
+          "rawDisplayName": "Item_3340_Name",
+          "slot": 6
+        }
+      ],
+      "level": 12,
+      "position": "JUNGLE",
+      "rawChampionName": "game_character_displayname_MonkeyKing",
+      "respawnTimer": 12.5,
+      "riotId": "Enemy Jungle#EUW",
+      "riotIdGameName": "Enemy Jungle",
+      "riotIdTagLine": "EUW",
+      "runes": {
+        "keystone": {
+          "displayName": "Elektrokution",
+          "id": 8112,
+          "rawDescription": "perk_tooltip_Electrocute",
+          "rawDisplayName": "perk_displayname_Electrocute"
+        }
+      },
+      "scores": {
+        "assists": 4,
+        "creepScore": 115,
+        "deaths": 4,
+        "kills": 3,
+        "wardScore": 18.0
+      },
+      "skinID": 0,
+      "summonerName": "Enemy Jungle#EUW",
+      "summonerSpells": {
+        "summonerSpellOne": {
+          "displayName": "Blitz"
+        },
+        "summonerSpellTwo": {
+          "displayName": "Entzünden"
+        }
+      },
+      "team": "CHAOS"
+    },
+    {
+      "championName": "Cho'Gath",
+      "isBot": false,
+      "isDead": false,
+      "items": [
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Sonnenfeuer-Ägide",
+          "itemID": 3068,
+          "price": 2700,
+          "rawDescription": "GeneratedTip_Item_3068_Description",
+          "rawDisplayName": "Item_3068_Name",
+          "slot": 0
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Totem-Schutzauge",
+          "itemID": 3340,
+          "price": 0,
+          "rawDescription": "GeneratedTip_Item_3340_Description",
+          "rawDisplayName": "Item_3340_Name",
+          "slot": 6
+        }
+      ],
+      "level": 13,
+      "position": "TOP",
+      "rawChampionName": "game_character_displayname_Chogath",
+      "respawnTimer": 0.0,
+      "riotId": "Enemy Top#EUW",
+      "riotIdGameName": "Enemy Top",
+      "riotIdTagLine": "EUW",
+      "runes": {
+        "keystone": {
+          "displayName": "Elektrokution",
+          "id": 8112,
+          "rawDescription": "perk_tooltip_Electrocute",
+          "rawDisplayName": "perk_displayname_Electrocute"
+        }
+      },
+      "scores": {
+        "assists": 5,
+        "creepScore": 175,
+        "deaths": 3,
+        "kills": 2,
+        "wardScore": 6.0
+      },
+      "skinID": 0,
+      "summonerName": "Enemy Top#EUW",
+      "summonerSpells": {
+        "summonerSpellOne": {
+          "displayName": "Blitz"
+        },
+        "summonerSpellTwo": {
+          "displayName": "Entzünden"
+        }
+      },
+      "team": "CHAOS"
+    },
+    {
+      "championName": "Lux",
+      "isBot": false,
+      "isDead": false,
+      "items": [
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Weitsicht-Änderung",
+          "itemID": 3363,
+          "price": 0,
+          "rawDescription": "GeneratedTip_Item_3363_Description",
+          "rawDisplayName": "Item_3363_Name",
+          "slot": 6
+        }
+      ],
+      "level": 10,
+      "position": "UTILITY",
+      "rawChampionName": "game_character_displayname_Lux",
+      "respawnTimer": 0.0,
+      "riotId": "Enemy Support#EUW",
+      "riotIdGameName": "Enemy Support",
+      "riotIdTagLine": "EUW",
+      "runes": {
+        "keystone": {
+          "displayName": "Elektrokution",
+          "id": 8112,
+          "rawDescription": "perk_tooltip_Electrocute",
+          "rawDisplayName": "perk_displayname_Electrocute"
+        }
+      },
+      "scores": {
+        "assists": 8,
+        "creepScore": 25,
+        "deaths": 4,
+        "kills": 1,
+        "wardScore": 35.0
+      },
+      "skinID": 0,
+      "summonerName": "Enemy Support#EUW",
+      "summonerSpells": {
+        "summonerSpellOne": {
+          "displayName": "Blitz"
+        },
+        "summonerSpellTwo": {
+          "displayName": "Entzünden"
+        }
+      },
+      "team": "CHAOS"
+    },
+    {
+      "championName": "Naafiri",
+      "isBot": false,
+      "isDead": false,
+      "items": [
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Blutdürster",
+          "itemID": 3072,
+          "price": 3400,
+          "rawDescription": "GeneratedTip_Item_3072_Description",
+          "rawDisplayName": "Item_3072_Name",
+          "slot": 0
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Dorans Klinge",
+          "itemID": 1055,
+          "price": 450,
+          "rawDescription": "GeneratedTip_Item_1055_Description",
+          "rawDisplayName": "Item_1055_Name",
+          "slot": 1
+        },
+        {
+          "canUse": false,
+          "consumable": false,
+          "count": 1,
+          "displayName": "Totem-Schutzauge",
+          "itemID": 3340,
+          "price": 0,
+          "rawDescription": "GeneratedTip_Item_3340_Description",
+          "rawDisplayName": "Item_3340_Name",
+          "slot": 6
+        }
+      ],
+      "level": 11,
+      "position": "BOTTOM",
+      "rawChampionName": "game_character_displayname_Naafiri",
+      "respawnTimer": 0.0,
+      "riotId": "Enemy Bot#EUW",
+      "riotIdGameName": "Enemy Bot",
+      "riotIdTagLine": "EUW",
+      "runes": {
+        "keystone": {
+          "displayName": "Elektrokution",
+          "id": 8112,
+          "rawDescription": "perk_tooltip_Electrocute",
+          "rawDisplayName": "perk_displayname_Electrocute"
+        }
+      },
+      "scores": {
+        "assists": 3,
+        "creepScore": 168,
+        "deaths": 3,
+        "kills": 4,
+        "wardScore": 7.0
+      },
+      "skinID": 0,
+      "summonerName": "Enemy Bot#EUW",
+      "summonerSpells": {
+        "summonerSpellOne": {
+          "displayName": "Blitz"
+        },
+        "summonerSpellTwo": {
+          "displayName": "Entzünden"
+        }
+      },
+      "team": "CHAOS"
+    }
+  ],
+  "events": {
+    "Events": [
+      {
+        "EventID": 0,
+        "EventName": "GameStart",
+        "EventTime": 0.03
+      },
+      {
+        "EventID": 1,
+        "EventName": "MinionsSpawning",
+        "EventTime": 65.0
+      },
+      {
+        "EventID": 2,
+        "EventName": "FirstBlood",
+        "EventTime": 312.4,
+        "Recipient": "Faker Fan#EUW"
+      },
+      {
+        "EventID": 3,
+        "EventName": "ChampionKill",
+        "EventTime": 312.4,
+        "KillerName": "Faker Fan#EUW",
+        "VictimName": "Enemy Mid#EUW",
+        "Assisters": []
+      }
+    ]
+  },
+  "gameData": {
+    "gameMode": "CLASSIC",
+    "gameTime": 1534.7,
+    "mapName": "Map11",
+    "mapNumber": 11,
+    "mapTerrain": "Default"
+  }
+}
