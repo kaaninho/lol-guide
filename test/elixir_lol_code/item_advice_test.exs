@@ -4,7 +4,8 @@ defmodule ElixirLolCode.ItemAdviceTest do
 
   alias ElixirLolCode.Adapters.{BuildStoreMemory, LiveClientFake, MatchStoreMemory}
   alias ElixirLolCode.Builds.PlayerBuild
-  alias ElixirLolCode.ItemAdvice
+  alias ElixirLolCode.EnemyTeamFixtures
+  alias ElixirLolCode.{EnemyTeam, ItemAdvice}
   alias ElixirLolCode.LiveClient.Core, as: LiveCore
   alias ElixirLolCode.LiveClient.Snapshot
   alias ElixirLolCode.StaticData
@@ -13,7 +14,12 @@ defmodule ElixirLolCode.ItemAdviceTest do
     MatchStoreMemory.reset()
     BuildStoreMemory.reset()
     StaticData.clear_cache()
-    on_exit(&StaticData.clear_cache/0)
+    EnemyTeam.clear_cache()
+
+    on_exit(fn ->
+      StaticData.clear_cache()
+      EnemyTeam.clear_cache()
+    end)
   end
 
   defp build(n, champion, purchases, win) do
@@ -42,6 +48,28 @@ defmodule ElixirLolCode.ItemAdviceTest do
     assert [%{key: 3157}] = advice.alternatives
     assert advice.version == "16.24.1"
     assert [%{item_id: 1026}] = advice.buy_now
+  end
+
+  test "advise/2 classifies enemy damage with the real profiles of the stored games" do
+    {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+
+    # Data Dragon: Zed/Wukong körperlich, Cho'Gath/Lux magisch → kein Schadens-Hinweis
+    {:ok, advice} = ItemAdvice.advise("PUUID-ME", snapshot)
+    assert Enum.map(advice.hints, & &1.kind) == [:anti_heal]
+
+    # Laut gespeicherten Spielen machen alle vier körperlichen Schaden → Rüstung
+    EnemyTeamFixtures.store_damage_matches(
+      [
+        {"Zed", 900, 0, 100},
+        {"MonkeyKing", 900, 100, 0},
+        {"Chogath", 800, 200, 0},
+        {"Lux", 700, 300, 0}
+      ],
+      5
+    )
+
+    {:ok, advice} = ItemAdvice.advise("PUUID-ME", snapshot)
+    assert Enum.map(advice.hints, & &1.kind) == [:anti_heal, :armor]
   end
 
   test "advise/2 without player and prepare/1 without stored games" do

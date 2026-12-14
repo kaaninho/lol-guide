@@ -5,12 +5,14 @@ defmodule ElixirLolCode.ItemAdvice do
   - `prepare/1`: leitet fehlende Builds aus den gespeicherten Spielen ab
     (`Builds.derive_missing/1`, lokal, ohne Riot-Aufruf) – einmal pro Seitenaufruf.
   - `advise/2`: eigene Builds des aktuellen Champions aus dem `BuildStore`, Items und
-    Champion-Profile aus `StaticData` (Version aus dem neuesten eigenen Patch) →
+    Champion-Profile aus `StaticData` (Version aus dem neuesten eigenen Patch) und echte
+    Schadensprofile aus `EnemyTeam.damage_profiles/0` →
     `ItemAdvice.Core.advise/2`.
   """
 
   alias ElixirLolCode.Builds
   alias ElixirLolCode.Builds.Core, as: BuildsCore
+  alias ElixirLolCode.EnemyTeam
   alias ElixirLolCode.ItemAdvice.{Advice, Core}
   alias ElixirLolCode.LiveClient.Snapshot
   alias ElixirLolCode.Ports.BuildStore
@@ -37,6 +39,7 @@ defmodule ElixirLolCode.ItemAdvice do
       builds: builds,
       items: StaticData.items(version),
       champions: StaticData.champions(version),
+      damage_profiles: EnemyTeam.damage_profiles(),
       version: version
     })
   end
