@@ -125,6 +125,14 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
             game={game}
             version={@version}
           />
+          <.live_component
+            :if={game.me}
+            module={ElixirLolCodeWeb.OpponentPanelComponent}
+            id="opponent-panel"
+            game={game}
+            platform={@platform}
+            version={@version}
+          />
           <.matchups_card :if={game.me} game={game} version={@version} />
         </div>
       </.async_result>
