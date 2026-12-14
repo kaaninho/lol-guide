@@ -9,6 +9,12 @@ defmodule ElixirLolCode.Ports.MatchStore do
 
   alias ElixirLolCode.Matches.{PlayerGame, TrackedPlayer}
 
+  @doc """
+  Gespeichertes Roh-JSON (match-v5) zu den übergebenen IDs; unbekannte IDs fehlen in der Map.
+  Spart Riot-Aufrufe für Matches, die schon in der Datenbank liegen.
+  """
+  @callback raw_matches([String.t()]) :: %{optional(String.t()) => map()}
+
   @doc "Welche der übergebenen Match-IDs sind bereits gespeichert?"
   @callback stored_match_ids([String.t()]) :: MapSet.t(String.t())
 
@@ -33,6 +39,17 @@ defmodule ElixirLolCode.Ports.MatchStore do
   @callback upsert_tracked_player(TrackedPlayer.t()) :: {:ok, TrackedPlayer.t()}
 
   @callback get_tracked_player(puuid :: String.t()) :: TrackedPlayer.t() | nil
+
+  @doc """
+  Getrackter Spieler zu Riot-ID und Plattform. Name und Tag ohne Beachtung der
+  Groß-/Kleinschreibung (Riot-IDs sind case-insensitive; im Ecto-Adapter nur für ASCII).
+  """
+  @callback find_tracked_player(
+              game_name :: String.t(),
+              tag_line :: String.t(),
+              platform :: String.t()
+            ) ::
+              TrackedPlayer.t() | nil
 
   @doc "Optionen: `auto_sync: true` filtert auf Spieler mit aktivem Auto-Sync."
   @callback list_tracked_players(opts :: keyword()) :: [TrackedPlayer.t()]

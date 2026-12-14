@@ -152,6 +152,14 @@ defmodule ElixirLolCode.MatchStoreContract do
           assert @store.count_player_games(@me, since: later) == 1
         end
 
+        test "raw_matches/1 returns stored raw JSON, unknown ids are missing" do
+          {id, raw, timeline, games} = fixture_match(1)
+          :ok = @store.store_match(id, raw, timeline, games)
+
+          assert @store.raw_matches([id, "EUW1_UNKNOWN"]) == %{id => raw}
+          assert @store.raw_matches([]) == %{}
+        end
+
         test "unknown player has no games" do
           store!(fixture_match(1))
           assert @store.player_games("PUUID-NOBODY") == []
@@ -220,6 +228,22 @@ defmodule ElixirLolCode.MatchStoreContract do
                    @store.get_tracked_player("P1")
 
           assert @store.update_tracked_player("NOPE", %{auto_sync: true}) == {:error, :not_found}
+        end
+
+        test "find_tracked_player/3 matches name and tag case-insensitively per platform" do
+          {:ok, _} =
+            @store.upsert_tracked_player(%TrackedPlayer{
+              puuid: "P-FIND",
+              game_name: "Faker Fan",
+              tag_line: "EUW",
+              platform: "euw1"
+            })
+
+          assert %TrackedPlayer{puuid: "P-FIND"} =
+                   @store.find_tracked_player("faker fan", "euw", "euw1")
+
+          assert @store.find_tracked_player("Faker Fan", "EUW", "na1") == nil
+          assert @store.find_tracked_player("Someone", "EUW", "euw1") == nil
         end
 
         test "list sorted by puuid, optionally filtered by auto_sync" do
