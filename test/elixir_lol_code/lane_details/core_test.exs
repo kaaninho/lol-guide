@@ -148,3 +148,165 @@ defmodule ElixirLolCode.LaneDetails.CoreTest do
     end
   end
 end
+
+defmodule ElixirLolCode.LaneDetails.CoreAggregationTest do
+  use ExUnit.Case, async: true
+
+  import ElixirLolCode.LaneDetailsFixtures
+
+  alias ElixirLolCode.LaneDetails.{Analysis, Core}
+
+  @names %{"MonkeyKing" => "Wukong"}
+
+  defp kinds(%Analysis{tips: tips}), do: Enum.map(tips, & &1.kind)
+  defp tip(%Analysis{tips: tips}, kind), do: Enum.find(tips, &(&1.kind == kind))
+
+  describe "champions/2 and opponents/3" do
+    test "sorted by games, labels use display names" do
+      games = [
+        lane_game(1, []),
+        lane_game(2, win: false),
+        lane_game(3, champion_name: "MonkeyKing", opponent_champion_name: "Darius"),
+        lane_game(4, opponent_champion_name: "Yasuo")
+      ]
+
+      assert [
+               %{key: "Ahri", label: "Ahri", games: 3, wins: 2},
+               %{key: "MonkeyKing", label: "Wukong", games: 1, wins: 1}
+             ] = Core.champions(games, @names)
+
+      assert [%{key: "Zed", games: 2}, %{key: "Yasuo", games: 1}] =
+               Core.opponents(games, "Ahri", @names)
+
+      assert length(Core.opponents(games, nil)) == 3
+      assert Core.champions([]) == []
+    end
+  end
+
+  describe "analyze/2" do
+    test "averages per minute with number of games, filtered by champion and opponent" do
+      games = [
+        lane_game(1, gold_diffs: [100, 200], cs_diffs: [1], deaths: [{3, 1}]),
+        lane_game(2, gold_diffs: [-100], xp_diffs: [50], deaths: [{3, 2}, {12, 1}]),
+        lane_game(3, opponent_champion_name: "Yasuo", gold_diffs: [999]),
+        lane_game(4, champion_name: "Syndra", gold_diffs: [999])
+      ]
+
+      analysis = Core.analyze(games, champion: "Ahri", opponent: "Zed")
+
+      assert analysis.games == 2
+      assert analysis.wins == 2
+
+      assert [%{minute: 1, avg: +0.0, games: 2}, %{minute: 2, avg: 200.0, games: 1} | rest] =
+               analysis.curves.gold
+
+      assert %{minute: 15, avg: nil, games: 0} = List.last(rest)
+      assert hd(analysis.curves.cs) == %{minute: 1, avg: 1.0, games: 1}
+      assert hd(analysis.curves.xp) == %{minute: 1, avg: 50.0, games: 1}
+
+      assert length(analysis.deaths_by_minute) == 15
+      assert Enum.at(analysis.deaths_by_minute, 3) == %{minute: 3, deaths: 2}
+      assert Enum.at(analysis.deaths_by_minute, 12) == %{minute: 12, deaths: 1}
+
+      assert analysis.deaths_total == 3
+      assert analysis.ganked_deaths == 1
+      assert analysis.gank_share == 33.3
+      assert analysis.avg_deaths == 1.5
+      assert Enum.map(analysis.deaths, & &1.match_id) == ["EUW1_1", "EUW1_2", "EUW1_2"]
+
+      assert Core.analyze(games, champion: "", opponent: "").games == 4
+      assert Core.analyze(games, champion: "Ahri").games == 3
+    end
+
+    test "empty selection" do
+      analysis = Core.analyze([], champion: "Ahri")
+
+      assert %Analysis{games: 0, deaths_total: 0, gank_share: nil, avg_deaths: nil, tips: []} =
+               analysis
+
+      assert Enum.all?(analysis.curves.gold, &(&1.avg == nil and &1.games == 0))
+    end
+  end
+
+  describe "tips" do
+    test "no tips below the minimum number of games" do
+      games =
+        for n <- 1..4,
+            do: lane_game(n, gold_diffs: List.duplicate(-900, 15), deaths: [{6, 3}, {7, 3}])
+
+      assert Core.analyze(games, champion: "Ahri").tips == []
+    end
+
+    test "critical death window against an opponent" do
+      deaths = [[{6, 1}], [{7, 1}], [{6, 1}], [{2, 1}], []]
+      games = for {d, n} <- Enum.with_index(deaths), do: lane_game(n, deaths: d)
+
+      analysis = Core.analyze(games, champion: "Ahri", opponent: "Zed")
+
+      assert tip(analysis, :death_window).text =~
+               "Du stirbst gegen Zed oft zwischen Minute 6 und 8 (3 von 4 Toden vor 15:00)"
+    end
+
+    test "no death window when deaths are spread out or too few" do
+      spread = [[{1, 1}], [{4, 1}], [{8, 1}], [{12, 1}], []]
+      games = for {d, n} <- Enum.with_index(spread), do: lane_game(n, deaths: d)
+      refute :death_window in kinds(Core.analyze(games))
+
+      few = [[{6, 1}], [{6, 1}], [{7, 1}], [], []]
+      games = for {d, n} <- Enum.with_index(few), do: lane_game(n, deaths: d)
+      refute :death_window in kinds(Core.analyze(games))
+    end
+
+    test "gold falls behind from the first minute of a lasting deficit" do
+      diffs = [50, 20, -200, 10, -160, -200, -300, -350, -400, -420]
+      games = for n <- 1..5, do: lane_game(n, gold_diffs: diffs)
+
+      analysis = Core.analyze(games, champion: "MonkeyKing", champion_names: @names)
+      assert analysis.tips == []
+
+      games = for n <- 1..5, do: lane_game(n, champion_name: "MonkeyKing", gold_diffs: diffs)
+      analysis = Core.analyze(games, champion: "MonkeyKing", champion_names: @names)
+
+      assert tip(analysis, :gold_behind).text =~
+               "Ab Minute 5 fällst du mit Wukong im Gold zurück (Ø -420 Gold bei Minute 10)"
+
+      refute :gold_ahead in kinds(analysis)
+    end
+
+    test "only minutes with enough games count for the gold curve" do
+      games =
+        for(n <- 1..5, do: lane_game(n, gold_diffs: [0, 0, 0])) ++
+          [lane_game(6, gold_diffs: [0, 0, 0, -5000])]
+
+      refute :gold_behind in kinds(Core.analyze(games))
+    end
+
+    test "gold lead, cs deficit at 10, ganks and many deaths" do
+      gold = List.duplicate(350, 15)
+      cs = List.duplicate(-10, 15)
+      deaths = [{4, 2}, {9, 3}, {11, 1}]
+      games = for n <- 1..5, do: lane_game(n, gold_diffs: gold, cs_diffs: cs, deaths: deaths)
+
+      analysis = Core.analyze(games)
+
+      assert kinds(analysis) == [:gold_ahead, :cs_behind, :ganks, :many_deaths]
+      assert tip(analysis, :gold_ahead).text =~ "Du gewinnst die Lane: Ø +350 Gold bei Minute 15"
+      assert tip(analysis, :cs_behind).text =~ "Bei Minute 10 liegst du Ø 10 CS zurück"
+      assert tip(analysis, :ganks).text =~ "66,7 % deiner Tode vor 15:00 sind Ganks"
+      assert tip(analysis, :many_deaths).text =~ "Ø 3 Tode vor 15:00 pro Spiel"
+    end
+
+    test "below the thresholds there are no tips" do
+      games =
+        for n <- 1..5,
+            do:
+              lane_game(n,
+                gold_diffs: List.duplicate(-100, 15),
+                cs_diffs: List.duplicate(-7, 15),
+                deaths: if(n <= 2, do: [{5, 2}, {9, 1}, {11, 1}], else: [])
+              )
+
+      assert Core.analyze(games).tips == []
+    end
+  end
+end
