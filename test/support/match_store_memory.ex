@@ -62,8 +62,11 @@ defmodule ElixirLolCode.Adapters.MatchStoreMemory do
     end)
   end
 
-  defp sort_key(%PlayerGame{ended_at: nil}), do: 0
-  defp sort_key(%PlayerGame{ended_at: ended_at}), do: DateTime.to_unix(ended_at, :millisecond)
+  # Wie MatchStoreEcto: ended_at absteigend (nil zuletzt), bei Gleichstand match_id absteigend.
+  defp sort_key(%PlayerGame{ended_at: nil} = game), do: {0, game.match_id}
+
+  defp sort_key(%PlayerGame{ended_at: ended_at} = game),
+    do: {DateTime.to_unix(ended_at, :millisecond), game.match_id}
 
   @impl true
   def count_player_games(puuid, opts \\ []), do: length(player_games(puuid, opts))
