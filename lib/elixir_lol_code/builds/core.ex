@@ -9,12 +9,15 @@ defmodule ElixirLolCode.Builds.Core do
      → `Builds.Analysis` mit `Insights.Row`s.
   """
 
-  alias ElixirLolCode.Builds.PlayerBuild
+  alias ElixirLolCode.Builds.{Analysis, PlayerBuild}
+  alias ElixirLolCode.Insights.Core, as: InsightsCore
+  alias ElixirLolCode.Insights.Row
   alias ElixirLolCode.Matches.PlayerGame
 
   @skill_keys %{1 => "Q", 2 => "W", 3 => "E", 4 => "R"}
   @basic_skills ["Q", "W", "E"]
   @basic_skill_max_rank 5
+  @core_size 3
 
   # ---------------------------------------------------------------------------
   # Ableitung
@@ -198,6 +201,200 @@ defmodule ElixirLolCode.Builds.Core do
     end)
     |> Enum.map(&elem(&1, 0))
   end
+
+  # ---------------------------------------------------------------------------
+  # Auswertung
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  Eigene Champions mit Builds: `[{champion_id, spiele}]`, meistgespielt zuerst
+  (bei Gleichstand nach ID).
+  """
+  @spec champions([PlayerBuild.t()]) :: [{String.t(), pos_integer()}]
+  def champions(builds), do: count_by(builds, & &1.champion_name)
+
+  @doc "Lane-Gegner eines eigenen Champions: `[{champion_id, spiele}]`, häufigste zuerst."
+  @spec opponents([PlayerBuild.t()], String.t()) :: [{String.t(), pos_integer()}]
+  def opponents(builds, champion) do
+    builds
+    |> Enum.filter(&(&1.champion_name == champion))
+    |> count_by(& &1.opponent_champion_name)
+  end
+
+  defp count_by(builds, fun) do
+    builds
+    |> Enum.map(fun)
+    |> Enum.reject(&(&1 in [nil, ""]))
+    |> Enum.frequencies()
+    |> Enum.sort_by(fn {id, games} -> {-games, id} end)
+  end
+
+  @doc """
+  Data-Dragon-Version für Bilder und statische Daten aus dem neuesten Patch der Builds
+  ("16.24" → "16.24.1"); ohne verwertbaren Patch `fallback`.
+  """
+  @spec ddragon_version([PlayerBuild.t()], String.t()) :: String.t()
+  def ddragon_version(builds, fallback) do
+    builds
+    |> Enum.map(&parse_patch(&1.patch))
+    |> Enum.reject(&is_nil/1)
+    |> Enum.max(fn -> nil end)
+    |> case do
+      {major, minor} -> "#{major}.#{minor}.1"
+      nil -> fallback
+    end
+  end
+
+  defp parse_patch(patch) when is_binary(patch) do
+    with [major, minor | _] <- String.split(patch, "."),
+         {major, ""} <- Integer.parse(major),
+         {minor, ""} <- Integer.parse(minor) do
+      {major, minor}
+    else
+      _ -> nil
+    end
+  end
+
+  defp parse_patch(_patch), do: nil
+
+  @doc """
+  Fertige Items eines Builds in Kaufreihenfolge (jedes Item einmal), laut Item-Katalog
+  `%{id => %{finished: boolean}}` (siehe `StaticData.Core`). Ohne Katalog → `[]`.
+  """
+  @spec finished_items(PlayerBuild.t(), map()) :: [non_neg_integer()]
+  def finished_items(%PlayerBuild{item_purchases: purchases}, items) do
+    purchases
+    |> Enum.filter(&match?(%{finished: true}, Map.get(items, &1)))
+    |> Enum.uniq()
+  end
+
+  @doc """
+  Build-Auswertung für einen eigenen Champion (siehe `Builds.Analysis`).
+
+  Optionen:
+  - `opponent`: nur Spiele gegen diesen Lane-Gegner-Champion (`nil`/"" = alle)
+  - `items`, `runes`, `spells`: Kataloge aus `StaticData.Core` (Namen, fertige Items);
+    ohne Item-Katalog bleiben `item_cores`/`first_items` leer
+  - `min_games` (Default 3): darunter `low_sample: true`
+
+  Item-Kerne zählen nur Spiele mit mindestens #{@core_size} fertigen Items, „Erstes Item“
+  alle Spiele mit mindestens einem; Items und Skills brauchen Timeline-Daten.
+  Sortierung jeder Liste: vorsichtige Winrate absteigend, dann Spiele, dann Key.
+  """
+  @spec analysis([PlayerBuild.t()], String.t(), keyword()) :: Analysis.t()
+  def analysis(builds, champion, opts \\ []) do
+    opponent = if Keyword.get(opts, :opponent) in [nil, ""], do: nil, else: opts[:opponent]
+    items = Keyword.get(opts, :items, %{})
+    runes = Keyword.get(opts, :runes, %{})
+    spells = Keyword.get(opts, :spells, %{})
+
+    selected =
+      Enum.filter(builds, fn build ->
+        build.champion_name == champion and
+          (is_nil(opponent) or build.opponent_champion_name == opponent)
+      end)
+
+    wins = Enum.count(selected, &won?/1)
+    finished = Map.new(selected, &{&1.match_id, finished_items(&1, items)})
+
+    %Analysis{
+      champion: champion,
+      opponent: opponent,
+      games: length(selected),
+      wins: wins,
+      losses: length(selected) - wins,
+      win_rate: percent(wins, length(selected)),
+      timeline_games: Enum.count(selected, &(&1.item_purchases != [] or &1.skill_order != [])),
+      item_cores:
+        rows(
+          selected,
+          opts,
+          fn build ->
+            case finished[build.match_id] do
+              list when length(list) >= @core_size -> Enum.take(list, @core_size)
+              _ -> nil
+            end
+          end,
+          &Enum.map_join(&1, " → ", fn id -> item_name(items, id) end)
+        ),
+      first_items:
+        rows(selected, opts, &List.first(finished[&1.match_id]), &item_name(items, &1)),
+      keystones: rows(selected, opts, & &1.keystone, &rune_name(runes, &1)),
+      rune_trees:
+        rows(
+          selected,
+          opts,
+          fn
+            %{primary_style: p, secondary_style: s} when is_integer(p) and is_integer(s) -> {p, s}
+            _ -> nil
+          end,
+          fn {p, s} -> rune_name(runes, p) <> " + " <> rune_name(runes, s) end
+        ),
+      summoner_spells:
+        rows(
+          selected,
+          opts,
+          fn
+            %{summoner_spells: [_, _] = pair} -> Enum.sort(pair)
+            _ -> nil
+          end,
+          &Enum.map_join(&1, " + ", fn id -> spell_name(spells, id) end)
+        ),
+      skill_orders:
+        rows(
+          selected,
+          opts,
+          fn build ->
+            case skill_max_order(build.skill_order) do
+              [] -> nil
+              order -> order
+            end
+          end,
+          &Enum.join(&1, " > ")
+        )
+    }
+  end
+
+  defp rows(builds, opts, key_fun, label_fun) do
+    builds
+    |> Enum.group_by(key_fun)
+    |> Map.delete(nil)
+    |> Enum.map(fn {key, group} -> build_row(key, label_fun.(key), group, opts) end)
+    |> Enum.sort_by(&{-&1.confidence, -&1.games, &1.key})
+  end
+
+  defp build_row(key, label, group, opts) do
+    games = length(group)
+    wins = Enum.count(group, &won?/1)
+
+    %Row{
+      key: key,
+      label: label,
+      games: games,
+      wins: wins,
+      losses: games - wins,
+      win_rate: percent(wins, games),
+      confidence: Float.round(InsightsCore.wilson_lower_bound(wins, games) * 100, 1),
+      low_sample: games < Keyword.get(opts, :min_games, 3),
+      metrics: %{}
+    }
+  end
+
+  defp item_name(items, id), do: lookup_name(items, id, "Item")
+  defp rune_name(runes, id), do: lookup_name(runes, id, "Rune")
+  defp spell_name(spells, id), do: lookup_name(spells, id, "Zauber")
+
+  defp lookup_name(catalog, id, kind) do
+    case Map.get(catalog, id) do
+      %{name: name} when is_binary(name) -> name
+      _ -> "#{kind} #{id}"
+    end
+  end
+
+  defp won?(build), do: build.win == true
+
+  defp percent(_part, 0), do: 0.0
+  defp percent(part, total), do: Float.round(part / total * 100, 1)
 
   defp integer_or_nil(value) when is_integer(value), do: value
   defp integer_or_nil(_value), do: nil
