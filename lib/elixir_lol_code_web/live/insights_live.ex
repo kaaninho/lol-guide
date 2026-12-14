@@ -105,6 +105,13 @@ defmodule ElixirLolCodeWeb.InsightsLive do
         </div>
         <div class="flex gap-2">
           <.link
+            id="builds-link"
+            navigate={@profile_path <> "/builds"}
+            class="rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-100 hover:bg-slate-700"
+          >
+            Builds
+          </.link>
+          <.link
             id="insights-lane-link"
             navigate={@lane_path}
             class="rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-100 hover:bg-slate-700"
