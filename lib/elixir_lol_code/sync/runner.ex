@@ -10,6 +10,10 @@ defmodule ElixirLolCode.Sync.Runner do
   Laden einer ID-Seite brechen den Lauf mit Status `:error` ab.
 
   Riot-Requests laufen mit Rate-Limiter-Priorität `:background`.
+
+  Am Ende jedes gestarteten Laufs (auch nach nicht-fatalen Fehlern) wird eine Rang-Momentaufnahme
+  für den LP-Verlauf gespeichert (`RankHistory.record_from_riot/2`); scheitert das,
+  wird es nur geloggt.
   """
 
   require Logger
@@ -17,6 +21,7 @@ defmodule ElixirLolCode.Sync.Runner do
   alias ElixirLolCode.Matches.Core, as: MatchesCore
   alias ElixirLolCode.Ports.{MatchStore, RiotApi}
   alias ElixirLolCode.Profiles.Core, as: ProfilesCore
+  alias ElixirLolCode.RankHistory
   alias ElixirLolCode.RateLimiter
   alias ElixirLolCode.Sync.{Core, Status}
 
@@ -128,15 +133,20 @@ defmodule ElixirLolCode.Sync.Runner do
   end
 
   defp finish(run, ctx) do
+    record_rank(ctx)
     tracked = update_tracked(ctx, Core.finished_changes(run, now())) || ctx.tracked
     Core.finished_status(tracked, run, count(ctx), now())
   end
 
   defp fail(run, reason, ctx) do
     Logger.warning("Sync #{ctx.puuid} (#{run.mode}) failed: #{inspect(reason)}")
+    if !Core.fatal?(reason), do: record_rank(ctx)
     tracked = update_tracked(ctx, Core.page_changes(run)) || ctx.tracked
     Core.failed_status(tracked, run, reason, count(ctx), now())
   end
+
+  # Best effort: ein Fehler beim Laden der League-Einträge lässt den Lauf nicht scheitern.
+  defp record_rank(ctx), do: RankHistory.record_from_riot(ctx.puuid, ctx.tracked.platform)
 
   defp update_tracked(_ctx, changes) when map_size(changes) == 0, do: nil
 

@@ -3,7 +3,7 @@ defmodule ElixirLolCodeWeb.ProfileLive do
   use ElixirLolCodeWeb, :live_view
 
   alias ElixirLolCode.{Champions, Profiles, Sync}
-  alias ElixirLolCodeWeb.{DDragon, SummonerPath, SyncPanelComponent}
+  alias ElixirLolCodeWeb.{DDragon, RankHistoryComponent, SummonerPath, SyncPanelComponent}
 
   @impl true
   def mount(%{"platform" => platform, "riot_id" => slug}, _session, socket) do
@@ -35,6 +35,10 @@ defmodule ElixirLolCodeWeb.ProfileLive do
   @impl true
   def handle_info({:sync_status, status}, socket) do
     send_update(SyncPanelComponent, id: "sync-panel", status: status)
+    # Nach einem Sync-Lauf liegt ggf. eine neue Rang-Momentaufnahme vor.
+    if status.state in [:idle, :error],
+      do: send_update(RankHistoryComponent, id: "rank-history", refresh: true)
+
     {:noreply, socket}
   end
 
@@ -93,7 +97,8 @@ defmodule ElixirLolCodeWeb.ProfileLive do
             />
             <.live_component module={SyncPanelComponent} id="sync-panel" puuid={profile.puuid} />
           </div>
-          <div class="lg:col-span-2">
+          <div class="space-y-6 lg:col-span-2">
+            <.live_component module={RankHistoryComponent} id="rank-history" puuid={profile.puuid} />
             <.match_list
               matches={profile.matches}
               version={image_version(profile, @version)}
