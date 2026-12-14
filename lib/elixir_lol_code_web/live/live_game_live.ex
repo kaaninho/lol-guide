@@ -118,6 +118,13 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
             />
           </div>
           <ItemAdviceComponents.item_advice :if={game.me} state={@item_advice} version={@version} />
+          <.live_component
+            :if={game.me}
+            module={ElixirLolCodeWeb.MatchupCardComponent}
+            id="matchup-card"
+            game={game}
+            version={@version}
+          />
           <.matchups_card :if={game.me} game={game} version={@version} />
         </div>
       </.async_result>
