@@ -163,6 +163,26 @@ defmodule ElixirLolCode.Adapters.RiotHttpTest do
       assert {:ok, [%{"championId" => 103}]} = RiotHttp.champion_masteries_top("abc-123", "kr", 3)
     end
 
+    test "champion_mastery_by_champion asks the platform host for one champion" do
+      Req.Test.expect(RiotHttp, fn conn ->
+        assert conn.host == "euw1.api.riotgames.com"
+
+        assert conn.request_path ==
+                 "/lol/champion-mastery/v4/champion-masteries/by-puuid/abc-123/by-champion/238"
+
+        assert conn.query_string == ""
+        Req.Test.json(conn, %{"championId" => 238, "championPoints" => 312_000})
+      end)
+
+      assert {:ok, %{"championId" => 238, "championPoints" => 312_000}} =
+               RiotHttp.champion_mastery_by_champion("abc-123", "euw1", 238)
+    end
+
+    test "champion_mastery_by_champion maps 404 (never played) to :not_found" do
+      Req.Test.expect(RiotHttp, &status(&1, 404))
+      assert {:error, :not_found} = RiotHttp.champion_mastery_by_champion("abc", "euw1", 238)
+    end
+
     test "match fetches a single match" do
       Req.Test.expect(RiotHttp, fn conn ->
         assert conn.host == "europe.api.riotgames.com"

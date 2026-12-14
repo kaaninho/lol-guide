@@ -11,8 +11,12 @@ defmodule ElixirLolCode.Adapters.RiotFake do
 
   Jede andere Riot-ID liefert `account.json` mit dem angefragten gameName/tagLine.
 
-  `match_ids_page/3` blättert über `match_ids.json` (`start`/`count`); mit `queue`
-  werden nur IDs geliefert, deren Match-Fixture diese `queueId` hat.
+  `match_ids_page/3` blättert über `match_ids_<puuid>.json`, sonst `match_ids.json`
+  (`start`/`count`); mit `queue` werden nur IDs geliefert, deren Match-Fixture diese
+  `queueId` hat. Für die Gegner-Steckbriefe gibt es eigene Listen für
+  `PUUID-RANK-BROKEN` (Zed Mid) und `PUUID-ENEMY-JGL` (Wukong Jungle), Matches
+  `EUW1_7100000001..06` (neuestes zuerst, 5 Siege, dann 1 Niederlage).
+  `"PUUID-MASTERY-BROKEN"` → `{:error, :rate_limited}`.
   `timeline/2` liest `timeline_<id>.json`, sonst `{:error, :not_found}`.
 
   Live-Spiel:
@@ -22,8 +26,12 @@ defmodule ElixirLolCode.Adapters.RiotFake do
       gameName `"LiveLimited"` → PUUID `"PUUID-LIVE-LIMITED"` (`active_game` → `:rate_limited`).
     * `champion_masteries_top/3` liefert die ersten `count` Einträge aus
       `champion_masteries.json` (mit der angefragten PUUID).
+    * `champion_mastery_by_champion/3` liefert den Eintrag mit der `championId` aus
+      `champion_masteries.json` (mit der angefragten PUUID), sonst `{:error, :not_found}`
+      (= Champion nie gespielt).
     * PUUID `"PUUID-RANK-BROKEN"` → league-v4 `{:http_error, 500}`,
-      `"PUUID-UNRANKED"` → `[]`, `"PUUID-MASTERY-BROKEN"` → Mastery `{:http_error, 500}`.
+      `"PUUID-UNRANKED"` → `[]`, `"PUUID-MASTERY-BROKEN"` → Mastery `{:http_error, 500}`
+      (beide Mastery-Abfragen).
   """
 
   @behaviour ElixirLolCode.Ports.RiotApi
@@ -76,13 +84,22 @@ defmodule ElixirLolCode.Adapters.RiotFake do
   end
 
   @impl true
-  def match_ids_page(_puuid, _region, page_opts) do
+  def match_ids_page("PUUID-MASTERY-BROKEN", _region, _page_opts), do: {:error, :rate_limited}
+
+  def match_ids_page(puuid, _region, page_opts) do
     start = Map.get(page_opts, :start, 0)
     count = Map.get(page_opts, :count, 20)
     queue = Map.get(page_opts, :queue)
 
-    with {:ok, ids} <- fixture("match_ids.json") do
+    with {:ok, ids} <- match_ids_fixture(puuid) do
       {:ok, ids |> Enum.filter(&in_queue?(&1, queue)) |> Enum.drop(start) |> Enum.take(count)}
+    end
+  end
+
+  defp match_ids_fixture(puuid) do
+    case fixture("match_ids_#{puuid}.json") do
+      {:error, :not_found} -> fixture("match_ids.json")
+      found -> found
     end
   end
 
@@ -106,6 +123,19 @@ defmodule ElixirLolCode.Adapters.RiotFake do
   def champion_masteries_top(puuid, _platform, count) do
     with {:ok, masteries} <- fixture("champion_masteries.json") do
       {:ok, masteries |> Enum.take(count) |> Enum.map(&Map.put(&1, "puuid", puuid))}
+    end
+  end
+
+  @impl true
+  def champion_mastery_by_champion("PUUID-MASTERY-BROKEN", _platform, _champion_key),
+    do: {:error, {:http_error, 500}}
+
+  def champion_mastery_by_champion(puuid, _platform, champion_key) do
+    with {:ok, masteries} <- fixture("champion_masteries.json") do
+      case Enum.find(masteries, &(&1["championId"] == champion_key)) do
+        nil -> {:error, :not_found}
+        mastery -> {:ok, Map.put(mastery, "puuid", puuid)}
+      end
     end
   end
 end

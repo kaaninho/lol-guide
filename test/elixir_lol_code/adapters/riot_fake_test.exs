@@ -34,6 +34,16 @@ defmodule ElixirLolCode.Adapters.RiotFakeTest do
              RiotFake.champion_masteries_top("PUUID-MASTERY-BROKEN", "euw1", 3)
   end
 
+  test "champion_mastery_by_champion finds the champion or returns :not_found" do
+    assert {:ok, %{"championId" => 238, "championPoints" => 31_050, "puuid" => "p"}} =
+             RiotFake.champion_mastery_by_champion("p", "euw1", 238)
+
+    assert {:error, :not_found} = RiotFake.champion_mastery_by_champion("p", "euw1", 1)
+
+    assert {:error, {:http_error, 500}} =
+             RiotFake.champion_mastery_by_champion("PUUID-MASTERY-BROKEN", "euw1", 238)
+  end
+
   test "timeline reads the fixture or returns :not_found" do
     assert {:ok, %{}} = RiotFake.timeline("EUW1_7000000001", "europe")
     assert {:error, :not_found} = RiotFake.timeline("EUW1_7000000003", "europe")
