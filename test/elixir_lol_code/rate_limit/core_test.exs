@@ -129,23 +129,75 @@ defmodule ElixirLolCode.RateLimit.CoreTest do
       state =
         Core.new([{5, 1_000}])
         |> take("old", 0)
-        |> take("new", 900)
-        |> Core.penalize("blocked", 5_000)
-        |> Core.prune_all(1_500)
+        |> take("new", 3_600_900)
+        |> Core.penalize("blocked", 3_605_000)
+        |> Core.prune_all(3_601_500)
 
       assert Map.keys(state.keys) |> Enum.sort() == ["blocked", "new"]
     end
   end
 
-  test "stored hits stay bounded by the longest window" do
+  test "stored hits stay bounded by the one-hour statistics window" do
+    # alle 10 s ein Request über ~2,8 h → nur die letzte Stunde (360 Treffer) bleibt
     state =
       Enum.reduce(0..999, Core.new([{2, 100}]), fn t, acc ->
-        case Core.check(acc, "k", t * 10) do
+        case Core.check(acc, "k", t * 10_000) do
           {:ok, acc} -> acc
           {:wait, _} -> acc
         end
       end)
 
-    assert length(state.keys["k"].hits) <= 2
+    assert length(state.keys["k"].hits) == 360
+  end
+
+  describe "budget/3" do
+    test "reports used and remaining per window and for the rolling hour" do
+      state =
+        Core.new([{20, 1_000}, {100, 120_000}])
+        |> take("europe", 0)
+        |> take("europe", 60_000)
+        |> take("europe", 119_500)
+        |> take("euw1", 119_500)
+
+      budget = Core.budget(state, "europe", 120_000)
+
+      assert budget.key == "europe"
+
+      assert budget.windows == [
+               %{max: 20, window_ms: 1_000, used: 1, remaining: 19},
+               %{max: 100, window_ms: 120_000, used: 2, remaining: 98}
+             ]
+
+      assert budget.hour_capacity == 3_000
+      assert budget.hour_used == 3
+      assert budget.hour_remaining == 2_997
+      assert budget.blocked_ms == 0
+    end
+
+    test "hour_used forgets requests older than one hour" do
+      state = Core.new([{100, 120_000}]) |> take("k", 0) |> take("k", 3_000_000)
+      assert %{hour_used: 1, hour_remaining: 2_999} = Core.budget(state, "k", 3_600_001)
+    end
+
+    test "unknown key has the full budget, a penalty shows as blocked_ms" do
+      state = Core.new([{100, 120_000}]) |> Core.penalize("k", 5_000)
+
+      assert %{hour_used: 0, hour_remaining: 3_000, windows: [%{remaining: 100}]} =
+               Core.budget(state, "other", 1_000)
+
+      assert %{blocked_ms: 4_000} = Core.budget(state, "k", 1_000)
+    end
+
+    test "a used-up hour has nothing remaining" do
+      state = Enum.reduce(0..4, Core.new([{5, 3_600_000}]), &take(&2, "k", &1))
+      assert %{hour_capacity: 5, hour_used: 5, hour_remaining: 0} = Core.budget(state, "k", 10)
+    end
+  end
+
+  describe "hour_capacity/1" do
+    test "uses the strictest limit" do
+      assert Core.hour_capacity([{20, 1_000}, {100, 120_000}]) == 3_000
+      assert Core.hour_capacity([{500, 10_000}, {30_000, 600_000}]) == 180_000
+    end
   end
 end

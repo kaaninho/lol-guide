@@ -15,8 +15,15 @@ defmodule ElixirLolCode.RateLimit.Core do
   (`max(1, floor(max * share))`) – so kann Hintergrundarbeit Budget für interaktive
   Requests übrig lassen.
 
+  Für die Anzeige (`budget/3`) werden Treffer eine Stunde lang aufbewahrt
+  (`@stats_window_ms`), auch wenn alle Limits kürzere Fenster haben.
+
   Rein: die aktuelle Zeit (`now_ms`, monoton) kommt immer als Argument.
   """
+
+  alias ElixirLolCode.RateLimit.Budget
+
+  @stats_window_ms 3_600_000
 
   @enforce_keys [:limits]
   defstruct limits: [], keys: %{}
@@ -46,7 +53,7 @@ defmodule ElixirLolCode.RateLimit.Core do
   @spec check(t(), key(), integer(), keyword()) :: {:ok, t()} | {:wait, pos_integer()}
   def check(%__MODULE__{} = state, key, now_ms, opts \\ []) do
     share = Keyword.get(opts, :share, 1.0)
-    bucket = state |> bucket(key) |> prune(now_ms, max_window(state))
+    bucket = state |> bucket(key) |> prune(now_ms, retention(state))
 
     case wait_ms(bucket, state.limits, now_ms, share) do
       0 ->
@@ -75,14 +82,47 @@ defmodule ElixirLolCode.RateLimit.Core do
     state |> bucket(key) |> Map.fetch!(:hits) |> Enum.count(&(&1 > now_ms - window_ms))
   end
 
+  @doc """
+  Kontingent für `key` zum Zeitpunkt `now_ms`: pro Limit belegt/frei, dazu die
+  ungefähre Restmenge der nächsten Stunde (siehe `ElixirLolCode.RateLimit.Budget`).
+  """
+  @spec budget(t(), key(), integer()) :: Budget.t()
+  def budget(%__MODULE__{} = state, key, now_ms) do
+    bucket = state |> bucket(key) |> prune(now_ms, retention(state))
+
+    windows =
+      Enum.map(state.limits, fn {max, window} ->
+        used = Enum.count(bucket.hits, &(&1 > now_ms - window))
+        %{max: max, window_ms: window, used: used, remaining: max(max - used, 0)}
+      end)
+
+    capacity = hour_capacity(state.limits)
+    hour_used = Enum.count(bucket.hits, &(&1 > now_ms - @stats_window_ms))
+
+    %Budget{
+      key: key,
+      windows: windows,
+      hour_capacity: capacity,
+      hour_used: hour_used,
+      hour_remaining: max(capacity - hour_used, 0),
+      blocked_ms: if(bucket.blocked_until, do: bucket.blocked_until - now_ms, else: 0)
+    }
+  end
+
+  @doc "Höchstens mögliche Anfragen pro Stunde bei dauerhafter Auslastung (strengstes Limit)."
+  @spec hour_capacity([limit()]) :: non_neg_integer()
+  def hour_capacity(limits) do
+    limits |> Enum.map(fn {max, window} -> div(max * @stats_window_ms, window) end) |> Enum.min()
+  end
+
   @doc "Entfernt Schlüssel ohne relevante Treffer und ohne aktive Sperre (Speicher)."
   @spec prune_all(t(), integer()) :: t()
   def prune_all(%__MODULE__{} = state, now_ms) do
-    max_window = max_window(state)
+    retention = retention(state)
 
     keys =
       for {key, bucket} <- state.keys,
-          bucket = prune(bucket, now_ms, max_window),
+          bucket = prune(bucket, now_ms, retention),
           bucket.hits != [] or bucket.blocked_until != nil,
           into: %{},
           do: {key, bucket}
@@ -96,7 +136,9 @@ defmodule ElixirLolCode.RateLimit.Core do
 
   defp put_bucket(state, key, bucket), do: %{state | keys: Map.put(state.keys, key, bucket)}
 
-  defp max_window(state), do: state.limits |> Enum.map(&elem(&1, 1)) |> Enum.max()
+  # Treffer so lange behalten, wie das längste Limit-Fenster oder die Stunden-Statistik braucht.
+  defp retention(state),
+    do: state.limits |> Enum.map(&elem(&1, 1)) |> Enum.max() |> max(@stats_window_ms)
 
   # hits sind absteigend sortiert (neuester zuerst)
   defp prune(bucket, now_ms, max_window) do
