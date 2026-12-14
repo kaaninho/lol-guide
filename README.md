@@ -6,6 +6,8 @@ wann man besser aufhört, wo die Lane-Phase kippt.
 
 **Stack:** Elixir 1.20 / OTP 29 · Phoenix 1.8 · LiveView 1.2 · SQLite (Ecto) · Req · Tailwind
 
+**Aktueller Stand, offene Punkte, Einrichtung auf neuem Rechner:** [`docs/STAND.md`](docs/STAND.md)
+
 ## Features
 
 - **Profil** (`/summoners/:platform/:riot_id`): Rang und die letzten 20 Matches, live von der Riot-API.
