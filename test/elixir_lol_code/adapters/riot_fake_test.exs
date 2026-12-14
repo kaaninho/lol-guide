@@ -17,6 +17,23 @@ defmodule ElixirLolCode.Adapters.RiotFakeTest do
     assert {:ok, ["EUW1_7000000001"]} = page(%{start: 1, count: 100, queue: 420})
   end
 
+  test "active_game reads active_game_<puuid>.json, otherwise the player is not in game" do
+    assert {:ok, %{"gameQueueConfigId" => 420, "participants" => participants}} =
+             RiotFake.active_game("PUUID-ME", "euw1")
+
+    assert length(participants) == 10
+    assert {:error, :not_found} = RiotFake.active_game("PUUID-OFFLINE", "euw1")
+    assert {:error, :rate_limited} = RiotFake.active_game("PUUID-LIVE-LIMITED", "euw1")
+  end
+
+  test "champion_masteries_top takes count entries and errors on demand" do
+    assert {:ok, [%{"championId" => 103, "puuid" => "p"}, %{}, %{}]} =
+             RiotFake.champion_masteries_top("p", "euw1", 3)
+
+    assert {:error, {:http_error, 500}} =
+             RiotFake.champion_masteries_top("PUUID-MASTERY-BROKEN", "euw1", 3)
+  end
+
   test "timeline reads the fixture or returns :not_found" do
     assert {:ok, %{}} = RiotFake.timeline("EUW1_7000000001", "europe")
     assert {:error, :not_found} = RiotFake.timeline("EUW1_7000000003", "europe")

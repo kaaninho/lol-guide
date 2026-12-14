@@ -51,6 +51,12 @@ defmodule ElixirLolCode.Adapters.RiotRateLimitedTest do
 
     assert RiotRateLimited.timeline("EUW1_7000000001", "europe") ==
              RiotFake.timeline("EUW1_7000000001", "europe")
+
+    assert RiotRateLimited.active_game("PUUID-ME", "euw1") ==
+             RiotFake.active_game("PUUID-ME", "euw1")
+
+    assert RiotRateLimited.champion_masteries_top("p", "euw1", 3) ==
+             RiotFake.champion_masteries_top("p", "euw1", 3)
   end
 
   test "limits per host" do

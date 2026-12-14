@@ -74,6 +74,20 @@ defmodule ElixirLolCode.Adapters.RiotHttp do
     get(region, ["lol", "match", "v5", "matches", match_id, "timeline"])
   end
 
+  @impl true
+  def active_game(puuid, platform) do
+    get(platform, ["lol", "spectator", "v5", "active-games", "by-summoner", puuid])
+  end
+
+  @impl true
+  def champion_masteries_top(puuid, platform, count) do
+    get(
+      platform,
+      ["lol", "champion-mastery", "v4", "champion-masteries", "by-puuid", puuid, "top"],
+      params: [count: count]
+    )
+  end
+
   # -- HTTP ------------------------------------------------------------------
 
   defp get(host, segments, extra \\ []) do

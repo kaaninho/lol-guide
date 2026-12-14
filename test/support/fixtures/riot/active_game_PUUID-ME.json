@@ -1,0 +1,27 @@
+{
+  "gameId": 7000000099,
+  "mapId": 11,
+  "gameMode": "CLASSIC",
+  "gameType": "MATCHED",
+  "gameQueueConfigId": 420,
+  "platformId": "EUW1",
+  "gameStartTime": 1765700000000,
+  "gameLength": 612,
+  "observers": {"encryptionKey": "fixture-encryption-key"},
+  "bannedChampions": [
+    {"championId": 157, "teamId": 100, "pickTurn": 1},
+    {"championId": -1, "teamId": 200, "pickTurn": 6}
+  ],
+  "participants": [
+    {"puuid": "PUUID-ME", "teamId": 100, "championId": 103, "spell1Id": 4, "spell2Id": 14, "profileIconId": 4567, "riotId": "Faker Fan#EUW", "bot": false, "gameCustomizationObjects": [], "perks": {"perkIds": [8112, 8139, 8138, 8135, 8226, 8210, 5008, 5008, 5001], "perkStyle": 8100, "perkSubStyle": 8200}},
+    {"puuid": "PUUID-ALLY-JGL", "teamId": 100, "championId": 64, "spell1Id": 11, "spell2Id": 4, "profileIconId": 29, "riotId": "Jungle Mate#EUW", "bot": false, "gameCustomizationObjects": [], "perks": {"perkIds": [8010, 9111, 9104, 8299, 8143, 8135, 5005, 5008, 5001], "perkStyle": 8000, "perkSubStyle": 8100}},
+    {"puuid": "PUUID-ALLY-TOP", "teamId": 100, "championId": 86, "spell1Id": 12, "spell2Id": 4, "profileIconId": 1, "riotId": "Top Mate#EUW", "bot": false, "gameCustomizationObjects": [], "perks": {"perkIds": [8010, 9111, 9105, 8299, 8444, 8451, 5005, 5008, 5001], "perkStyle": 8000, "perkSubStyle": 8400}},
+    {"puuid": "PUUID-ALLY-BOT", "teamId": 100, "championId": 222, "spell1Id": 7, "spell2Id": 4, "profileIconId": 2, "riotId": "Bot Mate#EUW", "bot": false, "gameCustomizationObjects": [], "perks": {"perkIds": [8008, 9111, 9104, 8014, 8345, 8347, 5005, 5008, 5001], "perkStyle": 8000, "perkSubStyle": 8300}},
+    {"puuid": "PUUID-ALLY-SUP", "teamId": 100, "championId": 412, "spell1Id": 4, "spell2Id": 14, "profileIconId": 3, "riotId": "Support Mate#EUW", "bot": false, "gameCustomizationObjects": [], "perks": {"perkIds": [8439, 8446, 8429, 8451, 8345, 8347, 5007, 5002, 5001], "perkStyle": 8400, "perkSubStyle": 8300}},
+    {"puuid": "PUUID-RANK-BROKEN", "teamId": 200, "championId": 238, "spell1Id": 4, "spell2Id": 14, "profileIconId": 4, "riotId": "Enemy Mid#EUW", "bot": false, "gameCustomizationObjects": [], "perks": {"perkIds": [8112, 8143, 8138, 8106, 8009, 8014, 5008, 5008, 5001], "perkStyle": 8100, "perkSubStyle": 8000}},
+    {"puuid": "PUUID-ENEMY-JGL", "teamId": 200, "championId": 62, "spell1Id": 4, "spell2Id": 11, "profileIconId": 5, "riotId": "Enemy Jungle#EUW", "bot": false, "gameCustomizationObjects": [], "perks": {"perkIds": [8010, 9111, 9104, 8299, 8143, 8135, 5005, 5008, 5001], "perkStyle": 8000, "perkSubStyle": 8100}},
+    {"puuid": "PUUID-MASTERY-BROKEN", "teamId": 200, "championId": 31, "spell1Id": 12, "spell2Id": 4, "profileIconId": 6, "riotId": "Enemy Top#EUW", "bot": false, "gameCustomizationObjects": [], "perks": {"perkIds": [8437, 8446, 8444, 8242, 8009, 8014, 5007, 5008, 5001], "perkStyle": 8400, "perkSubStyle": 8000}},
+    {"puuid": "PUUID-UNRANKED", "teamId": 200, "championId": 99, "spell1Id": 4, "spell2Id": 3, "profileIconId": 7, "riotId": "Enemy Support#EUW", "bot": false, "gameCustomizationObjects": [], "perks": {"perkIds": [8229, 8226, 8210, 8237, 8345, 8347, 5008, 5008, 5001], "perkStyle": 8200, "perkSubStyle": 8300}},
+    {"puuid": "PUUID-ENEMY-BOT", "teamId": 200, "championId": 950, "spell1Id": 7, "spell2Id": 4, "profileIconId": 8, "riotId": "Enemy Bot#EUW", "bot": false, "gameCustomizationObjects": [], "perks": {"perkIds": [8008, 9111, 9104, 8014, 8345, 8347, 5005, 5008, 5001], "perkStyle": 8000, "perkSubStyle": 8300}}
+  ]
+}
