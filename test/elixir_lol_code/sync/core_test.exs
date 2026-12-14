@@ -124,6 +124,13 @@ defmodule ElixirLolCode.Sync.CoreTest do
     assert %Run{fetched: 2, failed: 1} = run
   end
 
+  test "matches_for_requests/1 counts match + timeline plus one id page per 100" do
+    assert Core.matches_for_requests(0) == 0
+    assert Core.matches_for_requests(1) == 0
+    assert Core.matches_for_requests(201) == 100
+    assert Core.matches_for_requests(2_100) == 1_044
+  end
+
   test "storable?/1 accepts only Solo/Duo" do
     assert Core.storable?(%{"info" => %{"queueId" => 420}})
     refute Core.storable?(%{"info" => %{"queueId" => 440}})

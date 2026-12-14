@@ -5,7 +5,8 @@ defmodule ElixirLolCodeWeb.SyncPanelComponent do
 
   Spricht nur mit der Shell `ElixirLolCode.Sync`. Das PubSub-Abo läuft im Prozess der
   Eltern-LiveView (Komponenten teilen ihn); diese leitet `{:sync_status, status}` per
-  `send_update(#{inspect(__MODULE__)}, id: ..., status: status)` weiter.
+  `send_update(#{inspect(__MODULE__)}, id: ..., status: status)` weiter. Für die
+  Kontingent-Anzeige schickt sie regelmäßig `refresh_budget: true`.
   """
   use ElixirLolCodeWeb, :live_component
 
@@ -16,8 +17,10 @@ defmodule ElixirLolCodeWeb.SyncPanelComponent do
 
   @impl true
   def update(%{status: status}, socket) do
-    {:ok, assign(socket, :status, status)}
+    {:ok, socket |> assign(:status, status) |> assign_budget()}
   end
+
+  def update(%{refresh_budget: true}, socket), do: {:ok, assign_budget(socket)}
 
   def update(%{puuid: puuid} = assigns, socket) do
     socket = assign(socket, :id, assigns.id)
@@ -30,8 +33,12 @@ defmodule ElixirLolCodeWeb.SyncPanelComponent do
         assign(socket, :subscribed, true)
       end
 
-    {:ok, socket |> assign(:puuid, puuid) |> assign(:status, Sync.status(puuid))}
+    {:ok,
+     socket |> assign(:puuid, puuid) |> assign(:status, Sync.status(puuid)) |> assign_budget()}
   end
+
+  defp assign_budget(socket),
+    do: assign(socket, :budget, Sync.request_budget(socket.assigns.puuid))
 
   @impl true
   def handle_event("sync_now", _params, socket) do
@@ -127,6 +134,8 @@ defmodule ElixirLolCodeWeb.SyncPanelComponent do
         </button>
       </div>
 
+      <.request_budget :if={@budget} id={"#{@id}-budget"} budget={@budget} />
+
       <button
         id={"#{@id}-auto-sync"}
         type="button"
@@ -152,6 +161,74 @@ defmodule ElixirLolCodeWeb.SyncPanelComponent do
       </button>
     </section>
     """
+  end
+
+  attr :id, :string, required: true
+  attr :budget, :map, required: true
+
+  defp request_budget(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :percent,
+        percent(assigns.budget.hour_remaining, assigns.budget.hour_capacity)
+      )
+
+    ~H"""
+    <div id={@id} class="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2">
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="text-xs uppercase tracking-wider text-slate-500">
+          Riot-Anfragen · {String.upcase(to_string(@budget.key))}
+        </span>
+        <span class="text-sm text-slate-200">
+          ≈
+          <span id={"#{@id}-remaining"} class="font-semibold">{thousands(@budget.hour_remaining)}</span>
+          <span class="text-slate-500">/ {thousands(@budget.hour_capacity)} pro Stunde frei</span>
+        </span>
+      </div>
+      <div class="h-1.5 overflow-hidden rounded-full bg-slate-800">
+        <div class={["h-full rounded-full", budget_class(@percent)]} style={"width: #{@percent}%"} />
+      </div>
+      <p class="text-xs text-slate-500">
+        In der letzten Stunde {thousands(@budget.hour_used)} genutzt · reicht für ≈ {thousands(
+          sync_matches(@budget)
+        )} Spiele (Sync nutzt max. {round(@budget.background_share * 100)} %)
+      </p>
+      <p class="text-xs text-slate-500">
+        Gerade frei: {Enum.map_join(
+          @budget.windows,
+          " · ",
+          &"#{&1.remaining}/#{&1.max} pro #{window_label(&1.window_ms)}"
+        )}
+      </p>
+      <p :if={@budget.blocked_ms > 0} id={"#{@id}-blocked"} class="text-xs text-amber-300">
+        Pause nach Rate-Limit: noch {div(@budget.blocked_ms + 999, 1000)} s
+      </p>
+    </div>
+    """
+  end
+
+  defp percent(_part, 0), do: 0
+  defp percent(part, total), do: round(part * 100 / total)
+
+  defp budget_class(percent) when percent >= 50, do: "bg-emerald-500"
+  defp budget_class(percent) when percent >= 20, do: "bg-amber-400"
+  defp budget_class(_percent), do: "bg-rose-500"
+
+  defp sync_matches(budget),
+    do: Sync.matches_for_requests(floor(budget.hour_remaining * budget.background_share))
+
+  defp window_label(ms) when rem(ms, 60_000) == 0, do: "#{div(ms, 60_000)} Min."
+  defp window_label(ms) when ms <= 1_100, do: "Sek."
+  defp window_label(ms) when ms <= 125_000 and ms > 115_000, do: "2 Min."
+  defp window_label(ms), do: "#{Float.round(ms / 1000, 1)} s"
+
+  defp thousands(n) when is_integer(n) do
+    n
+    |> Integer.to_string()
+    |> String.reverse()
+    |> String.replace(~r/(\d{3})(?=\d)/, "\\1.")
+    |> String.reverse()
   end
 
   defp state_label(:idle), do: "Bereit"

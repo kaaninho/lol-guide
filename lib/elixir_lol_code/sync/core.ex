@@ -117,6 +117,14 @@ defmodule ElixirLolCode.Sync.Core do
   def record(%Run{} = run, :stored), do: %{run | fetched: run.fetched + 1}
   def record(%Run{} = run, :failed), do: %{run | failed: run.failed + 1}
 
+  @doc """
+  Wie viele Matches sich mit `requests` Anfragen ungefähr laden lassen: pro Match
+  Match + Timeline (2), dazu eine ID-Seite pro 100 Matches.
+  """
+  @spec matches_for_requests(non_neg_integer()) :: non_neg_integer()
+  def matches_for_requests(requests) when is_integer(requests) and requests >= 0,
+    do: div(requests * 100, 201)
+
   @doc "Nur Ranked-Solo/Duo-Matches werden gespeichert (Schutz gegen falsche Filter)."
   @spec storable?(map()) :: boolean()
   def storable?(%{"info" => %{"queueId" => @solo_duo_queue}}), do: true
