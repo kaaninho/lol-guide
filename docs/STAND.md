@@ -28,7 +28,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
-| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Nächstes Item“ live aus dem League-Client auf diesem PC |
+| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Nächstes Item“ live aus dem League-Client auf diesem PC; Matchup-Karte „Dein Matchup“ aus der eigenen Historie (Gegner per Klick wählbar) |
 
 UI auf Deutsch; echte Champion-Namen und Bildversion aus Data Dragon.
 
@@ -48,7 +48,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
 
 - **Shells:** `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
-  `RankHistory`, `LaneDetails`, `Builds`, `LiveGame`, `LiveClient`, `ItemAdvice`, `Champions`, `StaticData`; dazu `RateLimiter`
+  `RankHistory`, `LaneDetails`, `Builds`, `LiveGame`, `LiveClient`, `ItemAdvice`, `Matchups`, `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
 - **Konfig** (`config/config.exs`, Test-Overrides in `config/test.exs`): Adapter-Schlüssel `:riot_api`,
@@ -62,6 +62,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Noch nie gegen ein echtes laufendes Spiel getestet.
 - [ ] Spielzeit läuft nicht live weiter (optional JS-Hook).
 - [ ] Lane-Gegner nur per Heuristik (Smite bzw. häufigster Gegner aus der Historie) – Spectator liefert keine Positionen.
+- [ ] Matchup-Karte (`Matchups`): Feld `meta` für globale Matchup-Werte reserviert, noch ohne Datenquelle.
 
 **Nächstes Item (Live Client Data API)**
 - [ ] Noch nie gegen einen echten League-Client getestet (Feldnamen nach Riot-Doku/Brief).
