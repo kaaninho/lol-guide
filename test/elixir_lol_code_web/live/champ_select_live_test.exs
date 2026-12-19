@@ -75,7 +75,8 @@ defmodule ElixirLolCodeWeb.ChampSelectLiveTest do
     ingest_rows([
       champion_stat("Zed", "MIDDLE", 300, 150),
       champion_stat("Jinx", "BOTTOM", 300, 150),
-      matchup_stat("Lux", "MIDDLE", "Zed", 120, 66)
+      matchup_stat("Lux", "MIDDLE", "Zed", 120, 66),
+      matchup_stat("Malzahar", "MIDDLE", "Zed", 100, 58)
     ])
   end
 
@@ -209,6 +210,28 @@ defmodule ElixirLolCodeWeb.ChampSelectLiveTest do
       send(view.pid, :champ_select_poll)
       settle(view)
       assert has_element?(view, "#champ-select-card-Ahri-card")
+    end
+
+    test "strong counters outside the pool open the counter matchup card", %{conn: conn} do
+      track_me()
+      ChampSelectFake.put_response({:ok, ChampSelectFake.fixture()})
+
+      {:ok, view, _html} = live(conn, @page)
+      settle(view)
+
+      assert has_element?(view, "#champ-select-counters", "Starke Konter (nicht in deinem Pool)")
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-counters li[data-champion="Malzahar"]|,
+               "Meta-Konter: 58 % aus 100 Spielen gegen Zed"
+             )
+
+      refute has_element?(view, ~s|#champ-select-counters li[data-champion="Lux"]|)
+
+      view |> element("#champ-select-counter-Malzahar [role=button]") |> render_click()
+      settle(view)
+      assert has_element?(view, "#champ-select-counter-Malzahar-card", "Malzahar vs. Zed")
     end
 
     test "idle states", %{conn: conn} do

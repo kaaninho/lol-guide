@@ -69,7 +69,9 @@ defmodule ElixirLolCode.ChampSelectTest do
         champion_stat("Jinx", "BOTTOM", 300, 150),
         champion_stat("Ahri", "MIDDLE", 400, 208),
         matchup_stat("Ahri", "MIDDLE", "Zed", 120, 54),
-        matchup_stat("Lux", "MIDDLE", "Zed", 120, 66)
+        matchup_stat("Lux", "MIDDLE", "Zed", 120, 66),
+        matchup_stat("Malzahar", "MIDDLE", "Zed", 100, 58),
+        matchup_stat("Kassadin", "MIDDLE", "Zed", 100, 45)
       ])
 
       {:ok, session} = ChampSelect.session()
@@ -97,6 +99,19 @@ defmodule ElixirLolCode.ChampSelectTest do
       # Zed ist schon gepickt → kein Ban-Vorschlag; Wukong 0 von 3.
       assert [%Suggestion{champion: "MonkeyKing"} = ban] = advice.bans
       assert ban.reason =~ "Du gegen Wukong: 0 von 3 gewonnen"
+    end
+
+    test "strong meta counters outside the pool against the lane opponent", %{session: session} do
+      advice = ChampSelect.suggestions(@puuid, session)
+
+      # Lux ist im Pool, Kassadin unter 52 % → nur Malzahar.
+      assert [%ElixirLolCode.PickHelper.Counter{champion: "Malzahar"} = counter] =
+               advice.counters
+
+      assert counter.opponent == "Zed"
+      assert hd(counter.reasons) =~ "Meta-Konter: 58 % aus 100 Spielen gegen Zed"
+
+      assert ChampSelect.suggestions(@puuid, %{session | enemies: []}).counters == []
     end
 
     test "falls back to the main role without an assigned position", %{session: session} do

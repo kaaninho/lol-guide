@@ -59,6 +59,8 @@ defmodule ElixirLolCode.ChampSelect.Core do
   @prior 50.0
   # So viele Sätze der Pick-Helfer-Begründung zeigt ein Matchup-Vorschlag.
   @reason_sentences 2
+  # So viele „Starke Konter“ zeigt die Champion-Auswahl.
+  @counter_limit 3
 
   @positions %{
     "top" => "TOP",
@@ -365,6 +367,53 @@ defmodule ElixirLolCode.ChampSelect.Core do
       reason: scored.reasons |> Enum.take(@reason_sentences) |> Enum.join(" ")
     }
   end
+
+  @doc """
+  „Starke Konter (nicht in deinem Pool)“ gegen den Lane-Gegner: die Meta-Konter des
+  Pick-Helfers (`PickHelper.Core.counters/5`: ≥ 50 Meta-Spiele, ≥ 52 %, höchstens 2 eigene
+  Spiele in der Rolle) ohne nicht wählbare Champions und ohne Champions aus `pool/2`.
+  Jeder Konter bekommt den Draft-Zuschlag (`draft`) auf den Rang-Wert und dessen Sätze an
+  die Begründung angehängt; höchstens #{@counter_limit}, beste zuerst.
+
+  Eingabe wie `picks/1`, dazu `meta_against`: alle Meta-Duelle gegen den Gegner in der
+  Rolle (`Meta.matchups_against/2`). Ohne Lane-Gegner oder Rolle `[]`.
+  """
+  @spec counters(map()) :: [ElixirLolCode.PickHelper.Counter.t()]
+  def counters(%{session: session, games: games, role: role} = input)
+      when is_binary(role) do
+    case input[:opponent] do
+      opponent when is_binary(opponent) ->
+        excluded =
+          games
+          |> pool(role)
+          |> MapSet.new(&normalize(&1.champion))
+          |> MapSet.union(unavailable(session))
+
+        meta =
+          input
+          |> Map.get(:meta_against, [])
+          |> Enum.reject(&MapSet.member?(excluded, normalize(&1.champion)))
+
+        games
+        |> PickScore.counters(opponent, role, meta, Map.get(input, :names, %{}))
+        |> Enum.map(fn counter ->
+          bonus = Draft.bonus(input[:draft], counter.champion)
+
+          %{
+            counter
+            | score: Float.round(counter.score + bonus.points, 1),
+              reasons: counter.reasons ++ Enum.map(bonus.reasons, &("Team: " <> &1.text <> "."))
+          }
+        end)
+        |> Enum.sort_by(&{-&1.score, -&1.meta_games, &1.champion})
+        |> Enum.take(@counter_limit)
+
+      _none ->
+        []
+    end
+  end
+
+  def counters(_input), do: []
 
   defp with_draft(%Suggestion{} = suggestion, draft) do
     bonus = Draft.bonus(draft, suggestion.champion)

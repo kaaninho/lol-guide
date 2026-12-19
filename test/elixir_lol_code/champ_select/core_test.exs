@@ -36,6 +36,10 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
     }
   end
 
+  # Meta-Duell mit passenden Siegen (für Konter, die mit Siegen/Spielen ranken).
+  defp duel(champion, opponent, win_rate, games),
+    do: %{matchup(champion, opponent, win_rate, games) | wins: round(win_rate * games / 100)}
+
   defp champion_view(champion, win_rate, games \\ 1000) do
     %ChampionView{
       champion: champion,
@@ -336,6 +340,94 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
     test "no role or no games → no picks" do
       assert Core.picks(%{session: %Session{}, games: games("Ahri", 3, 2), role: nil}) == []
       assert Core.picks(%{session: %Session{}, games: [], role: "MIDDLE"}) == []
+    end
+  end
+
+  describe "counters/1" do
+    defp counter_input(extra) do
+      Map.merge(
+        %{
+          session: %Session{
+            bans: ["Garen"],
+            enemies: [%{champion: "Zed", role: nil}]
+          },
+          # Pool: Ahri (5 Spiele), Lux (2 Spiele) – beide gelten als „dein Pool“.
+          games: games("Ahri", 5, 3) ++ games("Lux", 2, 1),
+          role: "MIDDLE",
+          opponent: "Zed",
+          meta_against: [
+            duel("Malzahar", "Zed", 56.0, 400),
+            duel("Lissandra", "Zed", 54.0, 300),
+            duel("Garen", "Zed", 60.0, 300),
+            duel("Lux", "Zed", 58.0, 300),
+            duel("Vex", "Zed", 53.0, 200),
+            duel("Galio", "Zed", 52.5, 200),
+            duel("Kassadin", "Zed", 51.0, 900)
+          ],
+          names: %{"Zed" => "Zed"}
+        },
+        extra
+      )
+    end
+
+    test "meta counters against the lane opponent, without pool, banned and picked champions" do
+      counters = Core.counters(counter_input(%{}))
+
+      # Garen gebannt, Lux im Pool, Kassadin unter 52 % → Top 3 der übrigen.
+      assert Enum.map(counters, & &1.champion) == ["Malzahar", "Lissandra", "Vex"]
+
+      [malzahar | _] = counters
+      assert malzahar.opponent == "Zed"
+      assert malzahar.role == "MIDDLE"
+      assert [reason] = malzahar.reasons
+      assert reason =~ "Meta-Konter: 56 % aus 400 Spielen gegen Zed"
+    end
+
+    test "the draft bonus re-ranks counters and adds its reason" do
+      champions = %{
+        "Malzahar" => %{name: "Malzahar", tags: ["Mage", "Assassin"], attack: 2, magic: 9},
+        "Galio" => %{name: "Galio", tags: ["Tank", "Mage"], attack: 1, magic: 6},
+        "Talon" => %{name: "Talon", tags: ["Assassin"], attack: 9, magic: 1},
+        "Ahri" => %{name: "Ahri", tags: ["Mage", "Assassin"], attack: 3, magic: 8},
+        "Jinx" => %{name: "Jinx", tags: ["Marksman"], attack: 9, magic: 4}
+      }
+
+      # Drei Verbündete mit gemischtem Schaden, ohne Tank und ohne harte Kontrolle.
+      session = %Session{
+        enemies: [%{champion: "Zed", role: nil}],
+        allies: [
+          %{champion: "Talon", intent: nil, role: "JUNGLE"},
+          %{champion: "Jinx", intent: nil, role: "BOTTOM"},
+          %{champion: nil, intent: "Ahri", role: "UTILITY"}
+        ]
+      }
+
+      draft = ElixirLolCode.ChampSelect.Draft.context(session, %{champions: champions})
+
+      input =
+        counter_input(%{
+          session: session,
+          meta_against: [duel("Malzahar", "Zed", 56.0, 400), duel("Galio", "Zed", 53.0, 300)]
+        })
+
+      assert [%{champion: "Malzahar"}, %{champion: "Galio"}] = Core.counters(input)
+
+      # Galio: Frontline +2, Engage/CC +2 → vor Malzahar.
+      assert [%{champion: "Galio"} = galio, %{champion: "Malzahar"} = malzahar] =
+               Core.counters(Map.put(input, :draft, draft))
+
+      assert [_meta, frontline, cc] = galio.reasons
+
+      assert frontline ==
+               "Team: Deinem Team fehlt noch eine Frontline – Galio kann vorne stehen (+2)."
+
+      assert cc =~ "Galio bringt Engage/CC (+2)"
+      assert length(malzahar.reasons) == 1
+    end
+
+    test "no lane opponent or no role → no counters" do
+      assert Core.counters(counter_input(%{opponent: nil})) == []
+      assert Core.counters(counter_input(%{role: nil})) == []
     end
   end
 

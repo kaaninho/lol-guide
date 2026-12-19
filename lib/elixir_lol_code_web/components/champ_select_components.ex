@@ -211,6 +211,74 @@ defmodule ElixirLolCodeWeb.ChampSelectComponents do
     """
   end
 
+  attr :counters, :list, required: true
+  attr :names, :map, required: true
+  attr :version, :string, required: true
+
+  attr :card, :map,
+    required: true,
+    doc: "`%{puuid, role, notes_path, games_path}` für die Matchup-Karte (`PickCardComponent`)"
+
+  @doc """
+  „Starke Konter (nicht in deinem Pool)“: Meta-Konter gegen den Lane-Gegner (`PickHelper.Counter`)
+  mit Meta-Winrate, Begründung (inkl. Draft-Lage) und aufklappbarer Matchup-Karte.
+  """
+  def counters(assigns) do
+    ~H"""
+    <p :if={@counters == []} id="champ-select-no-counters" class="text-sm text-slate-500">
+      Kein klarer Meta-Konter außerhalb deines Pools (mind. 50 Meta-Spiele, ab 52 %).
+    </p>
+    <ol :if={@counters != []} class="space-y-2">
+      <li
+        :for={counter <- @counters}
+        data-champion={counter.champion}
+        class="rounded-lg bg-slate-950/60 px-3 py-2"
+      >
+        <.live_component
+          module={ElixirLolCodeWeb.PickCardComponent}
+          id={"champ-select-counter-#{counter.champion}"}
+          puuid={@card.puuid}
+          champion={counter.champion}
+          opponent={counter.opponent}
+          role={@card.role}
+          kind={:counter}
+          names={@names}
+          notes_path={@card.notes_path}
+          games_path={@card.games_path}
+        >
+          <div class="flex items-start gap-3">
+            <img
+              src={DDragon.champion_icon_url(@version, counter.champion)}
+              alt=""
+              class="h-9 w-9 shrink-0 rounded-lg bg-slate-800"
+            />
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <span class="font-semibold text-slate-100">{name(@names, counter.champion)}</span>
+                <span
+                  class={[
+                    "text-sm font-semibold tabular-nums",
+                    MetaComponents.win_rate_class(counter.meta_win_rate)
+                  ]}
+                  title={"Meta-Winrate gegen #{name(@names, counter.opponent)} aus #{counter.meta_games} Spielen"}
+                >
+                  {pct(counter.meta_win_rate)}
+                </span>
+              </div>
+              <p :for={reason <- counter.reasons} class="text-xs text-slate-400">{reason}</p>
+              <MetaComponents.meta_source
+                :if={counter.meta_source}
+                source={counter.meta_source}
+                class="text-[11px] text-slate-500"
+              />
+            </div>
+          </div>
+        </.live_component>
+      </li>
+    </ol>
+    """
+  end
+
   attr :draft, DraftBonus, default: nil
   attr :id, :string, default: nil
 

@@ -4,7 +4,8 @@ defmodule ElixirLolCode.ChampSelect do
 
   - `session/0` – aktuelle Champion-Auswahl aus der lokalen League-Client-API (Port
     `ChampSelectClient`, nur lesend; Champion-IDs → Data-Dragon-IDs über `Champions`)
-  - `suggestions/2` – Pick- und Ban-Vorschläge für einen Spieler (`ChampSelect.Core`)
+  - `suggestions/2` – Pick-, Konter- und Ban-Vorschläge für einen Spieler (`ChampSelect.Core`,
+    Draft-Lage `ChampSelect.Draft`)
 
   Keine Riot-Anfragen: eigene Spiele aus dem `MatchStore` (SQLite), Meta-Werte aus `Meta`
   (Cache/SQLite), Champion-Daten und -Klassen aus Data Dragon (gecacht, `StaticData`).
@@ -92,6 +93,7 @@ defmodule ElixirLolCode.ChampSelect do
       opponent: opponent,
       meta_champions: Map.new(pool, &{&1.champion, Meta.champion(&1.champion, role)}),
       meta_matchups: Map.new(pick_matchups ++ ban_matchups),
+      meta_against: if(opponent, do: Meta.matchups_against(opponent, role), else: []),
       names: names,
       draft: draft
     }
@@ -103,6 +105,7 @@ defmodule ElixirLolCode.ChampSelect do
       opponent_basis: opponent_basis,
       picks: Core.picks(input),
       bans: Core.bans(input),
+      counters: Core.counters(input),
       names: names
     }
   end
