@@ -33,6 +33,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
      |> assign(:slug, slug)
      |> assign(:profile_path, ~p"/summoners/#{platform}/#{slug}")
      |> assign(:notes_path, ~p"/summoners/#{platform}/#{slug}/notes")
+     |> assign(:games_path, ~p"/summoners/#{platform}/#{slug}" <> "/games")
      |> assign(:offset, utc_offset_minutes(socket))
      |> assign(:tab, @default_tab)
      |> assign(:filter, Insights.parse_filter(%{}))
@@ -348,6 +349,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
               deaths={@deaths}
               death_analysis={@death_analysis}
               notes_path={@notes_path}
+              games_path={@games_path}
             />
           </div>
 
@@ -405,6 +407,13 @@ defmodule ElixirLolCodeWeb.InsightsLive do
             enemy={Champions.display_name(@data.champion_names, @enemy)}
             names={@data.champion_names}
             version={@version}
+            card={
+              %{
+                puuid: @data.player.puuid,
+                notes_path: @notes_path,
+                games_path: @games_path
+              }
+            }
           />
         </.async_result>
       </.section_card>
