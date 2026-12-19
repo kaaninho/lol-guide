@@ -166,7 +166,7 @@ defmodule ElixirLolCodeWeb.LaneLive do
       >
         <h2 class="text-xl font-semibold text-rose-200">{error_title(@error)}</h2>
         <.link
-          navigate={~p"/"}
+          navigate={~p"/search"}
           class="mt-6 inline-block rounded-lg bg-slate-800 px-4 py-2 text-slate-100 hover:bg-slate-700"
         >
           Zur Suche

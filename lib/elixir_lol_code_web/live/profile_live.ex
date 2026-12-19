@@ -76,7 +76,7 @@ defmodule ElixirLolCodeWeb.ProfileLive do
           <h2 class="text-xl font-semibold text-rose-200">{error_title(failure)}</h2>
           <p class="mt-2 text-slate-300">{error_message(failure, @riot_id, @platform)}</p>
           <.link
-            navigate={~p"/"}
+            navigate={~p"/search"}
             class="mt-6 inline-block rounded-lg bg-slate-800 px-4 py-2 text-slate-100 hover:bg-slate-700"
           >
             Zurück zur Suche

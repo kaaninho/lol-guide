@@ -4,13 +4,13 @@ defmodule ElixirLolCodeWeb.SearchLiveTest do
   import Phoenix.LiveViewTest
 
   test "renders the search form", %{conn: conn} do
-    {:ok, view, html} = live(conn, ~p"/")
+    {:ok, view, html} = live(conn, ~p"/search")
     assert html =~ "Name#TAG"
     assert has_element?(view, ~s(option[value="euw1"][selected]))
   end
 
   test "submitting navigates to the profile page", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/")
+    {:ok, view, _html} = live(conn, ~p"/search")
 
     assert {:error, {:live_redirect, %{to: to}}} =
              view
@@ -21,7 +21,7 @@ defmodule ElixirLolCodeWeb.SearchLiveTest do
   end
 
   test "shows a hint when the # is missing", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/")
+    {:ok, view, _html} = live(conn, ~p"/search")
 
     html =
       view

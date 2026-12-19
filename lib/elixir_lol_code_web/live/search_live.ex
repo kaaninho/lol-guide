@@ -1,5 +1,5 @@
 defmodule ElixirLolCodeWeb.SearchLive do
-  @moduledoc "Startseite: Suche nach einer Riot-ID."
+  @moduledoc "Suchseite (`/search`): Suche nach einer Riot-ID."
   use ElixirLolCodeWeb, :live_view
 
   alias ElixirLolCode.Profiles.Core
