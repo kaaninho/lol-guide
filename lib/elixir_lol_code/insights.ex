@@ -7,7 +7,7 @@ defmodule ElixirLolCode.Insights do
   """
 
   alias ElixirLolCode.Champions
-  alias ElixirLolCode.Insights.{Core, Report, Row}
+  alias ElixirLolCode.Insights.{Core, Filter, Report, Row, Summary}
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.Ports.{MatchStore, RiotApi}
   alias ElixirLolCode.Profiles.Core, as: ProfilesCore
@@ -63,6 +63,47 @@ defmodule ElixirLolCode.Insights do
   def enemy_champions(puuid) do
     puuid |> games() |> Core.enemy_champions()
   end
+
+  @doc """
+  Gespeicherte Solo/Duo-Spiele eines Spielers. Für Seiten, die mehrfach mit wechselnden Filtern
+  auswerten (`report_for/3`), ohne jedes Mal neu aus dem Store zu laden.
+  """
+  @spec player_games(String.t()) :: Core.games()
+  def player_games(puuid), do: games(puuid)
+
+  @doc "Auswertung bereits geladener Spiele nach globalen Filtern (Champion, Rolle, Zeitraum)."
+  @spec report_for(Core.games(), Filter.t(), keyword()) :: Report.t()
+  def report_for(games, %Filter{} = filter, opts \\ []) do
+    games |> Filter.filter_games(filter, DateTime.utc_now()) |> Core.report(with_names(opts))
+  end
+
+  @doc "Kurzfazit je Bereich (siehe `Insights.Summary`)."
+  @spec summary(Report.t(), keyword()) :: Summary.t()
+  defdelegate summary(report, opts \\ []), to: Summary, as: :build
+
+  @doc "URL-Query → globale Filter (siehe `Insights.Filter`)."
+  @spec parse_filter(map()) :: Filter.t()
+  defdelegate parse_filter(params), to: Filter, as: :from_params
+
+  @doc "Globale Filter → URL-Query."
+  @spec filter_params(Filter.t()) :: map()
+  defdelegate filter_params(filter), to: Filter, as: :to_params
+
+  @doc "Sichtbare Zeilen einer Tabelle und Anzahl ausgeblendeter (siehe `Insights.Filter`)."
+  @spec visible_rows([Row.t()], Filter.t(), keyword()) :: {[Row.t()], non_neg_integer()}
+  defdelegate visible_rows(rows, filter, opts \\ []), to: Filter
+
+  @doc "Teil der Filter, der die Auswertung ändert (Cache-Schlüssel, siehe `Insights.Filter`)."
+  @spec filter_games_key(Filter.t()) :: term()
+  defdelegate filter_games_key(filter), to: Filter, as: :games_key
+
+  @doc "Erlaubte Werte für die Mindestanzahl Spiele."
+  @spec min_games_options() :: [pos_integer()]
+  defdelegate min_games_options(), to: Filter
+
+  @doc "Eigene Champions der Spiele (für den Champion-Filter)."
+  @spec own_champions(Core.games()) :: [String.t()]
+  defdelegate own_champions(games), to: Filter
 
   defp games(puuid), do: MatchStore.impl().player_games(puuid, queue_id: @queue_id)
 

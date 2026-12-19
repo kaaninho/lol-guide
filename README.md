@@ -31,6 +31,10 @@ wann man besser aufhört, wo die Lane-Phase kippt.
 | Objectives | Drachen, Barone, Herolde, Türme, First-Blood-Rate |
 | Trend | Winrate und KDA pro Patch |
 
+  Die Seite ist in Reiter aufgeteilt (`?tab=overview|matchups|champions|lane|team|habits|objectives|patches`).
+  Globale Filter in der URL: `champion`, `role`, `period` (`all`, `30d`, `patch`), `min` (1/3/5/10 Spiele,
+  Standard 3), `q` (Suche). Lange Tabellen zeigen die Top 10, jeder Abschnitt hat ein automatisches Kurzfazit.
+
 ## Schnellstart (Windows)
 
 Voraussetzung: Elixir 1.20 mit Erlang/OTP 29.

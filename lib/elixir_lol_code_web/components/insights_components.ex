@@ -18,8 +18,219 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
     {"Support", "UTILITY"}
   ]
 
+  @row_limit 10
+
+  @periods [
+    {"Gesamter Zeitraum", "all"},
+    {"Letzte 30 Tage", "30d"},
+    {"Aktueller Patch", "patch"}
+  ]
+
+  @tabs [
+    {"overview", "Überblick"},
+    {"matchups", "Matchups"},
+    {"champions", "Champions"},
+    {"lane", "Lane"},
+    {"team", "Team & Duo"},
+    {"habits", "Gewohnheiten"},
+    {"objectives", "Objectives"},
+    {"patches", "Patches"}
+  ]
+
+  # Kurzfazit-Kacheln im Überblick: {Bereich, Titel, Reiter}.
+  @summary_tiles [
+    {:champion_pool, "Champion-Pool", "champions"},
+    {:matchups, "Matchups", "matchups"},
+    {:lane_phase, "Lane-Phase", "lane"},
+    {:team, "Team & Duo", "team"},
+    {:tilt, "Tilt & Sessions", "habits"},
+    {:time_of_day, "Tageszeit & Wochentag", "habits"},
+    {:game_length, "Spiellänge", "habits"},
+    {:objectives, "Objectives", "objectives"},
+    {:trend, "Trend pro Patch", "patches"}
+  ]
+
   @doc "Rollen für den Pick-Helfer als `{Label, team_position}`."
   def roles, do: @roles
+
+  @doc "Reiter als `{Wert in der URL, Label}`; der erste ist der Standard."
+  def tabs, do: @tabs
+
+  # -- Seitenrahmen: Filter, Reiter, Kurzfazit ----------------------------------
+
+  attr :params, :map, required: true, doc: "aktuelle Filter als URL-Query (String-Keys)"
+  attr :champion_options, :list, required: true
+  attr :min_games_options, :list, required: true
+
+  @doc "Globale Filter (gelten für alle Reiter); Event `filter`."
+  def filter_bar(assigns) do
+    assigns = assign(assigns, roles: @roles, periods: @periods)
+
+    ~H"""
+    <form
+      id="insights-filters"
+      phx-change="filter"
+      phx-submit="filter"
+      class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3"
+    >
+      <.filter_select label="Champion" name="champion">
+        <option value="">Alle Champions</option>
+        {Phoenix.HTML.Form.options_for_select(@champion_options, @params["champion"] || "")}
+      </.filter_select>
+      <.filter_select label="Rolle" name="role">
+        {Phoenix.HTML.Form.options_for_select(@roles, @params["role"] || "")}
+      </.filter_select>
+      <.filter_select label="Zeitraum" name="period">
+        {Phoenix.HTML.Form.options_for_select(@periods, @params["period"] || "all")}
+      </.filter_select>
+      <.filter_select label="Mind. Spiele" name="min">
+        {Phoenix.HTML.Form.options_for_select(
+          Enum.map(@min_games_options, &{Integer.to_string(&1), Integer.to_string(&1)}),
+          @params["min"] || "3"
+        )}
+      </.filter_select>
+      <label class="min-w-[10rem] flex-1 text-xs text-slate-400">
+        Suche in Tabellen
+        <input
+          type="search"
+          name="q"
+          value={@params["q"] || ""}
+          placeholder="Champion-Name…"
+          phx-debounce="300"
+          autocomplete="off"
+          class="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500 focus:ring-emerald-500"
+        />
+      </label>
+    </form>
+    """
+  end
+
+  attr :label, :string, required: true
+  attr :name, :string, required: true
+  slot :inner_block, required: true
+
+  defp filter_select(assigns) do
+    ~H"""
+    <label class="text-xs text-slate-400">
+      {@label}
+      <select
+        name={@name}
+        class="mt-1 block rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500 focus:ring-emerald-500"
+      >
+        {render_slot(@inner_block)}
+      </select>
+    </label>
+    """
+  end
+
+  attr :active, :string, required: true
+  attr :path_fun, :any, required: true, doc: "Reiter-Wert → Pfad (mit aktuellen Filtern)"
+
+  @doc "Reiterleiste; Links patchen die URL (`?tab=…`)."
+  def tab_nav(assigns) do
+    assigns = assign(assigns, :tabs, @tabs)
+
+    ~H"""
+    <nav id="insights-tabs" aria-label="Bereiche" class="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <ul class="flex min-w-max gap-1 border-b border-slate-800">
+        <li :for={{value, label} <- @tabs}>
+          <.link
+            id={"tab-#{value}"}
+            patch={@path_fun.(value)}
+            aria-current={if value == @active, do: "page"}
+            class={[
+              "-mb-px inline-block border-b-2 px-3 py-2 text-sm font-medium",
+              if(value == @active,
+                do: "border-emerald-400 text-emerald-300",
+                else: "border-transparent text-slate-400 hover:border-slate-600 hover:text-slate-200"
+              )
+            ]}
+          >
+            {label}
+          </.link>
+        </li>
+      </ul>
+    </nav>
+    """
+  end
+
+  attr :summary, :map, required: true
+  attr :path_fun, :any, required: true
+
+  @doc "Kurzfazit-Kacheln aller Bereiche mit Link zum jeweiligen Reiter."
+  def summary_tiles(assigns) do
+    assigns = assign(assigns, :tiles, @summary_tiles)
+
+    ~H"""
+    <section id="summary-tiles">
+      <h2 class="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Kurzfazit</h2>
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <.link
+          :for={{section, title, tab} <- @tiles}
+          id={"summary-#{section}"}
+          patch={@path_fun.(tab)}
+          class="group rounded-2xl border border-slate-800 bg-slate-900/70 p-4 hover:border-slate-600"
+        >
+          <p class="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-500">
+            {title}
+            <span class="font-normal normal-case text-emerald-400 group-hover:text-emerald-300">
+              Details →
+            </span>
+          </p>
+          <p class={["mt-2 text-sm", tone_class(@summary[section])]}>{@summary[section].text}</p>
+        </.link>
+      </div>
+    </section>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :summary, :map, default: nil, doc: "Kurzfazit `%{tone, text}` im Kopf"
+  slot :subtitle
+  slot :inner_block, required: true
+
+  @doc """
+  Einklappbarer Abschnitt (`<details>`), Kurzfazit im Kopf. Der Offen/zu-Zustand gehört dem
+  Browser (`JS.ignore_attributes`), damit Server-Updates ihn nicht zurücksetzen.
+  """
+  def collapsible(assigns) do
+    ~H"""
+    <details
+      id={@id}
+      open
+      phx-mounted={Phoenix.LiveView.JS.ignore_attributes("open")}
+      class="group rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
+    >
+      <summary class="flex cursor-pointer list-none items-start gap-3">
+        <span
+          class="mt-0.5 text-slate-500 transition-transform group-open:rotate-90"
+          aria-hidden="true"
+        >
+          ▶
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-semibold uppercase tracking-wider text-slate-400">
+            {@title}
+          </span>
+          <span
+            :if={@summary}
+            id={"#{@id}-summary"}
+            class={["mt-1 block text-sm", tone_class(@summary)]}
+          >
+            {@summary.text}
+          </span>
+        </span>
+      </summary>
+      <p :if={@subtitle != []} class="mt-3 text-xs text-slate-500">{render_slot(@subtitle)}</p>
+      <div class="mt-4">{render_slot(@inner_block)}</div>
+    </details>
+    """
+  end
+
+  defp tone_class(%{tone: :positive}), do: "text-emerald-300"
+  defp tone_class(%{tone: :negative}), do: "text-rose-300"
+  defp tone_class(_), do: "text-slate-300"
 
   # -- Bausteine --------------------------------------------------------------
 
@@ -59,6 +270,9 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
   attr :id, :string, required: true
   attr :label, :string, default: "Champion"
   attr :empty, :string, default: "Noch keine Daten."
+  attr :limit, :integer, default: @row_limit, doc: "so viele Zeilen zunächst zeigen (nil = alle)"
+  attr :expanded, :boolean, default: false, doc: "alle Zeilen zeigen"
+  attr :hidden, :integer, default: 0, doc: "wegen Mindestanzahl Spiele ausgeblendete Zeilen"
 
   slot :col do
     attr :label, :string, required: true
@@ -66,9 +280,25 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
 
   @doc """
   Tabelle von Rows: Label, Spiele, S/N, Winrate, vorsichtige Winrate + zusätzliche Spalten.
-  Zeilen mit `low_sample` werden abgeschwächt und markiert.
+  Zeilen mit `low_sample` werden abgeschwächt und markiert. Zeigt zunächst nur `limit` Zeilen
+  und darunter einen Knopf „+N weitere anzeigen“ / „Weniger anzeigen“ (Event `toggle_rows`
+  mit `table` = `id`).
   """
   def rows_table(assigns) do
+    total = length(assigns.rows)
+    limited? = assigns.limit != nil and total > assigns.limit
+
+    assigns =
+      assign(assigns,
+        total: total,
+        limited?: limited?,
+        shown:
+          if(limited? and not assigns.expanded,
+            do: Enum.take(assigns.rows, assigns.limit),
+            else: assigns.rows
+          )
+      )
+
     ~H"""
     <p :if={@rows == []} class="text-sm text-slate-500">{@empty}</p>
     <div :if={@rows != []} class="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -90,7 +320,7 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
         </thead>
         <tbody>
           <tr
-            :for={row <- @rows}
+            :for={row <- @shown}
             class={["border-b border-slate-800/60 last:border-0", row.low_sample && "opacity-60"]}
             data-low-sample={to_string(row.low_sample)}
           >
@@ -111,6 +341,24 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
           </tr>
         </tbody>
       </table>
+    </div>
+    <div
+      :if={@limited? or @hidden > 0}
+      class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"
+    >
+      <button
+        :if={@limited?}
+        type="button"
+        id={"#{@id}-toggle"}
+        phx-click="toggle_rows"
+        phx-value-table={@id}
+        class="rounded-lg border border-slate-700 px-3 py-1 font-medium text-slate-300 hover:border-emerald-500 hover:text-emerald-300"
+      >
+        {if @expanded, do: "Weniger anzeigen", else: "+#{@total - @limit} weitere anzeigen"}
+      </button>
+      <p :if={@hidden > 0} id={"#{@id}-hidden"}>
+        {@hidden} {if @hidden == 1, do: "Zeile", else: "Zeilen"} mit weniger Spielen ausgeblendet
+      </p>
     </div>
     """
   end
@@ -239,13 +487,16 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
   end
 
   attr :rows, :list, required: true
-  attr :champion, :string, default: nil
+  attr :hidden, :integer, default: 0
+  attr :expanded, :boolean, default: false
 
   def matchups(assigns) do
     ~H"""
     <.rows_table
       id="matchups-table"
-      rows={filter_matchups(@rows, @champion)}
+      rows={@rows}
+      hidden={@hidden}
+      expanded={@expanded}
       label="Matchup"
       empty="Keine Matchups mit Lane-Gegner gespeichert."
     >
@@ -256,19 +507,13 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
     """
   end
 
-  @doc "Eigene Champions aus Matchup-Rows (für den Filter), alphabetisch."
-  def matchup_champions(rows) do
-    rows |> Enum.map(fn %Row{key: {mine, _}} -> mine end) |> Enum.uniq() |> Enum.sort()
-  end
-
-  defp filter_matchups(rows, champion) when champion in [nil, ""], do: rows
-  defp filter_matchups(rows, champion), do: Enum.filter(rows, &match?({^champion, _}, &1.key))
-
   attr :rows, :list, required: true
+  attr :hidden, :integer, default: 0
+  attr :expanded, :boolean, default: false
 
   def champion_pool(assigns) do
     ~H"""
-    <.rows_table id="champion-pool-table" rows={@rows}>
+    <.rows_table id="champion-pool-table" rows={@rows} hidden={@hidden} expanded={@expanded}>
       <:col :let={row} label="KDA">{num(row.metrics[:kda])}</:col>
       <:col :let={row} label="CS/min">{num(row.metrics[:cs_per_min])}</:col>
       <:col :let={row} label="KP">{pct(row.metrics[:kill_participation])}</:col>
@@ -279,12 +524,16 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
   end
 
   attr :rows, :list, required: true
+  attr :hidden, :integer, default: 0
+  attr :expanded, :boolean, default: false
 
   def lane_phase(assigns) do
     ~H"""
     <.rows_table
       id="lane-phase-table"
       rows={@rows}
+      hidden={@hidden}
+      expanded={@expanded}
       empty="Keine Spiele mit Timeline-Daten gespeichert."
     >
       <:col :let={row} label="Gold@10">{signed(row.metrics[:avg_gold_diff_at_10])}</:col>
@@ -301,19 +550,30 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
 
   attr :synergies, :list, required: true
   attr :duo_partners, :list, required: true
+  attr :synergies_hidden, :integer, default: 0
+  attr :duo_hidden, :integer, default: 0
+  attr :expanded, :list, default: [], doc: "IDs der aufgeklappten Tabellen"
 
   def synergies(assigns) do
     ~H"""
     <div class="grid gap-6 lg:grid-cols-2">
       <div>
         <h3 class="mb-2 text-sm font-medium text-slate-300">Mit Champions im eigenen Team</h3>
-        <.rows_table id="synergies-table" rows={@synergies} label="Mitspieler-Champion" />
+        <.rows_table
+          id="synergies-table"
+          rows={@synergies}
+          hidden={@synergies_hidden}
+          expanded={"synergies-table" in @expanded}
+          label="Mitspieler-Champion"
+        />
       </div>
       <div>
         <h3 class="mb-2 text-sm font-medium text-slate-300">Duo-Partner</h3>
         <.rows_table
           id="duo-partners-table"
           rows={@duo_partners}
+          hidden={@duo_hidden}
+          expanded={"duo-partners-table" in @expanded}
           label="Spieler"
           empty="Keine wiederkehrenden Mitspieler gefunden."
         />
@@ -374,10 +634,12 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
   end
 
   attr :rows, :list, required: true
+  attr :hidden, :integer, default: 0
+  attr :expanded, :boolean, default: false
 
   def objectives(assigns) do
     ~H"""
-    <.rows_table id="objectives-table" rows={@rows}>
+    <.rows_table id="objectives-table" rows={@rows} hidden={@hidden} expanded={@expanded}>
       <:col :let={row} label="Drachen">{num(row.metrics[:avg_dragons])}</:col>
       <:col :let={row} label="Baron">{num(row.metrics[:avg_barons])}</:col>
       <:col :let={row} label="Herold">{num(row.metrics[:avg_heralds])}</:col>
@@ -389,13 +651,22 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
     """
   end
 
-  attr :rows, :list, required: true
+  attr :rows, :list, required: true, doc: "chronologisch (für das Diagramm)"
+  attr :table_rows, :list, default: nil, doc: "Zeilen der Tabelle (Default: `rows`)"
+  attr :hidden, :integer, default: 0
+  attr :expanded, :boolean, default: false
 
   def trend(assigns) do
     ~H"""
     <div class="space-y-4">
       <.win_rate_bars id="trend-chart" rows={@rows} />
-      <.rows_table id="trend-table" rows={@rows} label="Patch">
+      <.rows_table
+        id="trend-table"
+        rows={@table_rows || @rows}
+        hidden={@hidden}
+        expanded={@expanded}
+        label="Patch"
+      >
         <:col :let={row} label="KDA">{num(row.metrics[:kda])}</:col>
       </.rows_table>
     </div>
