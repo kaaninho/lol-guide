@@ -29,6 +29,7 @@ defmodule ElixirLolCodeWeb.Router do
     live "/summoners/:platform/:riot_id/games/:match_id", GameReviewLive
     live "/meta", MetaLive, :index
     live "/meta/:champion", MetaLive, :champion
+    live "/settings", SettingsLive
   end
 
   # Other scopes may use custom stacks.

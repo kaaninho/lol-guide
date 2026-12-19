@@ -9,7 +9,8 @@ defmodule ElixirLolCodeWeb.Nav do
 
   alias ElixirLolCode.Matches.TrackedPlayer
 
-  @type section :: :overview | :search | :live | :games | :insights | :lane | :builds | :meta
+  @type section ::
+          :overview | :search | :live | :games | :insights | :lane | :builds | :meta | :settings
   @type player :: %{platform: String.t(), slug: String.t()}
   @type t :: %{active: section() | nil, player: player() | nil, viewing?: boolean()}
 
@@ -48,6 +49,9 @@ defmodule ElixirLolCodeWeb.Nav do
 
       ["meta" | _] ->
         {:meta, nil}
+
+      ["settings" | _] ->
+        {:settings, nil}
 
       ["summoners", platform, slug | rest] ->
         {section(rest), %{platform: platform, slug: slug}}

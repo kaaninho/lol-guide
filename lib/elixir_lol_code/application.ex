@@ -7,6 +7,8 @@ defmodule ElixirLolCode.Application do
 
   @impl true
   def start(_type, _args) do
+    ElixirLolCode.Settings.preinstall_log_filter()
+
     children = [
       ElixirLolCodeWeb.Telemetry,
       ElixirLolCode.Repo,
