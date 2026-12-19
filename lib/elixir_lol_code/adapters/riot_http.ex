@@ -23,6 +23,8 @@ defmodule ElixirLolCode.Adapters.RiotHttp do
 
   @behaviour ElixirLolCode.Ports.RiotApi
 
+  require Logger
+
   @max_retries 2
   @max_retry_delay_ms 5_000
   @retry_statuses [408, 429, 500, 502, 503, 504]
@@ -126,17 +128,32 @@ defmodule ElixirLolCode.Adapters.RiotHttp do
         url: build_path(segments),
         headers: [{"x-riot-token", key}],
         retry: &retry?/2,
-        max_retries: @max_retries
+        max_retries: @max_retries,
+        # Wiederholungen sind Routine (Rate-Limit) → Kategorie „Riot-API“ statt Warnung.
+        retry_log_level: :info
       ]
       |> Keyword.merge(extra)
       |> Keyword.merge(configured_req_options())
 
-    options
-    |> Req.new()
-    |> Req.request()
-    |> map_result()
+    started = System.monotonic_time(:millisecond)
+    result = options |> Req.new() |> Req.request()
+    log_request(host, options[:url], result, System.monotonic_time(:millisecond) - started)
+    map_result(result)
   rescue
     exception -> {:error, {:transport_error, exception}}
+  end
+
+  # Debug-Zeile je Anfrage (Einstellungsseite: „Riot-API & Rate-Limiter“); nie mit API-Key.
+  defp log_request(host, path, result, ms) do
+    Logger.debug(fn ->
+      outcome =
+        case result do
+          {:ok, %Req.Response{status: status}} -> "#{status}"
+          {:error, exception} -> "Fehler #{inspect(exception.__struct__)}"
+        end
+
+      "Riot GET #{host} #{path} → #{outcome} (#{ms} ms)"
+    end)
   end
 
   defp map_result({:ok, %Req.Response{status: 200, body: body}}), do: {:ok, body}

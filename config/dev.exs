@@ -65,6 +65,11 @@ config :elixir_lol_code, dev_routes: true
 # Do not include metadata nor timestamps in development logs
 config :logger, :console, format: "[$level] $message\n"
 
+# Terminal-Ausgaben je Kategorie ein-/ausschaltbar unter /settings (Standard: nur Warnungen
+# und Fehler). Der Logger-Level bleibt :debug, damit der Filter alles sieht.
+config :logger, level: :debug
+config :elixir_lol_code, :log_filter, enabled: true
+
 # Set a higher stacktrace during development. Avoid configuring such
 # in production as building large stacktraces may be expensive.
 config :phoenix, :stacktrace_depth, 20
