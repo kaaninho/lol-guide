@@ -182,6 +182,28 @@ defmodule ElixirLolCode.Meta.Read.Core do
     end
   end
 
+  @doc """
+  Alle Lane-Duelle GEGEN `opponent` in `role` (für Konter-Listen): je Champion, der in den
+  `rows` gegen `opponent` gespielt hat, ein `matchup/5`-Ergebnis (Patch-Regel je Duell).
+  `rows` = Matchup-Zeilen mit diesem Gegner (beliebige Champions). Ohne Rolle `[]`.
+  Reihenfolge: meiste Spiele zuerst, dann Champion.
+  """
+  @spec matchups_against(summary(), [MatchupStat.t()], String.t(), String.t() | nil) ::
+          [MatchupView.t()]
+  def matchups_against(summary, rows, opponent, role)
+      when is_binary(role) and role != "" and is_binary(opponent) do
+    rows
+    |> tier_rows()
+    |> Enum.filter(&(&1.role == role and same?(&1.opponent, opponent)))
+    |> Enum.group_by(&String.downcase(&1.champion))
+    |> Enum.flat_map(fn {_key, [first | _] = champion_rows} ->
+      List.wrap(matchup(summary, champion_rows, first.champion, role, opponent))
+    end)
+    |> Enum.sort_by(&{-&1.games, &1.champion})
+  end
+
+  def matchups_against(_summary, _rows, _opponent, _role), do: []
+
   defp diffs(sum_10, sum_15, stat) do
     %{
       at_10: avg(sum_10, stat.timeline_games_10),

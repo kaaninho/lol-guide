@@ -142,6 +142,30 @@ defmodule ElixirLolCode.Meta.Read.CoreTest do
     end
   end
 
+  describe "matchups_against/4" do
+    test "one view per champion against the opponent in the role, most games first" do
+      rows = [
+        matchup_stat("Malphite", "TOP", "Yasuo", 20, 12),
+        matchup_stat("Malphite", "TOP", "Yasuo", 30, 16, tier: "SILVER"),
+        matchup_stat("Garen", "TOP", "yasuo", 80, 40),
+        matchup_stat("Garen", "MIDDLE", "Yasuo", 99, 99),
+        matchup_stat("Garen", "TOP", "Zed", 99, 99),
+        matchup_stat("Garen", "TOP", "Yasuo", 99, 99, tier: "PLATINUM")
+      ]
+
+      assert [
+               %MatchupView{champion: "Garen", games: 80, win_rate: 50.0, opponent: "Yasuo"},
+               %MatchupView{champion: "Malphite", games: 50, wins: 28, role: "TOP"}
+             ] = Core.matchups_against(@summary, rows, "Yasuo", "TOP")
+    end
+
+    test "no role or no rows → []" do
+      rows = [matchup_stat("Garen", "TOP", "Yasuo", 80, 40)]
+      assert Core.matchups_against(@summary, rows, "Yasuo", nil) == []
+      assert Core.matchups_against(@summary, [], "Yasuo", "TOP") == []
+    end
+  end
+
   describe "builds/5" do
     test "rows per kind in the Builds.Analysis key format, most played first" do
       rows = [

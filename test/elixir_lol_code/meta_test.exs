@@ -54,6 +54,23 @@ defmodule ElixirLolCode.MetaTest do
     assert [%{key: 8128, games: 12}] = vs.keystone
   end
 
+  test "matchups_against lists all duels against a champion in a role" do
+    fill_summary(5)
+
+    ingest_rows([
+      matchup_stat("Malphite", "TOP", "Yasuo", 60, 34),
+      matchup_stat("Garen", "TOP", "Yasuo", 40, 20),
+      matchup_stat("Ahri", "MIDDLE", "Yasuo", 90, 50),
+      matchup_stat("Yasuo", "TOP", "Malphite", 60, 26)
+    ])
+
+    assert [%MatchupView{champion: "Malphite", games: 60}, %MatchupView{champion: "Garen"}] =
+             Meta.matchups_against("Yasuo", "TOP")
+
+    assert Meta.matchups_against("Yasuo", nil) == []
+    assert Meta.matchups_against("Teemo", "TOP") == []
+  end
+
   test "results are cached until the cache is cleared" do
     fill_summary(1)
     ingest_rows([champion_stat("Ahri", "MIDDLE", 60, 30)])
