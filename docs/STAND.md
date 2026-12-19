@@ -31,6 +31,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Ziele | `…/goals` | Trainingsziele (CS @10, CS/Min, Tode, Kontrollwards, Vision/Min, Goldvorsprung @15, Kill-Beteiligung, kein Tod vor Min. X), optional je Champion/Rolle; je Ziel ✓/✗-Leiste der letzten 20 Spiele, Quote 10/20, Serie/beste Serie, Trend, Verlauf; anlegen/bearbeiten/archivieren, „rückwirkend“ = Ausgangswert aus den 20 Spielen davor. Dazu „Deine Ziele“ in der Spielauswertung und Kachel „Ziele“ auf der Übersicht |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
+| Notizen | `…/notes` | Eigene Notizen je Matchup (eigener Champion vs. Lane-Gegner), gegen einen Champion allgemein oder zum eigenen Champion; Liste filterbar nach Champion (`?filter=`), Neu/Bearbeiten/Löschen (mit Bestätigung), Icon-Schnellauswahl; `?champion=&opponent=` öffnet das Formular. Angezeigt und direkt bearbeitbar in Champion-Auswahl, Live-Spiel und Zweitbildschirm; Icon/Link in der Matchup-Tabelle der Erkenntnisse |
 | Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC (Kaufpfad + „Situativ empfohlen“ mit Begründung gegen dieses Gegnerteam); Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick); Item-Vergleich mit dem Lane-Gegner und Matchup-Spickzettel; Link „Zweitbildschirm öffnen“ |
 | Zweitbildschirm | `…/live/screen` | Vollbild ohne Navigationsleiste für Handy/Tablet: Spielzeit/Level/K/D/A, nächstes Item (+ fehlendes Gold), Top 2 „Situativ empfohlen“ mit Begründung, Item-Vergleich, Spickzettel-Kurzfassung; „Warte auf Spielstart …“ mit automatischem Umschalten; Wake-Lock |
 
@@ -39,7 +40,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15), Builds und „Änderung zum Vorpatch“; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen, Speicherbelegung/Bereinigung); Filter in der URL |
 
 **Navigation:** feste Leiste oben (`Layouts.nav_bar/1`) mit Übersicht, Live, Spiele, Erkenntnisse, Ziele, Lane, Builds,
-Meta, Suchfeld (Riot-ID + Server) und rechts Zahnrad „Einstellungen“. `@nav` setzt der `on_mount`-Hook `ElixirLolCodeWeb.NavHook` (in
+Notizen, Meta, Suchfeld (Riot-ID + Server) und rechts Zahnrad „Einstellungen“. `@nav` setzt der `on_mount`-Hook `ElixirLolCodeWeb.NavHook` (in
 `use ElixirLolCodeWeb, :live_view`) bei jedem `handle_params` aus dem Pfad (rein: `ElixirLolCodeWeb.Nav`).
 Spieler-Links zeigen auf den angesehenen Spieler, sonst auf den Standardspieler (`Dashboard.default_player/0`,
 derselbe wie auf der Übersicht); ohne Spieler ausgeblendet.
@@ -65,13 +66,14 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `ChampSelectClient` (League-Client-API „LCU“, Lockfile) | `ChampSelectHttp` | `ChampSelectFake` |
 | `SettingsStore` (Tabelle `app_settings`, Schlüssel → JSON) | `SettingsStoreEcto` | `SettingsStoreMemory` |
 | `GoalsStore` (Tabelle `goals`) | `GoalsStoreEcto` | `GoalsStoreMemory` |
+| `NotesStore` (Tabelle `matchup_notes`) | `NotesStoreEcto` | `NotesStoreMemory` |
 
-- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `Deaths` (Todes-Analyse, Core `Deaths.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `Goals` (Trainingsziele, Core `Goals.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
+- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `Deaths` (Todes-Analyse, Core `Deaths.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `Goals` (Trainingsziele, Core `Goals.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `Notes` (Matchup-Notizen, Core `Notes.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
   `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `PatchDiff` (Patch-Vergleich, Core `PatchDiff.Core`), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
 - **Konfig** (`config/config.exs`, Test-Overrides in `config/test.exs`; vieles davon ist zur Laufzeit unter `/settings` überschreibbar): Adapter-Schlüssel `:settings_store`, `:riot_api`,
-  `:riot_api_inner`, `:match_store`, `:rank_history_store`, `:lane_store`, `:build_store`, `:game_data`, `:live_client`, `:champ_select_client`
+  `:riot_api_inner`, `:notes_store`, `:match_store`, `:rank_history_store`, `:lane_store`, `:build_store`, `:game_data`, `:live_client`, `:champ_select_client`
   (+ `ChampSelectHttp, lockfile_path:`); `ElixirLolCode.RateLimiter` (`limits`, `background_share: 0.7`); `:auto_sync_interval_ms` (15 min, Test: `nil`);
   `:ddragon_version` (Fallback); `:riot_api_key` aus `RIOT_API_KEY` (`config/runtime.exs`).
 
@@ -131,6 +133,20 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Positionen der Mitspieler nur minütlich (Frames) → „alleine“ ist eine Näherung; Bereichsgrenzen geschätzt.
 - [ ] Backfill nur beim Seitenaufruf, nicht beim Sync; Fortschritt wird nicht angezeigt.
 - [ ] Kartenbild nutzt die konfigurierte Data-Dragon-Version (wie Lane-Seite).
+
+**Matchup-Notizen (`Notes`, `Notes.Core`, `NotesLive`, `MatchupNotesComponent`, `NotesComponents`)**
+- Tabelle `matchup_notes`: PUUID + eigener Champion + Gegner-Champion (Data-Dragon-IDs, „keiner“ = `""` statt
+  NULL, damit der eindeutige Index greift) + Text (max. 2000 Zeichen, Klartext, Zeilenumbrüche bleiben).
+  Nur Champion-bezogen – nichts über andere Spieler. Gleicher Schlüssel = Text wird ersetzt.
+- Auswahl (`Notes.Core.for_matchup/3`): exaktes Matchup > Gegner allgemein > eigener Champion allgemein; ohne
+  bekannten Gegner nur die Notiz zum eigenen Champion. „Notiz bearbeiten“ meint die spezifischste (`edit_key/2`).
+- Quellen: Champion-Auswahl = gewählter/gehoverter Champion + Lane-Gegner aus `ChampSelect.suggestions/2`;
+  Live-Seite = Spectator-Champion, Gegner aus dem Live-Client (Rolle), wenn dort derselbe Champion spielt, sonst
+  Heuristik (`Notes.Core.live_matchup/2`); Zweitbildschirm = nur Live-Client.
+- `MatchupNotesComponent` lädt die Notizen einmal je PUUID (lokale Abfrage), nach Speichern/Löschen neu;
+  Erkenntnisse laden `Notes.matchup_index/1` einmal beim Laden der Spiele.
+- [ ] Notizen auf anderen offenen Seiten (z. B. Zweitbildschirm) aktualisieren sich erst beim Neuladen (kein PubSub).
+- [ ] Kein Markdown-Rendering (nur Klartext mit Zeilenumbrüchen).
 
 **Champion-Auswahl (`ChampSelect`, `ChampSelect.Core`, `ChampSelectLive`, `ChampSelectComponents`)**
 - Quelle: lokale League-Client-API (LCU), nur `GET /lol-champ-select/v1/session` (404 = keine Auswahl). Port und

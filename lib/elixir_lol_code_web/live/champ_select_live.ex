@@ -6,11 +6,21 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
   Fragt alle #{div(3_000, 1000)} s die lokale League-Client-API (`ChampSelect.session/0`,
   keine Riot-Anfrage); Vorschläge (`ChampSelect.suggestions/2`) nur bei Änderungen an
   Rolle, Picks oder Bans. Nur lesend – RiftLedger pickt oder bannt nie selbst.
+
+  Eigene Notizen (`MatchupNotesComponent`) zum gewählten/gehoverten Champion und – sobald
+  bekannt – zum Lane-Gegner.
   """
   use ElixirLolCodeWeb, :live_view
 
   alias ElixirLolCode.ChampSelect
-  alias ElixirLolCodeWeb.{ChampSelectComponents, ChampSelectState, DDragon, SummonerPath}
+
+  alias ElixirLolCodeWeb.{
+    ChampSelectComponents,
+    ChampSelectState,
+    DDragon,
+    MatchupNotesComponent,
+    SummonerPath
+  }
 
   @poll :champ_select_poll
   @poll_ms 3_000
@@ -24,6 +34,7 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
       |> assign(:page_title, "Champion-Auswahl")
       |> assign(:riot_id, riot_id)
       |> assign(:live_path, ~p"/summoners/#{platform}/#{slug}/live")
+      |> assign(:notes_path, ~p"/summoners/#{platform}/#{slug}/notes")
       |> assign(:version, DDragon.default_version())
       |> ChampSelectState.init()
 
@@ -88,6 +99,16 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
             />
           </div>
         </section>
+
+        <.live_component
+          module={MatchupNotesComponent}
+          id="champ-select-notes"
+          puuid={@player.puuid}
+          champion={@session.my_champion}
+          opponent={@champ_advice && @champ_advice.opponent}
+          version={@version}
+          notes_path={@notes_path}
+        />
 
         <p :if={!@champ_advice} id="champ-select-loading" class="text-sm text-slate-400">
           Vorschläge werden berechnet …

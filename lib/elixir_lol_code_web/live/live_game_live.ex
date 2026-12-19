@@ -1,9 +1,13 @@
 defmodule ElixirLolCodeWeb.LiveGameLive do
-  @moduledoc "Live-Spiel eines Beschwörers: Teams, Ränge, Masteries und eigene Matchup-Bilanz."
+  @moduledoc """
+  Live-Spiel eines Beschwörers: Teams, Ränge, Masteries, eigene Matchup-Bilanz und eigene
+  Matchup-Notizen (`MatchupNotesComponent`).
+  """
   use ElixirLolCodeWeb, :live_view
 
-  alias ElixirLolCode.LiveGame
+  alias ElixirLolCode.{LiveGame, Matchups, Notes}
   alias ElixirLolCodeWeb.{DDragon, ItemAdviceComponents, ItemAdvicePoller, SummonerPath}
+  alias ElixirLolCodeWeb.MatchupNotesComponent
   alias ElixirLolCodeWeb.{EnemyTeamComponents, EnemyTeamLoader}
   alias ElixirLolCodeWeb.{LiveCompanionComponents, LiveCompanionLoader}
 
@@ -21,6 +25,7 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
      |> assign(:platform, platform)
      |> assign(:version, DDragon.default_version())
      |> assign(:screen_path, screen_path)
+     |> assign(:notes_path, ~p"/summoners/#{platform}/#{slug}/notes")
      |> assign(:screen_url, url(~p"/summoners/#{platform}/#{slug}/live/screen"))
      |> load_game()
      |> ItemAdvicePoller.attach()
@@ -126,6 +131,16 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
             enemy_team={@enemy_team}
             game_id={game.game_id}
             version={@version}
+          />
+          <.live_component
+            :if={game.me}
+            module={MatchupNotesComponent}
+            id="live-notes"
+            puuid={game.me.puuid}
+            champion={elem(notes_matchup(game, @live_snapshot), 0)}
+            opponent={elem(notes_matchup(game, @live_snapshot), 1)}
+            version={@version}
+            notes_path={@notes_path}
           />
           <ItemAdviceComponents.item_advice :if={game.me} state={@item_advice} version={@version} />
           <div :if={game.me} class="grid gap-6 lg:grid-cols-2">
@@ -408,6 +423,16 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
   end
 
   # -- Darstellungshelfer ----------------------------------------------------
+
+  # Eigener Champion laut Spectator, Lane-Gegner bevorzugt aus dem Live-Client (Rolle).
+  defp notes_matchup(game, snapshot) do
+    fallback = game |> Matchups.opponents() |> Matchups.default_opponent()
+
+    Notes.live_matchup(
+      MatchupNotesComponent.snapshot_matchup(snapshot, fallback),
+      {game.me.champion_id, fallback}
+    )
+  end
 
   defp ddragon, do: @ddragon
 

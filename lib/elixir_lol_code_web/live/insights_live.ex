@@ -11,7 +11,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   import ElixirLolCodeWeb.InsightsComponents
   import ElixirLolCodeWeb.LearningCurveComponents, only: [learning_curve: 1]
 
-  alias ElixirLolCode.{Champions, Deaths, Insights}
+  alias ElixirLolCode.{Champions, Deaths, Insights, Notes}
   alias ElixirLolCodeWeb.{DeathsComponents, SummonerPath}
   alias Phoenix.LiveView.AsyncResult
 
@@ -32,6 +32,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
      |> assign(:platform, platform)
      |> assign(:slug, slug)
      |> assign(:profile_path, ~p"/summoners/#{platform}/#{slug}")
+     |> assign(:notes_path, ~p"/summoners/#{platform}/#{slug}/notes")
      |> assign(:offset, utc_offset_minutes(socket))
      |> assign(:tab, @default_tab)
      |> assign(:filter, Insights.parse_filter(%{}))
@@ -63,6 +64,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
          games: games,
          enemies: Insights.enemy_champions(player.puuid),
          own_champions: Insights.own_champions(games),
+         matchup_notes: Notes.matchup_index(player.puuid),
          champion_names: Champions.names()
        }}
     end
@@ -340,6 +342,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
               suggestions={@suggestions}
               deaths={@deaths}
               death_analysis={@death_analysis}
+              notes_path={@notes_path}
             />
           </div>
 
@@ -410,7 +413,13 @@ defmodule ElixirLolCodeWeb.InsightsLive do
     ~H"""
     <.collapsible id="matchups" title="Matchups" summary={@summary.matchups}>
       <:subtitle>Eigener Champion gegen Lane-Gegner; Diffs @15 = du minus Gegner.</:subtitle>
-      <.matchups rows={@t.rows} hidden={@t.hidden} expanded={"matchups-table" in @expanded} />
+      <.matchups
+        rows={@t.rows}
+        hidden={@t.hidden}
+        expanded={"matchups-table" in @expanded}
+        notes={@data.matchup_notes}
+        notes_path={@notes_path}
+      />
     </.collapsible>
     """
   end
