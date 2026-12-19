@@ -18,6 +18,11 @@ defmodule ElixirLolCode.Adapters.RiotFake do
   `EUW1_7100000001..06` (neuestes zuerst, 5 Siege, dann 1 Niederlage).
   `"PUUID-MASTERY-BROKEN"` → `{:error, :rate_limited}`.
   `timeline/2` liest `timeline_<id>.json`, sonst `{:error, :not_found}`.
+  PUUID `"PUUID-IDS-BROKEN"` → `match_ids_page` `{:http_error, 500}`.
+
+  Rangliste: `league_entries_by_tier/4` liest `league_tier_<TIER>_<DIVISION>_<page>.json`,
+  sonst `[]` (= hinter der letzten Seite, wie bei Riot). Tier `"LIMITED"` →
+  `{:error, :rate_limited}`, Tier `"BROKEN"` → `{:http_error, 500}`.
 
   Live-Spiel:
 
@@ -66,6 +71,19 @@ defmodule ElixirLolCode.Adapters.RiotFake do
   def league_entries_by_puuid(_puuid, _platform), do: fixture("league_entries.json")
 
   @impl true
+  def league_entries_by_tier(_platform, "LIMITED", _division, _page), do: {:error, :rate_limited}
+
+  def league_entries_by_tier(_platform, "BROKEN", _division, _page),
+    do: {:error, {:http_error, 500}}
+
+  def league_entries_by_tier(_platform, tier, division, page) do
+    case fixture("league_tier_#{tier}_#{division}_#{page}.json") do
+      {:error, :not_found} -> {:ok, []}
+      found -> found
+    end
+  end
+
+  @impl true
   def match_ids_by_puuid(_puuid, _region, count) do
     with {:ok, ids} <- fixture("match_ids.json") do
       {:ok, Enum.take(ids, count)}
@@ -85,6 +103,7 @@ defmodule ElixirLolCode.Adapters.RiotFake do
 
   @impl true
   def match_ids_page("PUUID-MASTERY-BROKEN", _region, _page_opts), do: {:error, :rate_limited}
+  def match_ids_page("PUUID-IDS-BROKEN", _region, _page_opts), do: {:error, {:http_error, 500}}
 
   def match_ids_page(puuid, _region, page_opts) do
     start = Map.get(page_opts, :start, 0)

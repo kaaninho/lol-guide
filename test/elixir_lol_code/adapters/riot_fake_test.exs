@@ -11,6 +11,17 @@ defmodule ElixirLolCode.Adapters.RiotFakeTest do
     assert {:ok, []} = page(%{start: 3, count: 2})
   end
 
+  test "league_entries_by_tier reads the page fixture, past the last page it is empty" do
+    assert {:ok, [%{"puuid" => "PUUID-LADDER-1"} | _]} =
+             RiotFake.league_entries_by_tier("euw1", "SILVER", "IV", 1)
+
+    assert {:ok, []} = RiotFake.league_entries_by_tier("euw1", "SILVER", "IV", 2)
+    assert {:error, :rate_limited} = RiotFake.league_entries_by_tier("euw1", "LIMITED", "I", 1)
+
+    assert {:error, {:http_error, 500}} =
+             RiotFake.league_entries_by_tier("euw1", "BROKEN", "I", 1)
+  end
+
   test "match_ids_page filters by queue" do
     assert {:ok, ["EUW1_7000000002", "EUW1_7000000001"]} = page(%{count: 100, queue: 420})
     assert {:ok, ["EUW1_7000000003"]} = page(%{count: 100, queue: 440})

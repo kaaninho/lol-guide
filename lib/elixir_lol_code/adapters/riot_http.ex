@@ -44,6 +44,13 @@ defmodule ElixirLolCode.Adapters.RiotHttp do
   end
 
   @impl true
+  def league_entries_by_tier(platform, tier, division, page) do
+    get(platform, ["lol", "league", "v4", "entries", "RANKED_SOLO_5x5", tier, division],
+      params: [page: page]
+    )
+  end
+
+  @impl true
   def match_ids_by_puuid(puuid, region, count) do
     get(region, ["lol", "match", "v5", "matches", "by-puuid", puuid, "ids"],
       params: [start: 0, count: count]

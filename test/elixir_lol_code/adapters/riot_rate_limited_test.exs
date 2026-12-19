@@ -40,6 +40,9 @@ defmodule ElixirLolCode.Adapters.RiotRateLimitedTest do
     assert RiotRateLimited.league_entries_by_puuid("p", "kr") ==
              RiotFake.league_entries_by_puuid("p", "kr")
 
+    assert RiotRateLimited.league_entries_by_tier("euw1", "SILVER", "IV", 1) ==
+             RiotFake.league_entries_by_tier("euw1", "SILVER", "IV", 1)
+
     assert RiotRateLimited.match_ids_by_puuid("p", "asia", 2) ==
              RiotFake.match_ids_by_puuid("p", "asia", 2)
 

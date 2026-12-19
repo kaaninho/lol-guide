@@ -103,6 +103,15 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Stundenwert ist hochgerechnet (Dev-Key hat kein echtes Stundenlimit); Zähler beginnt bei jedem Serverstart neu.
 - [ ] Sync-Panel zeigt teils „gespeichert / Ziel“ mit Ziel < gespeichert (z. B. „200 / 100“) – noch nicht untersucht.
 
+**Meta-Crawler: Planer (`MetaCrawl.Planner` + `.Core`)**
+- `plan/1` ≤ 5 Riot-Anfragen: bei < 5 fälligen breiten Spielern eine Ranglisten-Seite (`league_entries_by_tier/4`,
+  Silber IV … Gold I reihum, Cursor `"ladder"`), dann bis zu 4 Spieler: Match-IDs (Solo/Duo, ≤ 20, letzte 14 Tage).
+- Gezielt = gelernte Spieler-Priorität ≥ 60 (Mid/Top +10, Pool-Champion +10, sonst −10 pro ausgewertetem Spiel).
+  Anteil `pool_share` über Kontingente (Zähler `"mix"`), alle Jobs Priorität 50 → Runner arbeitet FIFO, nichts verhungert.
+- Champion-Pool = Top 10 eigene Mid/Top-Champions der getrackten Spieler + Top 15 Lane-Gegner (Cache `"pool"`, 1 h).
+- [ ] Am Anfang sind alle Spieler unbekannt (breit); gezielte entstehen erst durch `feedback/3` → der gezielte Anteil
+  erreicht `pool_share` erst nach den ersten ausgewerteten Spielen. Neuer Abruf: gezielt nach 24 h, breit nach 72 h.
+
 **Riot-Key**
 - [ ] Dev-Key muss alle 24 h im Developer-Portal neu erzeugt werden; dauerhaft: „Personal API Key“ im Riot Developer Portal beantragen.
 

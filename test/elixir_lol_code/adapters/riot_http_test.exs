@@ -68,6 +68,18 @@ defmodule ElixirLolCode.Adapters.RiotHttpTest do
                RiotHttp.league_entries_by_puuid("abc", "kr")
     end
 
+    test "league_entries_by_tier pages through one division of the solo queue" do
+      Req.Test.expect(RiotHttp, fn conn ->
+        assert conn.host == "euw1.api.riotgames.com"
+        assert conn.request_path == "/lol/league/v4/entries/RANKED_SOLO_5x5/SILVER/IV"
+        assert URI.decode_query(conn.query_string) == %{"page" => "3"}
+        Req.Test.json(conn, [%{"puuid" => "p1", "tier" => "SILVER", "rank" => "IV"}])
+      end)
+
+      assert {:ok, [%{"puuid" => "p1", "rank" => "IV"}]} =
+               RiotHttp.league_entries_by_tier("euw1", "SILVER", "IV", 3)
+    end
+
     test "match_ids_by_puuid sends start and count" do
       Req.Test.expect(RiotHttp, fn conn ->
         assert conn.host == "americas.api.riotgames.com"

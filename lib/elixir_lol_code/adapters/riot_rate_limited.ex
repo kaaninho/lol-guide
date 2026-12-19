@@ -36,6 +36,10 @@ defmodule ElixirLolCode.Adapters.RiotRateLimited do
     do: limited(platform, :league_entries_by_puuid, [puuid, platform])
 
   @impl true
+  def league_entries_by_tier(platform, tier, division, page),
+    do: limited(platform, :league_entries_by_tier, [platform, tier, division, page])
+
+  @impl true
   def match_ids_by_puuid(puuid, region, count),
     do: limited(region, :match_ids_by_puuid, [puuid, region, count])
 
