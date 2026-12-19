@@ -1,23 +1,27 @@
 defmodule ElixirLolCodeWeb.DashboardLive do
   @moduledoc """
   Übersichtsseite (`/`) für den Standardspieler (`Dashboard.default_player/0`):
-  Live-Game (volle Breite), darunter Deine Form | Deine Champions im Patch | Daten & Crawler.
+  Live-Game (volle Breite), „Letztes Spiel – Auswertung“ (volle Breite, `PostGame`), darunter
+  Deine Form | Deine Champions im Patch | Daten & Crawler.
   Ohne getrackten Spieler eine Leerseite mit Suchformular.
 
   Aktualisierung ohne Neuladen:
     * alle #{div(5_000, 1000)} s: Live Client Data API auf diesem PC (`Dashboard.live/2`, keine
       Riot-Anfrage) und das Riot-Kontingent (Rate-Limiter, lokal)
-    * PubSub: Sync-Status des Spielers (`{:sync_status, _}`; nach einem Sync werden Form und
-      Champions neu geladen) und Meta-Crawler (`{:meta_crawl, _}`)
+    * PubSub: Sync-Status des Spielers (`{:sync_status, _}`; nach einem Sync werden Form,
+      Champions und die Auswertung des letzten Spiels neu geladen) und Meta-Crawler (`{:meta_crawl, _}`)
+    * Spielende: wechselt die Live-Kachel von „im Spiel“ weg, wird nach
+      `PostGame.sync_delay_ms/0` genau EIN Sync angestoßen (`PostGame.request_sync/1`, läuft wie
+      jeder Sync über den Rate-Limiter), damit das Spiel und seine Auswertung ohne Warten erscheinen
 
   Teures (Spiele, Meta, Crawler-Zähler, Matchup) läuft asynchron.
   """
   use ElixirLolCodeWeb, :live_view
 
-  alias ElixirLolCode.Dashboard
+  alias ElixirLolCode.{Dashboard, PostGame}
   alias ElixirLolCode.Dashboard.Live
   alias ElixirLolCode.Profiles.Core, as: ProfilesCore
-  alias ElixirLolCodeWeb.{DashboardComponents, SummonerPath}
+  alias ElixirLolCodeWeb.{DashboardComponents, PostGameComponents, SummonerPath}
 
   @poll :dashboard_poll
   @poll_ms 5_000
@@ -61,7 +65,10 @@ defmodule ElixirLolCodeWeb.DashboardLive do
       |> assign(:sync, data.sync)
       |> assign(:budget, data.budget)
       |> assign(:key_configured?, data.key_configured?)
+      |> assign(:review, nil)
+      |> assign(:post_game_pending?, false)
       |> load_overview()
+      |> load_review()
 
     if connected?(socket) do
       :ok = Dashboard.subscribe(player)
@@ -82,6 +89,11 @@ defmodule ElixirLolCodeWeb.DashboardLive do
   defp load_overview(socket) do
     puuid = socket.assigns.player.puuid
     assign_async(socket, :overview, fn -> {:ok, %{overview: Dashboard.overview(puuid)}} end)
+  end
+
+  defp load_review(socket) do
+    puuid = socket.assigns.player.puuid
+    start_async(socket, :review, fn -> PostGame.latest_review(puuid) end)
   end
 
   # ---------------------------------------------------------------------------
@@ -140,7 +152,9 @@ defmodule ElixirLolCodeWeb.DashboardLive do
         socket
         |> assign(:player, Dashboard.reload_player(socket.assigns.player))
         |> assign(:now, DateTime.utc_now())
+        |> assign(:post_game_pending?, false)
         |> load_overview()
+        |> load_review()
       else
         socket
       end
@@ -149,6 +163,14 @@ defmodule ElixirLolCodeWeb.DashboardLive do
   end
 
   def handle_info({:meta_crawl, status}, socket), do: {:noreply, assign(socket, :crawl, status)}
+
+  # Spielende erkannt (siehe `maybe_sync_after_game/2`): genau ein Sync.
+  def handle_info(:post_game_sync, socket) do
+    case PostGame.request_sync(socket.assigns.player.puuid) do
+      :ok -> {:noreply, socket}
+      {:error, _reason} -> {:noreply, assign(socket, :post_game_pending?, false)}
+    end
+  end
 
   def handle_info(_message, socket), do: {:noreply, socket}
 
@@ -162,6 +184,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
 
     socket =
       socket
+      |> maybe_sync_after_game(live)
       |> assign(:live, live)
       |> assign(:live_prepared, socket.assigns.live_prepared or live.state == :in_game)
       |> maybe_load_matchup(live)
@@ -178,12 +201,28 @@ defmodule ElixirLolCodeWeb.DashboardLive do
 
   def handle_async(:matchup, {:exit, _reason}, socket), do: {:noreply, socket}
 
+  def handle_async(:review, {:ok, result}, socket),
+    do: {:noreply, assign(socket, :review, result)}
+
+  def handle_async(:review, {:exit, _reason}, socket),
+    do: {:noreply, assign(socket, :review, {:error, :failed})}
+
   def handle_async(:crawl, {:ok, status}, socket) do
     # Eine PubSub-Meldung kann schneller gewesen sein – die gewinnt.
     {:noreply, assign(socket, :crawl, socket.assigns.crawl || status)}
   end
 
   def handle_async(:crawl, {:exit, _reason}, socket), do: {:noreply, socket}
+
+  # Übergang „im Spiel“ → etwas anderes: nach kurzer Wartezeit EINEN Sync anstoßen.
+  defp maybe_sync_after_game(socket, %Live{state: state}) do
+    if PostGame.game_ended?(socket.assigns.live.state, state) do
+      Process.send_after(self(), :post_game_sync, PostGame.sync_delay_ms())
+      assign(socket, :post_game_pending?, true)
+    else
+      socket
+    end
+  end
 
   defp maybe_load_matchup(socket, %Live{state: :in_game, champion: champion, opponent: opponent})
        when is_binary(champion) and is_binary(opponent) do
@@ -264,6 +303,13 @@ defmodule ElixirLolCodeWeb.DashboardLive do
         matchup={@matchup}
         version={version(@overview)}
         live_path={@profile_path <> "/live"}
+      />
+
+      <PostGameComponents.review_tile
+        result={@review}
+        now={@now}
+        games_path={@profile_path <> "/games"}
+        pending?={@post_game_pending?}
       />
 
       <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

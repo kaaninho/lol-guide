@@ -24,7 +24,8 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Feature | Route | Inhalt |
 |---|---|---|
 | Suche | `/search` | Riot-ID + Plattform (`/` = Übersicht) |
-| Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler; ohne getrackten Spieler Leerseite mit Suche |
+| Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Letztes Spiel – Auswertung (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler; ohne getrackten Spieler Leerseite mit Suche |
+| Spielauswertung | `…/games/:match_id` | Ein gespeichertes Solo/Duo-Spiel: Werte bei 10/15 Min. vs. Meta-Matchup bzw. eigene Historie (mit Herkunft), KDA, Tode vor Min. 15, Build vs. Meta, 1–3 Hinweise; Link „Auswertung“ in der Spieleliste des Profils |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
 | Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
@@ -57,7 +58,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `GameData` (Data Dragon) | `DDragonHttp` | `GameDataFake` |
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
 
-- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
+- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
   `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
@@ -85,6 +86,26 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   Sync bzw. „API-Key“ in `last_error` des Crawlers.
 - [ ] Noch nie gegen ein echtes laufendes Spiel getestet; Spielzeit läuft nur im 5-s-Takt weiter.
 - [ ] Key-Zustand „abgelaufen“ erst sichtbar, nachdem Sync oder Crawler einen Fehler gemeldet haben.
+
+**Spielauswertung (`PostGame`, `PostGame.Core`, `GameReviewLive`, `PostGameComponents`)**
+- `PostGame.latest_review/1` (jüngstes Spiel ohne Remake) und `review/2`; lädt nur lokal (Spiele, Timeline,
+  Roh-Match, `LaneStore`, `BuildStore`, `Meta`, Data Dragon) – keine Riot-Anfragen. Lane-Phase und Build des
+  Spiels werden bei Bedarf aus Timeline/Roh-Match abgeleitet, aber nicht gespeichert.
+- Fallback-Kaskade je Zeile: Gold/CS/XP-Vorsprung @10/@15 → Meta-Matchup (≥ 20 Spiele mit Timeline bis zur
+  Minute) → eigene Spiele mit dem Champion gegen diesen Gegner (≥ 3) → eigene Spiele mit dem Champion in der
+  Rolle (≥ 5); KDA → Meta-Champion (Rolle, gegen alle, nicht `low_sample?`) → eigene (≥ 5); CS @10/@15 und
+  Tode vor Min. 15 → nur eigene (≥ 5). Eigene = die letzten 20 älteren Spiele ohne Remake. Die Meta hat keine
+  Lane-Diffs „gegen alle“ und keine absoluten CS – darum fehlen diese Stufen.
+- Schwellen (Modulattribute in `PostGame.Core`): Gold 250/400, CS-Diff 5/8, XP 250/400 (@10/@15), CS 8/12,
+  Tode vor 15: 1, KDA: 1. Hinweise: schlechte Zeilen + Build-Abweichung (Kern 1,2, Rune 1,0) nach Abweichung /
+  Schwelle, max. 3; bei < 3 die stärkste gute Zeile als Stärke. Build-Vergleich: eigene ersten 3 fertigen Items
+  (Menge) bzw. Keystone vs. häufigste Meta-Wahl (≥ 20 Spiele; gegen den Gegner, wenn dessen Quelle nicht dünn ist).
+- Übersicht: Kachel lädt nach jedem abgeschlossenen Sync neu. Live-Kachel erkennt Spielende (`:in_game` → anders)
+  und stößt nach `:post_game, sync_delay_ms` (Default 2 min, Test 0) genau EINEN Sync an (`Sync.sync_now/1`).
+- [ ] Schwellen geschätzt, nicht mit echten Spielen kalibriert; Tode/KDA nicht auf die Spieldauer normiert.
+- [ ] Sync nach Spielende nur, solange die Übersicht offen ist; liefert Riot das Match noch nicht, kommt es erst mit
+  dem nächsten Auto-Sync.
+- [ ] CS @10/@15 nur mit bereits abgeleiteten Lane-Spielen (`LaneStore`, z. B. nach Besuch der Lane-Seite).
 
 **Live-Spiel**
 - [ ] Noch nie gegen ein echtes laufendes Spiel getestet.

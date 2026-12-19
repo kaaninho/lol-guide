@@ -36,6 +36,15 @@ defmodule ElixirLolCodeWeb.ProfileLiveTest do
       assert html =~ "/cdn/16.24.1/img/champion/Ahri.png"
       assert html =~ "/img/item/3157.png"
       assert has_element?(view, "#match-EUW1_7000000002")
+
+      # Link zur Spielauswertung nur für Solo/Duo-Spiele ohne Remake.
+      assert has_element?(
+               view,
+               ~s|#review-link-EUW1_7000000002[href="/summoners/euw1/Faker%20Fan-EUW/games/EUW1_7000000002"]|,
+               "Auswertung"
+             )
+
+      refute has_element?(view, "#review-link-EUW1_7000000003")
     end
 
     test "riot ids containing dashes are split on the last dash", %{conn: conn} do

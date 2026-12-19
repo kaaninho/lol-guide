@@ -14,6 +14,7 @@ defmodule ElixirLolCodeWeb.ProfileLive do
      |> assign(:page_title, riot_id)
      |> assign(:riot_id, riot_id)
      |> assign(:platform, platform)
+     |> assign(:games_path, ~p"/summoners/#{platform}/#{slug}" <> "/games")
      |> assign(:now, DateTime.utc_now())
      |> assign(:version, DDragon.default_version())
      |> schedule_budget_refresh()
@@ -104,6 +105,7 @@ defmodule ElixirLolCodeWeb.ProfileLive do
               version={image_version(profile, @version)}
               names={names(@champion_names)}
               now={@now}
+              games_path={@games_path}
             />
           </div>
         </div>
@@ -247,6 +249,7 @@ defmodule ElixirLolCodeWeb.ProfileLive do
   attr :version, :string, required: true
   attr :names, :map, default: %{}
   attr :now, :any, required: true
+  attr :games_path, :string, required: true
 
   defp match_list(assigns) do
     ~H"""
@@ -303,6 +306,14 @@ defmodule ElixirLolCodeWeb.ProfileLive do
             class="h-7 w-7 rounded-md bg-slate-800"
           />
         </div>
+        <.link
+          :if={reviewable?(m)}
+          id={"review-link-#{m.match_id}"}
+          navigate={@games_path <> "/" <> URI.encode(m.match_id)}
+          class="shrink-0 rounded-lg border border-slate-700 px-2 py-1 text-xs text-emerald-300 hover:border-emerald-500 hover:text-emerald-200"
+        >
+          Auswertung
+        </.link>
       </article>
     </section>
     """
@@ -336,6 +347,10 @@ defmodule ElixirLolCodeWeb.ProfileLive do
   defp win_rate_class(rate) when rate >= 60, do: "text-emerald-400"
   defp win_rate_class(rate) when rate >= 50, do: "text-slate-100"
   defp win_rate_class(_), do: "text-rose-400"
+
+  # Ausgewertet werden nur gespeicherte Solo/Duo-Spiele (ohne Remakes).
+  defp reviewable?(%{queue_id: 420, remake: remake}), do: remake != true
+  defp reviewable?(_match), do: false
 
   defp result_label(%{remake: true}), do: "Remake"
   defp result_label(%{win: true}), do: "Sieg"

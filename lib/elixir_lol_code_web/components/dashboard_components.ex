@@ -298,27 +298,7 @@ defmodule ElixirLolCodeWeb.DashboardComponents do
         {@overview.hint.text}
       </p>
 
-      <div :if={@form.last_game} id="dashboard-last-game" class="mt-3 flex items-center gap-3 text-sm">
-        <.champ_icon version={@overview.version} champion={@form.last_game.champion} size="h-8 w-8" />
-        <div>
-          <p class="text-slate-200">
-            Letztes Spiel:
-            <span class={if @form.last_game.win, do: "text-emerald-400", else: "text-rose-400"}>
-              {if @form.last_game.win, do: "Sieg", else: "Niederlage"}
-            </span>
-            mit {name(@overview.names, @form.last_game.champion)}
-            <span :if={@form.last_game.opponent} class="text-slate-400">
-              vs. {name(@overview.names, @form.last_game.opponent)}
-            </span>
-          </p>
-          <p class="text-xs text-slate-500">
-            {@form.last_game.kills}/{@form.last_game.deaths}/{@form.last_game.assists} · {date(
-              @form.last_game.ended_at
-            )} ({Dashboard.ago(@form.last_game.ended_at, @now)})
-          </p>
-        </div>
-      </div>
-      <p :if={!@form.last_game} class="mt-3 text-sm text-slate-500">
+      <p :if={@form.total_games == 0} class="mt-3 text-sm text-slate-500">
         Noch keine gespeicherten Spiele – starte einen Sync auf der Profilseite.
       </p>
     </.tile>
@@ -636,7 +616,6 @@ defmodule ElixirLolCodeWeb.DashboardComponents do
     """
   end
 
-  defp name(_names, nil), do: "?"
   defp name(names, id), do: Map.get(names, id, id)
 
   defp pct(nil), do: "–"
