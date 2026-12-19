@@ -401,6 +401,150 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
                Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: [], meta_builds: view}))
     end
 
+    test "reasons for an own win-rate pick: share, path order, components", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+
+      builds =
+        for(n <- 1..3, do: build(n, [@ludens, @shadowflame, @rabadon], true)) ++
+          [build(4, [@ludens, @zhonya], false)]
+
+      {:ok, advice} =
+        Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: builds}))
+
+      assert advice.next_tier == :standard
+
+      assert advice.next_reasons == [
+               "In allen 3 deiner Ahri-Spiele mit diesem Anfang als 3. Item gekauft – " <>
+                 "Winrate 100 % (vorsichtig 44 %).",
+               "Nächster Schritt deines Kaufpfads: Ludens Begleiter → Schattenflamme → " <>
+                 "Rabadons Todeshaube.",
+               "Du hast schon Unnötig großer Stab – noch 2.400 Gold."
+             ]
+    end
+
+    test "reasons name the best of several candidates and situational support", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+
+      builds =
+        for(n <- 1..10, do: build(n, [@shadowflame, @ludens, @zhonya], n < 8)) ++
+          for n <- 11..14, do: build(n, [@ludens, @shadowflame, @rabadon], n < 13)
+
+      {:ok, advice} = Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: builds}))
+
+      assert %{key: @zhonya} = advice.next_item
+      assert [share, path, support] = advice.next_reasons
+
+      assert share ==
+               "In 10 von 14 deiner Ahri-Spiele mit diesem Anfang als 3. Item gekauft – " <>
+                 "Winrate 70 % (vorsichtig 40 %). Beste vorsichtige Winrate von 2 Möglichkeiten."
+
+      # häufigste Reihenfolge der passenden Pfade
+      assert path ==
+               "Nächster Schritt deines Kaufpfads: Schattenflamme → Ludens Begleiter → " <>
+                 "Zhonyas Stundenglas."
+
+      zhonya = Enum.find(advice.situational, &(&1.item_id == @zhonya))
+      assert support == "Passt auch zum Gegnerteam: " <> zhonya.reason
+    end
+
+    test "reasons for few own games: most frequent step, tentative", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+
+      builds = [
+        build(1, [@ludens, @shadowflame, @zhonya], false),
+        build(2, [@ludens, @shadowflame, @zhonya], true),
+        build(3, [@shadowflame, @ludens, @rabadon], true)
+      ]
+
+      {:ok, advice} = Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: builds}))
+
+      assert advice.basis == :frequency
+      assert advice.next_tier == :tentative
+
+      assert hd(advice.next_reasons) ==
+               "Dein häufigstes 3. Item mit Ahri nach diesem Anfang (2 von 3 Spielen, " <>
+                 "Winrate 50 %) – für eine sichere Winrate noch zu wenige Spiele."
+    end
+
+    test "reasons for relaxed and popular picks mention the own items", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+
+      builds = [
+        build(1, [@ludens, @zhonya, @shadowflame], true),
+        build(2, [@rabadon, @ludens], true),
+        build(3, [@rabadon, @shadowflame], false)
+      ]
+
+      relaxed = %{snapshot | me: %{snapshot.me | items: [@zhonya]}}
+      {:ok, advice} = Core.advise(Map.merge(ctx, %{snapshot: relaxed, builds: builds}))
+
+      assert advice.basis == :relaxed
+      assert advice.next_tier == :tentative
+
+      assert advice.next_reasons == [
+               "Kein eigenes Ahri-Spiel mit genau diesem Anfang – in 1 Spiel mit " <>
+                 "Zhonyas Stundenglas kam es als nächstes fertiges Item (Winrate 100 %)."
+             ]
+
+      popular = %{snapshot | me: %{snapshot.me | items: [@morello]}}
+      {:ok, advice} = Core.advise(Map.merge(ctx, %{snapshot: popular, builds: builds}))
+
+      assert advice.basis == :popular
+
+      assert hd(advice.next_reasons) ==
+               "Deine fertigen Items passen zu keinem eigenen Kaufpfad – dein häufigstes noch " <>
+                 "fehlendes Item mit Ahri (in 2 von 3 Spielen, Winrate 100 %)."
+    end
+
+    test "reasons for meta picks: share, tiers, opponent and thin own data", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+      builds = [build(1, [@ludens, @shadowflame, @zhonya], true)]
+
+      {:ok, advice} =
+        Core.advise(
+          Map.merge(ctx, %{snapshot: snapshot, builds: builds, meta_builds: meta_view()})
+        )
+
+      assert advice.next_tier == :standard
+
+      assert [
+               "Häufigstes 3. Item im Meta (Silber/Gold): 75 % der 400 Spiele mit diesem " <>
+                 "Anfang, Winrate 53 %. Du hast erst 1 eigenes Spiel mit Ahri.",
+               "Nächster Schritt des Meta-Kaufpfads: Ludens Begleiter → Schattenflamme → " <>
+                 "Rabadons Todeshaube.",
+               "Du hast schon Unnötig großer Stab – noch 2.400 Gold."
+             ] = advice.next_reasons
+
+      view = %{
+        meta_view()
+        | opponent: "Zed",
+          opponent_source: source(40),
+          vs_opponent: %{core: [meta_row([@ludens, @shadowflame, @zhonya], 40, 25)]}
+      }
+
+      {:ok, advice} =
+        Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: [], meta_builds: view}))
+
+      assert hd(advice.next_reasons) ==
+               "Häufigstes 3. Item im Meta (Silber/Gold, gegen Zed): 100 % der 40 Spiele mit " <>
+                 "diesem Anfang, Winrate 63 %. Noch keine eigenen Spiele mit Ahri."
+    end
+
+    test "no next item: no reasons, no tier", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+      {:ok, advice} = Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: []}))
+      assert advice.next_reasons == []
+      assert advice.next_tier == nil
+    end
+
+    test "owned_components/3 credits components like purchase_plan/4", %{items: items} do
+      assert [%Purchase{item_id: @rod, name: "Unnötig großer Stab"}] =
+               Core.owned_components(@rabadon, [@ludens, @rod], items)
+
+      assert Core.owned_components(@rabadon, [], items) == []
+      assert Core.owned_components(nil, [@rod], items) == []
+    end
+
     test "lane/1 takes the position of the player and the single enemy on it" do
       {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
       assert Core.lane(snapshot) == {"MIDDLE", "Zed"}
