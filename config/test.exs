@@ -57,6 +57,11 @@ config :elixir_lol_code, :meta_retention, enabled: false, keep_patches: 2, finis
 
 config :elixir_lol_code, :game_data, ElixirLolCode.Adapters.GameDataFake
 config :elixir_lol_code, :live_client, ElixirLolCode.Adapters.LiveClientFake
+config :elixir_lol_code, :champ_select_client, ElixirLolCode.Adapters.ChampSelectFake
+
+config :elixir_lol_code, ElixirLolCode.Adapters.ChampSelectHttp,
+  lockfile_path: "test/does-not-exist/lockfile",
+  req_options: [plug: {Req.Test, ElixirLolCode.Adapters.ChampSelectHttp}]
 
 config :elixir_lol_code, ElixirLolCode.Adapters.LiveClientHttp,
   base_url: "https://127.0.0.1:2999",
