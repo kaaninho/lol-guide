@@ -4,12 +4,20 @@ defmodule ElixirLolCode.LiveGame.OpponentTest do
 
   import ExUnit.CaptureLog
 
-  alias ElixirLolCode.Adapters.{MatchStoreMemory, RiotFake}
+  alias ElixirLolCode.Adapters.{MatchStoreMemory, MetaStoreMemory, RiotFake}
   alias ElixirLolCode.LiveGame.{Opponent, OpponentProfile, Participant}
+  alias ElixirLolCode.{Meta, MetaFixtures}
+  alias ElixirLolCode.Meta.ChampionView
 
   setup do
     MatchStoreMemory.reset()
-    :ok
+    MetaStoreMemory.reset()
+    Meta.clear_cache()
+
+    on_exit(fn ->
+      MetaStoreMemory.reset()
+      Meta.clear_cache()
+    end)
   end
 
   defp zed(attrs \\ []) do
@@ -41,6 +49,23 @@ defmodule ElixirLolCode.LiveGame.OpponentTest do
     assert p.rank_status == :error
     assert Enum.map(p.labels, & &1.text) == ["One-Trick", "Siegesserie 5"]
     assert p.summary == "Spielt fast nur Zed (6 der letzten 6 Spiele) – nicht unterschätzen."
+    assert p.meta == nil
+  end
+
+  test "fetch/2 adds the champion's meta strength in the expected role" do
+    # 999 + 1 Increment = 1.000 gezählte Spiele
+    MetaFixtures.fill_summary(999)
+
+    MetaFixtures.ingest_rows([
+      MetaFixtures.champion_stat("Zed", "MIDDLE", 120, 66),
+      MetaFixtures.champion_stat("Zed", "TOP", 300, 140)
+    ])
+
+    assert {:ok, %OpponentProfile{expected_role: "MIDDLE", meta: meta}} =
+             Opponent.fetch(zed(), "euw1")
+
+    assert %ChampionView{role: "MIDDLE", games: 120, win_rate: 55.0, strength: :strong} = meta
+    assert meta.pick_rate == 12.0
   end
 
   test "uses stored matches instead of loading them again" do

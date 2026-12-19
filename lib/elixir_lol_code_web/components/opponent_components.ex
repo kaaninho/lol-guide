@@ -8,6 +8,8 @@ defmodule ElixirLolCodeWeb.OpponentComponents do
   """
   use Phoenix.Component
 
+  import ElixirLolCodeWeb.MetaComponents, only: [meta_source: 1]
+
   alias ElixirLolCodeWeb.DDragon
 
   @roles %{
@@ -58,6 +60,7 @@ defmodule ElixirLolCodeWeb.OpponentComponents do
   attr :profile, :map, required: true, doc: "`LiveGame.OpponentProfile`"
   attr :version, :string, required: true
 
+  @doc "Steckbrief-Karte eines Gegners."
   def opponent_card(assigns) do
     ~H"""
     <article id={"opponent-card-#{@profile.puuid}"} class="space-y-4">
@@ -87,6 +90,25 @@ defmodule ElixirLolCodeWeb.OpponentComponents do
       </div>
 
       <p id="opponent-summary" class="text-sm text-slate-200">{@profile.summary}</p>
+
+      <p :if={@profile.meta} id="opponent-meta" class="text-sm text-slate-300">
+        <span class="text-slate-400">Stärke im Patch ({role(@profile.meta.role)}):</span>
+        <span class={["font-semibold", win_rate_class(@profile.meta.win_rate)]}>
+          {fmt(@profile.meta.win_rate)} % Siege
+        </span>
+        · Pickrate {fmt(@profile.meta.pick_rate)} %
+        <span
+          :if={@profile.meta.strength}
+          class={[
+            "ml-1 rounded px-1.5 py-0.5 text-xs font-semibold",
+            strength_class(@profile.meta.strength)
+          ]}
+        >
+          {strength_label(@profile.meta.strength)}
+        </span>
+        <br />
+        <.meta_source source={@profile.meta.source} />
+      </p>
 
       <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
         <.stat label={"Mastery #{@profile.champion_name}"}>
@@ -226,4 +248,12 @@ defmodule ElixirLolCodeWeb.OpponentComponents do
   defp points(n) when n >= 1_000_000, do: "#{fmt(Float.round(n / 1_000_000, 1))} Mio."
   defp points(n) when n >= 1_000, do: "#{div(n, 1_000)}k"
   defp points(n), do: to_string(n)
+
+  defp strength_label(:strong), do: "stark im Patch"
+  defp strength_label(:weak), do: "schwach im Patch"
+  defp strength_label(:average), do: "durchschnittlich"
+
+  defp strength_class(:strong), do: "bg-rose-500/20 text-rose-300"
+  defp strength_class(:weak), do: "bg-emerald-500/20 text-emerald-300"
+  defp strength_class(:average), do: "bg-slate-800 text-slate-300"
 end
