@@ -81,6 +81,16 @@ defmodule ElixirLolCode.RateLimiter do
     GenServer.call(Keyword.get(opts, :server, __MODULE__), {:budget, key})
   end
 
+  @doc """
+  Ändert den Hintergrundanteil zur Laufzeit (Einstellungsseite). Wartende
+  Hintergrund-Requests werden danach neu geprüft. Option `:server`.
+  """
+  @spec set_background_share(float(), keyword()) :: :ok
+  def set_background_share(share, opts \\ [])
+      when is_number(share) and share > 0 and share <= 1 do
+    GenServer.call(Keyword.get(opts, :server, __MODULE__), {:set_background_share, share})
+  end
+
   @doc "Setzt die Priorität für Requests des aufrufenden Prozesses."
   @spec put_priority(priority()) :: :ok
   def put_priority(priority) when priority in [:interactive, :background] do
@@ -103,6 +113,11 @@ defmodule ElixirLolCode.RateLimiter do
   def handle_call({:acquire, key, priority}, from, state) do
     state = update_in(state.queues, &enqueue(&1, key, priority, from))
     {:noreply, drain(state, key)}
+  end
+
+  def handle_call({:set_background_share, share}, _from, state) do
+    state = %{state | share: share}
+    {:reply, :ok, Enum.reduce(Map.keys(state.queues), state, &drain(&2, &1))}
   end
 
   def handle_call({:budget, key}, _from, state) do

@@ -94,6 +94,22 @@ defmodule ElixirLolCode.RateLimiterTest do
     assert :ok = Task.await(background, 2_000)
   end
 
+  test "set_background_share/2 changes the share and releases waiting background requests" do
+    limiter = start_limiter(limits: [{10, 60_000}], background_share: 0.3)
+
+    for _ <- 1..3, do: :ok = RateLimiter.acquire("k", server: limiter, priority: :background)
+
+    background =
+      Task.async(fn -> RateLimiter.acquire("k", server: limiter, priority: :background) end)
+
+    Process.sleep(30)
+    assert Task.yield(background, 0) == nil
+
+    assert :ok = RateLimiter.set_background_share(0.6, server: limiter)
+    assert :ok = Task.await(background, 1_000)
+    assert RateLimiter.budget("k", server: limiter).background_share == 0.6
+  end
+
   test "priority defaults to the calling process' priority" do
     assert RateLimiter.priority() == :interactive
     RateLimiter.put_priority(:background)

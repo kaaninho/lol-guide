@@ -81,6 +81,12 @@ defmodule ElixirLolCode.PostGame do
     |> Keyword.get(:sync_delay_ms, @default_sync_delay_ms)
   end
 
+  @doc "Nach Spielende automatisch syncen? Config `:post_game, enabled` (Default `true`)."
+  @spec auto_sync?() :: boolean()
+  def auto_sync? do
+    :elixir_lol_code |> Application.get_env(:post_game, []) |> Keyword.get(:enabled, true)
+  end
+
   @doc "Siehe `PostGame.Core.game_ended?/2`."
   @spec game_ended?(atom() | nil, atom() | nil) :: boolean()
   defdelegate game_ended?(previous, new), to: Core

@@ -33,11 +33,26 @@ defmodule ElixirLolCode.Sync.AutoScheduler do
     end
   end
 
+  @doc """
+  Ändert das Intervall zur Laufzeit (Einstellungsseite); wirkt ab dem nächsten Tick.
+  `{:error, :not_running}`, wenn der Scheduler nicht läuft (z. B. per Config aus).
+  """
+  @spec set_interval(pos_integer(), GenServer.server()) :: :ok | {:error, :not_running}
+  def set_interval(ms, server \\ __MODULE__) when is_integer(ms) and ms > 0 do
+    GenServer.call(server, {:set_interval, ms})
+  catch
+    :exit, _reason -> {:error, :not_running}
+  end
+
   @impl true
   def init(interval_ms) do
     schedule(interval_ms)
     {:ok, %{interval_ms: interval_ms}}
   end
+
+  @impl true
+  def handle_call({:set_interval, ms}, _from, state),
+    do: {:reply, :ok, %{state | interval_ms: ms}}
 
   @impl true
   def handle_info(:tick, state) do

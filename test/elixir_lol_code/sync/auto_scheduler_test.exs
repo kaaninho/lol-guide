@@ -21,6 +21,17 @@ defmodule ElixirLolCode.Sync.AutoSchedulerTest do
     assert Process.whereis(ElixirLolCode.Sync.AutoScheduler) == nil
   end
 
+  test "set_interval/2 changes the interval at runtime" do
+    pid =
+      start_supervised!(
+        {AutoScheduler, interval_ms: :timer.minutes(15), name: :interval_scheduler}
+      )
+
+    assert AutoScheduler.set_interval(:timer.minutes(5), :interval_scheduler) == :ok
+    assert :sys.get_state(pid).interval_ms == :timer.minutes(5)
+    assert AutoScheduler.set_interval(1_000, :not_running_scheduler) == {:error, :not_running}
+  end
+
   test "periodically syncs auto-sync players" do
     {:ok, _} =
       MatchStoreMemory.upsert_tracked_player(%TrackedPlayer{
