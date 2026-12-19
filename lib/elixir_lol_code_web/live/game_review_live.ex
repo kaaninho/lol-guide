@@ -9,8 +9,8 @@ defmodule ElixirLolCodeWeb.GameReviewLive do
   """
   use ElixirLolCodeWeb, :live_view
 
-  alias ElixirLolCode.{Goals, PostGame, Sync}
-  alias ElixirLolCodeWeb.{GoalsComponents, PostGameComponents, SummonerPath}
+  alias ElixirLolCode.{Champions, Deaths, Goals, PostGame, Sync}
+  alias ElixirLolCodeWeb.{DeathsComponents, GoalsComponents, PostGameComponents, SummonerPath}
   alias Phoenix.LiveView.AsyncResult
 
   @impl true
@@ -60,6 +60,12 @@ defmodule ElixirLolCodeWeb.GameReviewLive do
     |> assign_async(:goal_results, fn ->
       case Goals.game_results(puuid, match_id) do
         {:ok, results} -> {:ok, %{goal_results: results}}
+        {:error, reason} -> {:error, reason}
+      end
+    end)
+    |> assign_async(:deaths, fn ->
+      case Deaths.game(puuid, match_id) do
+        {:ok, deaths} -> {:ok, %{deaths: %{list: deaths, names: Champions.names()}}}
         {:error, reason} -> {:error, reason}
       end
     end)
@@ -125,6 +131,10 @@ defmodule ElixirLolCodeWeb.GameReviewLive do
         </div>
 
         <PostGameComponents.build_section :if={review.status != :remake} review={review} />
+
+        <.async_result :let={deaths} :if={review.status != :remake} assign={@deaths}>
+          <DeathsComponents.game_deaths deaths={deaths.list} names={deaths.names} />
+        </.async_result>
       </.async_result>
     </div>
     """
