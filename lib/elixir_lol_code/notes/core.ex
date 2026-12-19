@@ -7,11 +7,14 @@ defmodule ElixirLolCode.Notes.Core do
     gegen den Gegner allgemein > eigener Champion allgemein
   - `sort/1`, `filter/2`, `find/3`, `matchup_index/1`, `champions/1` – Liste/Seite
   - `kind/1`, `title/2` – Art und lesbare Überschrift einer Notiz
+  - `edit_key/2` – welche Notiz „Notiz bearbeiten“ an einer Matchup-Stelle meint
+  - `quick_picks/2` – meistgespielte eigene Champions und häufigste Lane-Gegner
 
   Champions sind Data-Dragon-IDs (`"MonkeyKing"`), Anzeigenamen kommen als `names`-Map rein.
   """
 
   alias ElixirLolCode.Champions.Core, as: ChampionsCore
+  alias ElixirLolCode.Matches.PlayerGame
   alias ElixirLolCode.Notes.Note
 
   @max_length 2_000
@@ -167,6 +170,57 @@ defmodule ElixirLolCode.Notes.Core do
       :champion -> "#{name(names, note.champion)} (allgemein)"
     end
   end
+
+  @doc """
+  Schlüssel `{champion, opponent}` der Notiz, die an einer Matchup-Stelle bearbeitet wird:
+  das exakte Matchup, ohne Gegner die Notiz zum eigenen Champion, ohne eigenen Champion die
+  zum Gegner; ohne beide `nil`.
+  """
+  @spec edit_key(String.t() | nil, String.t() | nil) ::
+          {String.t() | nil, String.t() | nil} | nil
+  def edit_key(champion, opponent) do
+    case {blank(champion), blank(opponent)} do
+      {nil, nil} -> nil
+      key -> key
+    end
+  end
+
+  @doc """
+  Schnellauswahl für das Formular: die `limit` meistgespielten eigenen Champions und die
+  `limit` häufigsten Lane-Gegner (ohne Remakes; bei Gleichstand alphabetisch).
+  """
+  @spec quick_picks([PlayerGame.t()], pos_integer()) :: %{
+          champions: [String.t()],
+          opponents: [String.t()]
+        }
+  def quick_picks(games, limit \\ 8) do
+    games = Enum.reject(games, & &1.remake)
+
+    %{
+      champions: top(games, & &1.champion_name, limit),
+      opponents: top(games, & &1.opponent_champion_name, limit)
+    }
+  end
+
+  defp top(games, fun, limit) do
+    games
+    |> Enum.map(fun)
+    |> Enum.filter(&(is_binary(&1) and &1 != ""))
+    |> Enum.frequencies()
+    |> Enum.sort_by(fn {id, n} -> {-n, id} end)
+    |> Enum.take(limit)
+    |> Enum.map(&elem(&1, 0))
+  end
+
+  @doc """
+  Beim Bearbeiten der Notiz `replaces` (ID oder `nil`) entstand `saved`: ID der alten Notiz,
+  die jetzt überflüssig ist (Champions geändert), sonst `nil`.
+  """
+  @spec obsolete_id(integer() | nil, Note.t()) :: integer() | nil
+  def obsolete_id(replaces, %Note{id: id}) when is_integer(replaces) and replaces != id,
+    do: replaces
+
+  def obsolete_id(_replaces, _saved), do: nil
 
   defp name(names, id), do: ChampionsCore.display_name(names, id)
 end

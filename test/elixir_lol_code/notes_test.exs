@@ -46,4 +46,29 @@ defmodule ElixirLolCode.NotesTest do
     assert Notes.for_matchup("P", "Ahri", nil) == []
     assert Notes.list("other") == []
   end
+
+  test "save with replaces deletes the old note when the champions changed" do
+    {:ok, old} = Notes.save("P", %{"champion" => "Ahri", "text" => "x"})
+    {:ok, same} = Notes.save("P", %{"champion" => "Ahri", "text" => "y"}, replaces: old.id)
+    assert same.id == old.id
+
+    {:ok, moved} = Notes.save("P", %{"champion" => "Lux", "text" => "y"}, replaces: old.id)
+    assert [%Note{champion: "Lux"}] = Notes.list("P")
+    assert moved.id != old.id
+  end
+
+  test "quick_picks from stored games" do
+    import ElixirLolCode.InsightsFactory
+    alias ElixirLolCode.Adapters.MatchStoreMemory
+
+    MatchStoreMemory.reset()
+
+    MatchStoreMemory.put_games([
+      game(puuid: "P", champion_name: "Ahri", opponent_champion_name: "Zed"),
+      game(puuid: "P", champion_name: "Ahri", opponent_champion_name: "Zed")
+    ])
+
+    assert Notes.quick_picks("P") == %{champions: ["Ahri"], opponents: ["Zed"]}
+    MatchStoreMemory.reset()
+  end
 end

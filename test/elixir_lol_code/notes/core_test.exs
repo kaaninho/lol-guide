@@ -151,6 +151,46 @@ defmodule ElixirLolCode.Notes.CoreTest do
     assert Core.title(note("XinZhao", nil), %{}) == "Xin Zhao (allgemein)"
   end
 
+  test "edit_key/2" do
+    assert Core.edit_key("Yasuo", "Veigar") == {"Yasuo", "Veigar"}
+    assert Core.edit_key("Yasuo", nil) == {"Yasuo", nil}
+    assert Core.edit_key("", "Veigar") == {nil, "Veigar"}
+    assert Core.edit_key(nil, "") == nil
+  end
+
+  test "obsolete_id/2" do
+    assert Core.obsolete_id(nil, note("A", nil, id: 1)) == nil
+    assert Core.obsolete_id(1, note("A", nil, id: 1)) == nil
+    assert Core.obsolete_id(1, note("B", nil, id: 2)) == 1
+  end
+
+  test "quick_picks/2 counts champions and opponents without remakes" do
+    alias ElixirLolCode.Matches.PlayerGame
+
+    games =
+      for {c, o, remake} <- [
+            {"Ahri", "Zed", false},
+            {"Ahri", "Zed", false},
+            {"Lux", "Veigar", false},
+            {"Lux", nil, false},
+            {"Zed", "Veigar", true},
+            {"Zed", "Veigar", true},
+            {"Zed", "Veigar", true}
+          ] do
+        %PlayerGame{
+          match_id: "M",
+          puuid: "P",
+          champion_name: c,
+          opponent_champion_name: o,
+          remake: remake
+        }
+      end
+
+    assert Core.quick_picks(games) == %{champions: ["Ahri", "Lux"], opponents: ["Zed", "Veigar"]}
+    assert Core.quick_picks(games, 1) == %{champions: ["Ahri"], opponents: ["Zed"]}
+    assert Core.quick_picks([]) == %{champions: [], opponents: []}
+  end
+
   test "max_length/0" do
     assert Core.max_length() == 2_000
   end

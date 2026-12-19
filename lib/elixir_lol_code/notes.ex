@@ -10,7 +10,9 @@ defmodule ElixirLolCode.Notes do
   alias ElixirLolCode.{Champions, PostGame}
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.Notes.{Core, Note}
-  alias ElixirLolCode.Ports.NotesStore
+  alias ElixirLolCode.Ports.{MatchStore, NotesStore}
+
+  @queue_id 420
 
   @doc "Alle Notizen des Spielers, zuletzt geänderte zuerst."
   @spec list(String.t()) :: [Note.t()]
@@ -20,11 +22,20 @@ defmodule ElixirLolCode.Notes do
   @doc """
   Prüft und speichert eine Notiz (`attrs` aus dem Formular: `champion`, `opponent`, `text`).
   Gibt es für die Champions schon eine Notiz, wird ihr Text ersetzt.
+
+  Option `replaces: id`: beim Bearbeiten einer vorhandenen Notiz, deren Champions geändert
+  wurden, wird die alte Notiz nach dem Speichern gelöscht.
   """
-  @spec save(String.t(), map()) :: {:ok, Note.t()} | {:error, Core.error() | term()}
-  def save(puuid, attrs) do
-    with {:ok, note} <- Core.build(attrs, puuid, DateTime.utc_now(), Champions.names()) do
-      NotesStore.impl().put_note(note)
+  @spec save(String.t(), map(), keyword()) :: {:ok, Note.t()} | {:error, Core.error() | term()}
+  def save(puuid, attrs, opts \\ []) do
+    with {:ok, note} <- Core.build(attrs, puuid, DateTime.utc_now(), Champions.names()),
+         {:ok, saved} <- NotesStore.impl().put_note(note) do
+      case Core.obsolete_id(Keyword.get(opts, :replaces), saved) do
+        nil -> :ok
+        old -> delete(puuid, old)
+      end
+
+      {:ok, saved}
     end
   end
 
@@ -41,6 +52,17 @@ defmodule ElixirLolCode.Notes do
   @doc "`%{{champion, opponent} => text}` der Matchup-Notizen des Spielers."
   @spec matchup_index(String.t()) :: %{{String.t(), String.t()} => String.t()}
   def matchup_index(puuid), do: puuid |> NotesStore.impl().list_notes() |> Core.matchup_index()
+
+  @doc """
+  Schnellauswahl fürs Formular aus den gespeicherten Solo/Duo-Spielen (siehe
+  `Core.quick_picks/2`).
+  """
+  @spec quick_picks(String.t()) :: %{champions: [String.t()], opponents: [String.t()]}
+  def quick_picks(puuid),
+    do: puuid |> MatchStore.impl().player_games(queue_id: @queue_id) |> Core.quick_picks()
+
+  @doc "Schlüssel der an einer Matchup-Stelle bearbeiteten Notiz (siehe `Core.edit_key/2`)."
+  defdelegate edit_key(champion, opponent), to: Core
 
   @doc "Passende Notizen aus einer schon geladenen Liste (rein, siehe `Core.for_matchup/3`)."
   defdelegate select(notes, champion, opponent), to: Core, as: :for_matchup
