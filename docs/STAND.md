@@ -30,8 +30,8 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
-| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC; Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick); Item-Vergleich mit dem Lane-Gegner und Matchup-Spickzettel; Link „Zweitbildschirm öffnen“ |
-| Zweitbildschirm | `…/live/screen` | Vollbild ohne Navigationsleiste für Handy/Tablet: Spielzeit/Level/K/D/A, nächstes Item (+ fehlendes Gold), Item-Vergleich, Spickzettel-Kurzfassung; „Warte auf Spielstart …“ mit automatischem Umschalten; Wake-Lock |
+| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC (Kaufpfad + „Situativ empfohlen“ mit Begründung gegen dieses Gegnerteam); Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick); Item-Vergleich mit dem Lane-Gegner und Matchup-Spickzettel; Link „Zweitbildschirm öffnen“ |
+| Zweitbildschirm | `…/live/screen` | Vollbild ohne Navigationsleiste für Handy/Tablet: Spielzeit/Level/K/D/A, nächstes Item (+ fehlendes Gold), Top 2 „Situativ empfohlen“ mit Begründung, Item-Vergleich, Spickzettel-Kurzfassung; „Warte auf Spielstart …“ mit automatischem Umschalten; Wake-Lock |
 
 | Champion-Auswahl | `…/champ-select` | Während Pick & Ban im League-Client auf diesem PC: Bans/Picks beider Teams (nur Champions), Pick-Vorschläge aus dem eigenen Pool (gegen den Lane-Gegner, sonst allgemein) und Ban-Vorschläge (schlechteste eigene Lane-Duelle), je mit gemischter Winrate eigene/Meta und Herkunft; Navigation: „Live“. Auf der Übersicht ersetzt die Kachel „Champion-Auswahl“ (Top 3 Picks/Bans) dann die Live-Kachel |
 | Einstellungen | `/settings` | Abschnitte: Dein Spieler (Standardspieler aus den getrackten), League-Client (Lockfile-Pfad + „Prüfen“, zeigt nur den Port), Meta-Crawler (läuft/pausiert, Ligen, Anteil gezielter Pool-Spiele, Hintergrundanteil des Riot-Kontingents), Eigener Sync (Intervall), Meta-Bereinigung (behaltene Patches), Nach dem Spiel (Sync an/aus, Wartezeit), Server-Ausgaben (Terminal-Logs je Kategorie, Standard alle aus) |
@@ -167,6 +167,23 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Ohne Client-Rollen bleibt der Zweitbildschirm ohne Lane-Gegner (kein Spectator-Fallback, um Riot-Anfragen zu sparen).
 
 **Nächstes Item (Live Client Data API)**
+- Zwei Teile: „Nächstes Item (Kaufpfad)“ (eigene/Meta-Kernpfade, Präfix-Regel) und „Situativ empfohlen“
+  (`ItemAdvice.Situational`, `Advice.situational`): bis zu 3 Items gegen genau dieses Gegnerteam mit Begründung
+  und Champion-Icons; Live-Seite (3), Zweitbildschirm (2, groß), Live-Kachel der Übersicht (1).
+- Bedrohungsprofil je Gegner (nur Tab-Infos): Schadensart (wie Hinweise), Data-Dragon-Klassen, Heilung (Kit-Liste
+  `ItemAdvice.Core.healing_champions/0` bzw. Lebensraub-Items), harte Kontrolle (`EnemyTeam.Core.hard_cc_champions/0`),
+  Burst (Assassine 1,0, Haupttag Mage + magisch 0,7), Rüstung/MR/Leben aus Items (`stats` aus `item.json`, neu im
+  Item-Katalog), Gefährlichkeit = `EnemyTeam.Core.strength/2` / Gegner-Ø (0,5–2,0).
+- Bedarfe 0–1 (Anti-Heilung, Rüstung, MR, Rüstungs-/Magiedurchdringung, Prozent-Leben-Schaden, Kontrolle, Burst) ×
+  Gewicht (`need_weights/0`) × Item-Wirkung (Tags/Stats + gepflegte `curated_effects/0`: Schwere Wunden, Stasis,
+  Zauberschild, Reinigen, Prozent-Durchdringung, Schilde, Merkurs Schuhe/Stahlkappen) × Klassen-Passung; Bonus
+  Meta-Anteil (+0,2 × Anteil), selbst schon gebaut (+0,1), Kauffortschritt (+0,1). Ab Score 0,3, je Haupt-Bedarf ein
+  Item, zweitwichtigster Bedarf als Zusatz („Dazu schwere Wunden gegen …“). Formeln/Schwellen in der Moduldoku.
+- Pauschale Hinweise bleiben, außer sie doppeln eine Empfehlung (gleiches Item bzw. ohne Item gleicher Bedarf).
+- [ ] Gewichte/Schwellen geschätzt, nicht mit echten Spielen kalibriert; gepflegte Item-IDs (z. B. Merkurs Krummsäbel 3139,
+  Leerenstab 3135) können sich mit Patches ändern – unbekannte IDs fallen einfach weg.
+- [ ] Rüstung/MR der Gegner nur aus Items (Grundwerte/Level fehlen); Letalität zählt nur schwach als Durchdringung.
+- [ ] Ohne Data-Dragon-Profil (neuer Champion im Fake/alte Version) keine Klasse → kein Burst/Tank, Schadensart unbekannt.
 - [ ] Noch nie gegen einen echten League-Client getestet (Feldnamen nach Riot-Doku/Brief).
 - [ ] Kaufreihenfolge kennt der Client nicht → eigene fertige Items werden als Menge verglichen.
 - [ ] Heuristiken (Heiler-Liste, 70-%-Schadensschwelle, Vorschlags-Items je Klasse) stehen in `ItemAdvice.Core`.
