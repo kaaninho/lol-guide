@@ -11,8 +11,8 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   import ElixirLolCodeWeb.InsightsComponents
   import ElixirLolCodeWeb.LearningCurveComponents, only: [learning_curve: 1]
 
-  alias ElixirLolCode.{Champions, Insights}
-  alias ElixirLolCodeWeb.SummonerPath
+  alias ElixirLolCode.{Champions, Deaths, Insights}
+  alias ElixirLolCodeWeb.{DeathsComponents, SummonerPath}
   alias Phoenix.LiveView.AsyncResult
 
   @tab_values Enum.map(tabs(), &elem(&1, 0))
@@ -47,6 +47,9 @@ defmodule ElixirLolCodeWeb.InsightsLive do
      |> assign(:role, "")
      |> assign(:suggestions, AsyncResult.ok([]))
      |> assign(:insights, AsyncResult.loading())
+     |> assign(:deaths, AsyncResult.loading())
+     |> assign(:death_key, nil)
+     |> assign(:death_analysis, nil)
      |> start_async(:load, fn -> load(riot_id, platform) end)}
   end
 
@@ -100,11 +103,30 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   @impl true
   def handle_async(:load, {:ok, {:ok, data}}, socket) do
     {games, meta} = Map.pop(data, :games)
+    puuid = meta.player.puuid
 
     {:noreply,
      socket
      |> assign(:games, games)
      |> assign(:insights, AsyncResult.ok(socket.assigns.insights, meta))
+     |> start_async(:deaths, fn -> Deaths.load(puuid, games) end)
+     |> refresh()}
+  end
+
+  # Tode: beim ersten Aufruf aus den Timelines abgeleitet (dauert), danach aus dem DeathStore.
+  def handle_async(:deaths, {:ok, {:ok, game_deaths}}, socket) do
+    {:noreply, socket |> assign(:deaths, AsyncResult.ok(game_deaths)) |> refresh()}
+  end
+
+  def handle_async(:deaths, {:ok, {:error, _} = error}, socket) do
+    {:noreply,
+     socket |> assign(:deaths, AsyncResult.failed(socket.assigns.deaths, error)) |> refresh()}
+  end
+
+  def handle_async(:deaths, {:exit, reason}, socket) do
+    {:noreply,
+     socket
+     |> assign(:deaths, AsyncResult.failed(socket.assigns.deaths, {:exit, reason}))
      |> refresh()}
   end
 
@@ -136,18 +158,40 @@ defmodule ElixirLolCodeWeb.InsightsLive do
       end
 
     %{report: report, learning_curve: curve} = socket.assigns
+    socket = refresh_deaths(socket, key)
 
     assign(socket,
       summary:
         report
         |> Insights.summary(min_games: max(@summary_min_games, filter.min_games))
-        |> Map.put(:learning_curve, Insights.learning_curve_summary(curve)),
+        |> Map.put(:learning_curve, Insights.learning_curve_summary(curve))
+        |> Map.put(:deaths, death_summary(socket.assigns)),
       tables:
         report
         |> tables(filter)
         |> Map.put("learning-curve-list", visible_learning_curves(curve, filter))
     )
   end
+
+  defp refresh_deaths(%{assigns: %{deaths: %AsyncResult{ok?: true}}} = socket, key) do
+    if socket.assigns.death_key == key do
+      socket
+    else
+      %{games: games, filter: filter, deaths: %{result: game_deaths}} = socket.assigns
+      assign(socket, death_key: key, death_analysis: Deaths.analyze(games, game_deaths, filter))
+    end
+  end
+
+  defp refresh_deaths(socket, _key), do: socket
+
+  defp death_summary(%{deaths: %AsyncResult{ok?: true}, death_analysis: analysis}),
+    do: analysis.summary
+
+  defp death_summary(%{deaths: %AsyncResult{failed: failed}}) when failed not in [nil, false],
+    do: %{tone: :neutral, text: "Tode konnten nicht ausgewertet werden."}
+
+  defp death_summary(_assigns),
+    do: %{tone: :neutral, text: "Tode werden aus den Timelines ausgewertet …"}
 
   defp tables(report, filter) do
     %{
@@ -294,6 +338,8 @@ defmodule ElixirLolCodeWeb.InsightsLive do
               enemy={@enemy}
               role={@role}
               suggestions={@suggestions}
+              deaths={@deaths}
+              death_analysis={@death_analysis}
             />
           </div>
 
@@ -477,6 +523,24 @@ defmodule ElixirLolCodeWeb.InsightsLive do
         expanded={"trend-table" in @expanded}
       />
     </.collapsible>
+    """
+  end
+
+  defp tab_panel(%{tab: "deaths"} = assigns) do
+    ~H"""
+    <.async_result assign={@deaths}>
+      <:loading>
+        <p id="deaths-loading" class="py-10 text-center text-slate-400">
+          Tode werden aus den gespeicherten Timelines ausgewertet … (beim ersten Mal etwas länger)
+        </p>
+      </:loading>
+      <:failed>
+        <p id="deaths-error" class="py-10 text-center text-rose-300">
+          Tode konnten nicht ausgewertet werden.
+        </p>
+      </:failed>
+      <DeathsComponents.deaths_tab analysis={@death_analysis} />
+    </.async_result>
     """
   end
 

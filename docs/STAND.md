@@ -27,7 +27,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Letztes Spiel – Auswertung (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler, Patch-Änderungen; ohne getrackten Spieler Leerseite mit Suche |
 | Spielauswertung | `…/games/:match_id` | Ein gespeichertes Solo/Duo-Spiel: Werte bei 10/15 Min. vs. Meta-Matchup bzw. eigene Historie (mit Herkunft), KDA, Tode vor Min. 15, Build vs. Meta, 1–3 Hinweise; Link „Auswertung“ in der Spieleliste des Profils |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
-| Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer, Kurzfazit-Kacheln), Matchups, Champions, Lane, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
+| Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer, Kurzfazit-Kacheln), Matchups, Champions, Lane, Tode, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
 | Ziele | `…/goals` | Trainingsziele (CS @10, CS/Min, Tode, Kontrollwards, Vision/Min, Goldvorsprung @15, Kill-Beteiligung, kein Tod vor Min. X), optional je Champion/Rolle; je Ziel ✓/✗-Leiste der letzten 20 Spiele, Quote 10/20, Serie/beste Serie, Trend, Verlauf; anlegen/bearbeiten/archivieren, „rückwirkend“ = Ausgangswert aus den 20 Spielen davor. Dazu „Deine Ziele“ in der Spielauswertung und Kachel „Ziele“ auf der Übersicht |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
@@ -58,6 +58,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `MatchStore` | `MatchStoreEcto` | `MatchStoreMemory` |
 | `RankHistoryStore` | `RankHistoryStoreEcto` | `RankHistoryStoreMemory` |
 | `LaneStore` | `LaneStoreEcto` | `LaneStoreMemory` |
+| `DeathStore` (Tabellen `death_event_games`, `death_events`) | `DeathStoreEcto` | `DeathStoreMemory` |
 | `BuildStore` | `BuildStoreEcto` | `BuildStoreMemory` |
 | `GameData` (Data Dragon) | `DDragonHttp` | `GameDataFake` |
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
@@ -65,7 +66,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `SettingsStore` (Tabelle `app_settings`, Schlüssel → JSON) | `SettingsStoreEcto` | `SettingsStoreMemory` |
 | `GoalsStore` (Tabelle `goals`) | `GoalsStoreEcto` | `GoalsStoreMemory` |
 
-- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `Goals` (Trainingsziele, Core `Goals.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
+- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `Deaths` (Todes-Analyse, Core `Deaths.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `Goals` (Trainingsziele, Core `Goals.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
   `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `PatchDiff` (Patch-Vergleich, Core `PatchDiff.Core`), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
@@ -113,6 +114,23 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   Spiel 1–5 vs. ab Spiel 11 (je ≥ 10 Spiele, ±5 Punkte). Kurzfazit-Kachel „Lernkurve“ im Überblick.
 - [ ] Lernkurve: „neue Champions“ zählen ab dem ersten gespeicherten Spiel – bei kurzer Historie sind alte
   Champions scheinbar neu.
+
+**Todes-Analyse (`Deaths`, `Deaths.Core`, `DeathStore`, `DeathsComponents`)**
+- Quelle: gespeicherte Timelines (`MatchStore.raw_timelines/1`, Batches à 25), keine Riot-Anfragen. Abgeleitet wird
+  einmal je Spiel und gespeichert (`DeathStore`, Migration `20261219000012`): beim ersten Öffnen der Erkenntnisse
+  (eigener `start_async` nach dem Laden der Spiele, andere Reiter sofort nutzbar), danach nur neue Spiele; die
+  Spielauswertung leitet ein fehlendes Spiel einzeln ab. Gespeichert werden nur Fakten (Zeit, Position, Seite, Gegner,
+  Mitspieler in der Nähe, Trade) – Phase/Bereich/Situation rechnet der Core beim Lesen (Schwellen änderbar ohne Neuableitung).
+- Gemessen (synthetisch): Timeline-JSON dekodieren ~27 ms je 360 KB, Ableitung ~2 ms je Spiel; Lesen 800 Spiele/4800 Tode
+  ~70 ms, Auswertung ~15 ms. Erstes Backfill bei ~800 echten Timelines (je ~1 MB) grob 1 Minute.
+- Einteilung: Phase früh < 14, Mitte 14–25, spät > 25 (Minute abgerundet). Bereich nach Spiegelung roter Spiele an der
+  Fluss-Diagonale (`x' = 14800 − y`, `y' = 14800 − x`): Basis ≤ 5000 von der Ecke, Top/Bot = Randstreifen 2200, Mid
+  `|x − y| < 1400`, Fluss `|x + y − 14800| < 1300`, sonst Dschungel; eigene Seite = `x + y < 14800`. „Alleine“ = kein
+  Mitspieler ≤ 2000 Einheiten im nächsten Frame (≤ 30 s), Trade = eigener Kill/Assist ≤ 15 s davor. Muster ab 10 Toden
+  (Schwellen in `Deaths.Core`); Heatmap 10 × 10 aus Sicht der blauen Seite.
+- [ ] Positionen der Mitspieler nur minütlich (Frames) → „alleine“ ist eine Näherung; Bereichsgrenzen geschätzt.
+- [ ] Backfill nur beim Seitenaufruf, nicht beim Sync; Fortschritt wird nicht angezeigt.
+- [ ] Kartenbild nutzt die konfigurierte Data-Dragon-Version (wie Lane-Seite).
 
 **Champion-Auswahl (`ChampSelect`, `ChampSelect.Core`, `ChampSelectLive`, `ChampSelectComponents`)**
 - Quelle: lokale League-Client-API (LCU), nur `GET /lol-champ-select/v1/session` (404 = keine Auswahl). Port und
