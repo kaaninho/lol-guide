@@ -98,6 +98,10 @@ config :elixir_lol_code, :game_data, ElixirLolCode.Adapters.DDragonHttp
 config :elixir_lol_code, :live_client, ElixirLolCode.Adapters.LiveClientHttp
 config :elixir_lol_code, ElixirLolCode.Adapters.LiveClientHttp, base_url: "https://127.0.0.1:2999"
 
+# Übersichtsseite (/): bevorzugter Standardspieler. Ist er nicht getrackt, nimmt die Seite
+# den Auto-Sync-Spieler mit den meisten gespeicherten Spielen.
+config :elixir_lol_code, :dashboard, default_player: "kaaninho#EUW", default_platform: "euw1"
+
 # Data-Dragon-Standardversion (Bilder), falls keine aus Matches ableitbar ist
 config :elixir_lol_code, :ddragon_version, "16.24.1"
 
