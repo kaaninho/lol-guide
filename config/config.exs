@@ -80,6 +80,11 @@ config :elixir_lol_code, :lane_store, ElixirLolCode.Adapters.LaneStoreEcto
 config :elixir_lol_code, :build_store, ElixirLolCode.Adapters.BuildStoreEcto
 config :elixir_lol_code, :meta_store, ElixirLolCode.Adapters.MetaStoreEcto
 config :elixir_lol_code, :crawl_store, ElixirLolCode.Adapters.CrawlStoreEcto
+config :elixir_lol_code, :settings_store, ElixirLolCode.Adapters.SettingsStoreEcto
+
+# Filter für Terminal-Ausgaben (Einstellungsseite „Server-Ausgaben“); nur in dev aktiv,
+# damit test/prod sich wie bisher verhalten (siehe config/dev.exs).
+config :elixir_lol_code, :log_filter, enabled: false
 
 # Meta-Crawler: lädt im Hintergrund Ranked-Spiele von Silber/Gold-Spielern (EUW) und
 # zählt sie in die Meta-Daten. `pool_share`: Anteil der Spiele, der auf Mid/Top und den
