@@ -258,6 +258,22 @@ defmodule ElixirLolCode.Sync.Core do
 
   defp elapsed_ms(%DateTime{} = at, now), do: DateTime.diff(now, at, :millisecond)
 
+  @doc """
+  Standardspieler der App (z. B. für die Navigation): der „eigene“ Spieler unter den
+  getrackten. Nur Spieler mit Name und Tag kommen in Frage; bevorzugt mit `auto_sync`,
+  dann mit der weitesten geladenen Historie (`backfilled_count`), bei Gleichstand nach PUUID.
+  `nil`, wenn es keinen gibt.
+  """
+  @spec default_player([TrackedPlayer.t()]) :: TrackedPlayer.t() | nil
+  def default_player(players) do
+    players
+    |> Enum.filter(&named?/1)
+    |> Enum.min_by(&{not &1.auto_sync, -&1.backfilled_count, &1.puuid}, fn -> nil end)
+  end
+
+  defp named?(%TrackedPlayer{game_name: name, tag_line: tag}),
+    do: is_binary(name) and name != "" and is_binary(tag) and tag != ""
+
   @doc "Wie oft der Scheduler prüft: höchstens jede Minute, nie seltener als das Intervall."
   @spec tick_ms(pos_integer()) :: pos_integer()
   def tick_ms(interval_ms), do: interval_ms |> min(60_000) |> max(1)

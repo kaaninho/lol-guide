@@ -23,7 +23,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 
 | Feature | Route | Inhalt |
 |---|---|---|
-| Suche | `/` | Riot-ID + Plattform |
+| Suche | `/search` | Riot-ID + Plattform (`/` = Übersicht) |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
 | Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
@@ -31,6 +31,13 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC; Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick) |
 
 | Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15) und Builds; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen); Filter in der URL |
+
+**Navigation:** feste Leiste oben (`Layouts.nav_bar/1`) mit Übersicht, Live, Spiele, Erkenntnisse, Lane, Builds,
+Meta und Suchfeld (Riot-ID + Server). `@nav` setzt der `on_mount`-Hook `ElixirLolCodeWeb.NavHook` (in
+`use ElixirLolCodeWeb, :live_view`) bei jedem `handle_params` aus dem Pfad (rein: `ElixirLolCodeWeb.Nav`).
+Spieler-Links zeigen auf den angesehenen Spieler, sonst auf den Standardspieler (`Sync.default_player/0`:
+benannter getrackter Spieler, bevorzugt mit Auto-Sync, dann längste Historie); ohne Spieler ausgeblendet.
+Neue LiveViews brauchen nichts zu tun; neue Bereiche in `Nav` (Pfad → Bereich) und `Layouts` (Link) ergänzen.
 
 UI auf Deutsch; echte Champion-Namen und Bildversion aus Data Dragon.
 
@@ -59,6 +66,10 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   `:ddragon_version` (Fallback); `:riot_api_key` aus `RIOT_API_KEY` (`config/runtime.exs`).
 
 ## 4. Offene Punkte / Ideen
+
+**Navigation**
+- [ ] Standardspieler ist eine Heuristik (Auto-Sync, dann Backfill-Fortschritt), nicht „zuerst angelegt“:
+  `list_tracked_players` liefert laut Vertrag nach PUUID sortiert und ohne Anlagezeitpunkt.
 
 **Live-Spiel**
 - [ ] Noch nie gegen ein echtes laufendes Spiel getestet.

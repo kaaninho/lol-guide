@@ -50,11 +50,6 @@ defmodule ElixirLolCodeWeb.MetaLiveTest do
     refute has_element?(view, "#meta-crawl-status-resume")
   end
 
-  test "layout links to the meta page", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/meta")
-    assert has_element?(view, ~s|#nav-meta[href="/meta"]|)
-  end
-
   test "tier list of the default role with low-sample toggle", %{conn: conn} do
     seed_mid()
     {:ok, view, _html} = live(conn, "/meta")

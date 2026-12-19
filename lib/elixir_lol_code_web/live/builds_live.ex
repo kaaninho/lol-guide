@@ -26,7 +26,6 @@ defmodule ElixirLolCodeWeb.BuildsLive do
      |> assign(:riot_id, riot_id)
      |> assign(:platform, platform)
      |> assign(:profile_path, ~p"/summoners/#{platform}/#{slug}")
-     |> assign(:insights_path, ~p"/summoners/#{platform}/#{slug}/insights")
      |> assign(:champion, "")
      |> assign(:opponent, "")
      |> assign_async([:data, :analysis], fn -> load(riot_id, platform) end)}
@@ -96,20 +95,6 @@ defmodule ElixirLolCodeWeb.BuildsLive do
             </span>
           </h1>
         </div>
-        <div class="flex gap-2">
-          <.link
-            navigate={@insights_path}
-            class="rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-100 hover:bg-slate-700"
-          >
-            Erkenntnisse
-          </.link>
-          <.link
-            navigate={@profile_path}
-            class="rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-100 hover:bg-slate-700"
-          >
-            Zum Profil
-          </.link>
-        </div>
       </header>
 
       <.async_result :let={data} assign={@data}>
@@ -129,7 +114,7 @@ defmodule ElixirLolCodeWeb.BuildsLive do
           >
             <h2 class="text-xl font-semibold text-rose-200">{error_title(failure)}</h2>
             <.link
-              navigate={~p"/"}
+              navigate={~p"/search"}
               class="mt-6 inline-block rounded-lg bg-slate-800 px-4 py-2 text-slate-100 hover:bg-slate-700"
             >
               Zur Suche

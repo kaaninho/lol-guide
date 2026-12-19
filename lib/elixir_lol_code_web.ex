@@ -55,6 +55,8 @@ defmodule ElixirLolCodeWeb do
       use Phoenix.LiveView,
         layout: {ElixirLolCodeWeb.Layouts, :app}
 
+      on_mount ElixirLolCodeWeb.NavHook
+
       unquote(html_helpers())
     end
   end
