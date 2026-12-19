@@ -2,7 +2,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
   @moduledoc """
   Übersichtsseite (`/`) für den Standardspieler (`Dashboard.default_player/0`):
   Live-Game (volle Breite), „Letztes Spiel – Auswertung“ (volle Breite, `PostGame`), darunter
-  Deine Form | Deine Champions im Patch | Daten & Crawler.
+  Deine Form | Deine Champions im Patch | Daten & Crawler | Patch-Änderungen | Ziele (`Goals`).
   Ohne getrackten Spieler eine Leerseite mit Suchformular.
 
   Aktualisierung ohne Neuladen:
@@ -22,7 +22,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
   """
   use ElixirLolCodeWeb, :live_view
 
-  alias ElixirLolCode.{Dashboard, MetaRetention, PatchDiff, PostGame}
+  alias ElixirLolCode.{Dashboard, Goals, MetaRetention, PatchDiff, PostGame}
   alias ElixirLolCode.Dashboard.Live
   alias ElixirLolCode.Profiles.Core, as: ProfilesCore
 
@@ -30,6 +30,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
     ChampSelectComponents,
     ChampSelectState,
     DashboardComponents,
+    GoalsComponents,
     PatchDiffComponents,
     PostGameComponents,
     SummonerPath
@@ -110,6 +111,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
     socket
     |> assign_async(:overview, fn -> {:ok, %{overview: Dashboard.overview(puuid)}} end)
     |> assign_async(:patch_diff, fn -> {:ok, %{patch_diff: PatchDiff.for_player(puuid)}} end)
+    |> assign_async(:goals, fn -> {:ok, %{goals: Goals.active_progress(puuid)}} end)
   end
 
   defp load_review(socket) do
@@ -402,6 +404,8 @@ defmodule ElixirLolCodeWeb.DashboardLive do
         />
 
         <PatchDiffComponents.patch_tile result={@patch_diff} version={version(@overview)} />
+
+        <GoalsComponents.dashboard_tile result={@goals} goals_path={@profile_path <> "/goals"} />
       </div>
     </div>
     """
