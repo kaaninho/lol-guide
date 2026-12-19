@@ -30,6 +30,8 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
 | Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC; Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick) |
 
+| Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15) und Builds; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen); Filter in der URL |
+
 UI auf Deutsch; echte Champion-Namen und Bildversion aus Data Dragon.
 
 ## 3. Architektur-Landkarte
@@ -103,6 +105,12 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 
 **Riot-Key**
 - [ ] Dev-Key muss alle 24 h im Developer-Portal neu erzeugt werden; dauerhaft: „Personal API Key“ im Riot Developer Portal beantragen.
+
+**Meta-Ansicht (`MetaBoard`, `MetaLive`)**
+- Schwellen in `MetaBoard.Core`: Tierliste ab 20 Spielen (darunter „wenige Daten“, einblendbar), Matchups/Builds
+  ab 10; vorigen Patch dazu bei < 300 gezählten Spielen (Übersicht) bzw. < 50 Spielen des Champions (Detail).
+- „Dein Pool“ = Champions mit ≥ 3 Mid/Top-Spielen der getrackten Spieler mit Auto-Sync (sonst der mit den meisten Spielen).
+- [ ] Tabellen laden bei neuen Crawler-Daten höchstens alle 30 s neu; Pool nur beim Seitenaufruf.
 
 **Feature-Ideen**
 - [ ] Spielervergleich/Duo-Analyse: zwei Profile nebeneinander, gemeinsame Spiele, Champion-Kombis.
