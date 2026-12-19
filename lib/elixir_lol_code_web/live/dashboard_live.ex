@@ -18,10 +18,16 @@ defmodule ElixirLolCodeWeb.DashboardLive do
   """
   use ElixirLolCodeWeb, :live_view
 
-  alias ElixirLolCode.{Dashboard, PostGame}
+  alias ElixirLolCode.{Dashboard, PatchDiff, PostGame}
   alias ElixirLolCode.Dashboard.Live
   alias ElixirLolCode.Profiles.Core, as: ProfilesCore
-  alias ElixirLolCodeWeb.{DashboardComponents, PostGameComponents, SummonerPath}
+
+  alias ElixirLolCodeWeb.{
+    DashboardComponents,
+    PatchDiffComponents,
+    PostGameComponents,
+    SummonerPath
+  }
 
   @poll :dashboard_poll
   @poll_ms 5_000
@@ -88,7 +94,10 @@ defmodule ElixirLolCodeWeb.DashboardLive do
 
   defp load_overview(socket) do
     puuid = socket.assigns.player.puuid
-    assign_async(socket, :overview, fn -> {:ok, %{overview: Dashboard.overview(puuid)}} end)
+
+    socket
+    |> assign_async(:overview, fn -> {:ok, %{overview: Dashboard.overview(puuid)}} end)
+    |> assign_async(:patch_diff, fn -> {:ok, %{patch_diff: PatchDiff.for_player(puuid)}} end)
   end
 
   defp load_review(socket) do
@@ -348,6 +357,8 @@ defmodule ElixirLolCodeWeb.DashboardLive do
           now={@now}
           profile_path={@profile_path}
         />
+
+        <PatchDiffComponents.patch_tile result={@patch_diff} version={version(@overview)} />
       </div>
     </div>
     """

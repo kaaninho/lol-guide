@@ -24,7 +24,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Feature | Route | Inhalt |
 |---|---|---|
 | Suche | `/search` | Riot-ID + Plattform (`/` = Übersicht) |
-| Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Letztes Spiel – Auswertung (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler; ohne getrackten Spieler Leerseite mit Suche |
+| Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Letztes Spiel – Auswertung (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler, Patch-Änderungen; ohne getrackten Spieler Leerseite mit Suche |
 | Spielauswertung | `…/games/:match_id` | Ein gespeichertes Solo/Duo-Spiel: Werte bei 10/15 Min. vs. Meta-Matchup bzw. eigene Historie (mit Herkunft), KDA, Tode vor Min. 15, Build vs. Meta, 1–3 Hinweise; Link „Auswertung“ in der Spieleliste des Profils |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
 | Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
@@ -32,7 +32,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
 | Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC; Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick) |
 
-| Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15) und Builds; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen); Filter in der URL |
+| Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15), Builds und „Änderung zum Vorpatch“; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen); Filter in der URL |
 
 **Navigation:** feste Leiste oben (`Layouts.nav_bar/1`) mit Übersicht, Live, Spiele, Erkenntnisse, Lane, Builds,
 Meta und Suchfeld (Riot-ID + Server). `@nav` setzt der `on_mount`-Hook `ElixirLolCodeWeb.NavHook` (in
@@ -59,7 +59,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
 
 - **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
-  `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `Champions`, `StaticData`; dazu `RateLimiter`
+  `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `PatchDiff` (Patch-Vergleich, Core `PatchDiff.Core`), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
 - **Konfig** (`config/config.exs`, Test-Overrides in `config/test.exs`): Adapter-Schlüssel `:riot_api`,
@@ -146,6 +146,18 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   „Meta“ + häufigste Meta-Wahl je Abschnitt).
 - [ ] Noch nie mit echten Crawler-Daten (`MetaStoreEcto`) gelaufen; Schwellen (k = 20, 52/48 %,
   ±10 Punkte für den Matchup-Tipp) sind geschätzt.
+
+**Patch-Vergleich (`PatchDiff`, `PatchDiff.Core`, `PatchDiffComponents`)**
+- Aktueller vs. voriger Patch (Silber + Gold) je Champion/Rolle: Winrate (+ 95-%-Wilson-Intervall), Pick-Rate, KDA,
+  Top-Wahl je Patch für Kern (nur 3 Items), erstes Item, Keystone, und die 3 Lane-Duelle mit der größten
+  Winrate-Änderung. Übersicht: Kachel für `Dashboard.Core.top_champions/2` des Standardspielers (Link
+  `/meta/:champion?role=…#meta-patch-diff`); Meta-Champion-Seite: Abschnitt „Änderung zum Vorpatch“ (Rolle aus der URL).
+- Signifikanz: beide Patches ≥ 30 Spiele (Duelle ≥ 20) und `|p₁ − p₂| > 1,96 · √(p₁(1−p₁)/n₁ + p₂(1−p₂)/n₂)` → ▲/▼,
+  sonst „≈“ bzw. „zu wenige Daten“. „Neu beliebt“, wenn beide Patches ≥ 20 Spiele der Build-Art haben und die Top-Wahl wechselt.
+  „Neuer Patch“ bei < 300 gezählten Spielen im aktuellen Patch (die Patch-Übersicht kennt kein Datum).
+- Nur `MetaStore`-Lesen, keine Riot-Anfragen; Cache in `Meta.Cache` (TTL `:meta_cache_ttl_ms`, auch `patch_summary`).
+- [ ] Schwellen geschätzt; keine Korrektur für Mehrfachvergleiche (3 Duelle, mehrere Champions).
+- [ ] Liga-Filter der Meta-Seite wirkt nicht auf den Abschnitt (immer Silber + Gold).
 
 **Builds**
 - [ ] Auswahl (Champion/Gegner) steht nicht in der URL.
