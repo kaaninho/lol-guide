@@ -26,6 +26,10 @@ defmodule ElixirLolCode.Meta do
   1.500 Spiele pro Stunde hinzu – nach 5 Minuten fehlen also höchstens ~ 125 Spiele, was
   keine Anzeige spürbar ändert. Eine Invalidierung über `patch_summary/0` würde
   bei jedem Aufruf selbst eine Abfrage über alle gezählten Match-IDs kosten.
+
+  Gemessen (Core, ohne Store): `damage_shares` über 2.040 Zeilen (170 Champions × 3 Rollen
+  × 2 Patches × 2 Ligen) ~ 5,5 ms, `champion` ~ 0,04 ms. Teuer ist also vor allem das Lesen
+  der Zeilen aus SQLite (jede Abfrage plus `patch_summary/0`), das der Cache einspart.
   """
 
   require Logger

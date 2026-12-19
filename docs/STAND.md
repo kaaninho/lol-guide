@@ -50,7 +50,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
 
 - **Shells:** `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
-  `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Champions`, `StaticData`; dazu `RateLimiter`
+  `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
 - **Konfig** (`config/config.exs`, Test-Overrides in `config/test.exs`): Adapter-Schlüssel `:riot_api`,
@@ -64,7 +64,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Noch nie gegen ein echtes laufendes Spiel getestet.
 - [ ] Spielzeit läuft nicht live weiter (optional JS-Hook).
 - [ ] Lane-Gegner nur per Heuristik (Smite bzw. häufigster Gegner aus der Historie) – Spectator liefert keine Positionen.
-- [ ] Matchup-Karte (`Matchups`): Feld `meta` für globale Matchup-Werte reserviert, noch ohne Datenquelle.
+- [x] Matchup-Karte (`Matchups`): `meta` = Meta-Werte des Duells (Silber/Gold) + mit den eigenen gemischt, Meta-Tipp.
 
 **Nächstes Item (Live Client Data API)**
 - [ ] Noch nie gegen einen echten League-Client getestet (Feldnamen nach Riot-Doku/Brief).
@@ -81,12 +81,24 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - Konstanten/Schwellen (CC- und Unsichtbarkeits-Listen, Stärke-Formel, 125 %/75 %) in `EnemyTeam.Core`.
 - [ ] Noch nie gegen ein echtes Spiel getestet; Gegner ohne bekannte Champion-ID (neuer Champion, alte Data-Dragon-Version)
   bekommen keine Live-Werte (Zuordnung Spectator ↔ Live Client über ID bzw. Namen).
-- [ ] `Report.meta` ist für spätere Meta-Daten reserviert (derzeit `nil`).
+- [x] Schadensprofile bevorzugt aus der Meta (ab 30 Meta-Spielen), `Report.meta` nennt die Patches.
 
 **Rangverlauf**
 - [ ] Startet erst jetzt (Riot hat keine historischen LP).
 - [ ] Lädt nach jeder Sync-Statusmeldung `:idle`/`:error` neu (mehr Abfragen als nötig).
 - [ ] Zeiten in UTC.
+
+**Meta-Lesen und Mischen (`Meta`, `Meta.Read.Core`, `Meta.Blend.Core`)**
+- Lese-API für alle Features: `Meta.champion/2` (+ `champion_strength/2`), `matchup/3`, `builds/3`,
+  `damage_profiles/0`. Silber+Gold zusammen; Patch-Regel je Objekt (aktueller Patch, darunter
+  50/30/30 Spiele für Champion/Matchup/Builds → plus voriger), `source` nennt Patches und Spielzahl.
+- Mischen eigene ↔ Meta: `(eigene_siege + 20 · meta_rate) / (eigene_spiele + 20)` (Ø-Diffs analog).
+- Cache: ETS (`Meta.Cache`), 5 min (`:meta_cache_ttl_ms`); Lesefehler → „keine Daten“.
+- Eingebunden: Matchup-Karte, Gegner-Team (Schadensprofile), Nächstes Item (Meta-Kernpfade bei
+  dünnen eigenen Daten, `basis: :meta`), Gegner-Steckbrief (Stärke im Patch), Builds-Seite (Spalte
+  „Meta“ + häufigste Meta-Wahl je Abschnitt).
+- [ ] Noch nie mit echten Crawler-Daten (`MetaStoreEcto`) gelaufen; Schwellen (k = 20, 52/48 %,
+  ±10 Punkte für den Matchup-Tipp) sind geschätzt.
 
 **Builds**
 - [ ] Auswahl (Champion/Gegner) steht nicht in der URL.
