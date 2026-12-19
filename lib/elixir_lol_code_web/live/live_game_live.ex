@@ -5,6 +5,7 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
   alias ElixirLolCode.LiveGame
   alias ElixirLolCodeWeb.{DDragon, ItemAdviceComponents, ItemAdvicePoller, SummonerPath}
   alias ElixirLolCodeWeb.{EnemyTeamComponents, EnemyTeamLoader}
+  alias ElixirLolCodeWeb.{LiveCompanionComponents, LiveCompanionLoader}
 
   @ddragon "https://ddragon.leagueoflegends.com"
 
@@ -20,6 +21,7 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
      |> assign(:version, DDragon.default_version())
      |> load_game()
      |> ItemAdvicePoller.attach()
+     |> LiveCompanionLoader.attach()
      |> EnemyTeamLoader.attach()}
   end
 
@@ -121,6 +123,14 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
             version={@version}
           />
           <ItemAdviceComponents.item_advice :if={game.me} state={@item_advice} version={@version} />
+          <div :if={game.me} class="grid gap-6 lg:grid-cols-2">
+            <LiveCompanionComponents.item_comparison
+              comparison={@item_comparison}
+              live?={@live_snapshot != nil}
+              version={@version}
+            />
+            <LiveCompanionComponents.cheat_sheet state={@cheat_sheet} version={@version} />
+          </div>
           <.live_component
             :if={game.me}
             module={ElixirLolCodeWeb.MatchupCardComponent}
