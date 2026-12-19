@@ -54,6 +54,16 @@ defmodule ElixirLolCode.Adapters.CrawlStoreMemory do
   end
 
   @impl true
+  def due_players_in(now, priorities, limit) do
+    __MODULE__
+    |> Agent.get(&Map.values(&1.players))
+    |> Enum.filter(&(&1.priority in priorities))
+    |> Enum.filter(&(is_nil(&1.next_crawl_at) or DateTime.compare(&1.next_crawl_at, now) != :gt))
+    |> Enum.sort_by(&{-&1.priority, due_key(&1.next_crawl_at)})
+    |> Enum.take(limit)
+  end
+
+  @impl true
   def enqueue_matches(jobs) do
     Agent.get_and_update(__MODULE__, fn state ->
       Enum.reduce(jobs, {0, state}, fn %MatchJob{} = job, {count, state} ->
@@ -97,6 +107,19 @@ defmodule ElixirLolCode.Adapters.CrawlStoreMemory do
         :error ->
           state
       end
+    end)
+  end
+
+  @impl true
+  def done_since(since) do
+    Agent.get(__MODULE__, fn state ->
+      Enum.count(state.jobs, fn {id, {_seq, job}} ->
+        job.status == :done and
+          case Map.get(state.changed, id) do
+            %DateTime{} = at -> DateTime.compare(at, since) != :lt
+            nil -> false
+          end
+      end)
     end)
   end
 

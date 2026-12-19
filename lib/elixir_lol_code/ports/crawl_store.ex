@@ -29,6 +29,16 @@ defmodule ElixirLolCode.Ports.CrawlStore do
   @callback due_players(now :: DateTime.t(), limit :: pos_integer()) :: [Player.t()]
 
   @doc """
+  Wie `due_players/2`, aber nur Spieler mit `priority` in `priorities` (z. B. `60..100`) –
+  damit eine große Klasse die andere nicht aus dem Limit verdrängt.
+  """
+  @callback due_players_in(
+              now :: DateTime.t(),
+              priorities :: Range.t(),
+              limit :: pos_integer()
+            ) :: [Player.t()]
+
+  @doc """
   Reiht Spiele ein. Bereits bekannte `match_id`s (egal welcher Status) werden ignoriert.
   Gibt die Zahl der NEU eingereihten zurück.
   """
@@ -42,6 +52,9 @@ defmodule ElixirLolCode.Ports.CrawlStore do
   `attempts`; unter 3 Versuchen bleibt es `:pending` (kommt erneut dran), ab 3 wird es `:failed`.
   """
   @callback finish_match(match_id :: String.t(), :done | :skipped | :failed) :: :ok
+
+  @doc "Zahl der Spiele, die seit `since` mit `:done` abgeschlossen wurden."
+  @callback done_since(since :: DateTime.t()) :: non_neg_integer()
 
   @doc "Zähler: `%{players: n, pending: n, done: n, skipped: n, failed: n}`."
   @callback counts() :: %{atom() => non_neg_integer()}

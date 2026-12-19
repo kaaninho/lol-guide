@@ -178,17 +178,27 @@ defmodule ElixirLolCode.MetaCrawl.Runner.Core do
     old_state != new_state or is_nil(last_ms) or now_ms - last_ms >= opts.broadcast_ms
   end
 
-  @doc "Status für Oberfläche/PubSub aus Runner-Wissen und Zählern der Stores."
-  @spec status(info() | nil, map(), list(), integer()) :: Status.t()
-  def status(nil, counts, patches, _now_ms) do
-    %Status{state: :disabled, counts: counts, patches: patches}
+  @doc """
+  Status für Oberfläche/PubSub aus Runner-Wissen und Zählern der Stores. `done_last_hour`
+  (aus dem `CrawlStore`, überlebt Neustarts) hat Vorrang vor den Zeitstempeln des Runners.
+  """
+  @spec status(info() | nil, map(), list(), integer(), non_neg_integer() | nil) :: Status.t()
+  def status(info, counts, patches, now_ms, done_last_hour \\ nil)
+
+  def status(nil, counts, patches, _now_ms, done_last_hour) do
+    %Status{
+      state: :disabled,
+      counts: counts,
+      patches: patches,
+      matches_last_hour: done_last_hour || 0
+    }
   end
 
-  def status(info, counts, patches, now_ms) do
+  def status(info, counts, patches, now_ms, done_last_hour) do
     %Status{
       state: info.state,
       counts: counts,
-      matches_last_hour: count_last_hour(info.done_at, now_ms),
+      matches_last_hour: done_last_hour || count_last_hour(info.done_at, now_ms),
       patches: patches,
       last_error: info.last_error,
       updated_at: info.updated_at

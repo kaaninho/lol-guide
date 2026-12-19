@@ -308,7 +308,8 @@ defmodule ElixirLolCode.MetaCrawl.Runner do
         state.info,
         state.deps.crawl_store.counts(),
         state.deps.meta_store.patch_summary(),
-        now_ms
+        now_ms,
+        state.deps.crawl_store.done_since(DateTime.add(DateTime.utc_now(), -1, :hour))
       )
 
     Phoenix.PubSub.broadcast(ElixirLolCode.PubSub, MetaCrawl.topic(), {:meta_crawl, status})
