@@ -8,14 +8,17 @@ defmodule ElixirLolCode.MetaCrawl do
   `:meta_crawl, enabled: true`), mit niedriger Priorität beim Rate-Limiter, und kann
   pausiert werden (Zustand bleibt über Neustarts erhalten).
 
-  PubSub: `subscribe/0` → Nachrichten `{:meta_crawl, %MetaCrawl.Status{}}` bei jeder
-  Änderung.
+  Die Arbeit macht `MetaCrawl.Runner` (unter `MetaCrawl.Supervisor`). Läuft er nicht
+  (per Config aus), meldet `status/0` `:disabled` mit den Zählern aus den Stores, und
+  `pause/0`/`resume/0` merken sich den Schalter für den nächsten Start.
 
-  FUNDAMENT-PLATZHALTER: Der Runner (`MetaCrawl.Runner`) folgt; bis dahin meldet
-  `status/0` `:disabled` und `pause/0`/`resume/0` tun nichts.
+  PubSub: `subscribe/0` → Nachrichten `{:meta_crawl, %MetaCrawl.Status{}}` bei jedem
+  Zustandswechsel und höchstens alle ~2 s während des Ladens.
   """
 
-  alias ElixirLolCode.MetaCrawl.Status
+  alias ElixirLolCode.MetaCrawl.{Runner, Status}
+  alias ElixirLolCode.MetaCrawl.Runner.Core
+  alias ElixirLolCode.Ports.{CrawlStore, MetaStore}
 
   @topic "meta_crawl"
 
@@ -25,17 +28,38 @@ defmodule ElixirLolCode.MetaCrawl do
 
   @doc "Aktueller Zustand."
   @spec status() :: Status.t()
-  def status, do: %Status{}
+  def status do
+    Core.status(
+      Runner.info(),
+      CrawlStore.impl().counts(),
+      MetaStore.impl().patch_summary(),
+      System.system_time(:millisecond)
+    )
+  end
 
   @doc "Pausiert den Crawler (dauerhaft, bis `resume/0`)."
   @spec pause() :: :ok
-  def pause, do: :ok
+  def pause, do: set_paused(true)
 
   @doc "Setzt den Crawler fort."
   @spec resume() :: :ok
-  def resume, do: :ok
+  def resume, do: set_paused(false)
 
   @doc "Abonniert Statusmeldungen `{:meta_crawl, %Status{}}`."
   @spec subscribe() :: :ok | {:error, term()}
   def subscribe, do: Phoenix.PubSub.subscribe(ElixirLolCode.PubSub, @topic)
+
+  defp set_paused(paused) do
+    result = if paused, do: Runner.pause(), else: Runner.resume()
+
+    case result do
+      :ok ->
+        :ok
+
+      {:error, :not_running} ->
+        :ok = CrawlStore.impl().put_state(Runner.state_key(), Core.saved_state(paused))
+        Phoenix.PubSub.broadcast(ElixirLolCode.PubSub, @topic, {:meta_crawl, status()})
+        :ok
+    end
+  end
 end
