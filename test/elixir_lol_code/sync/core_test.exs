@@ -250,4 +250,33 @@ defmodule ElixirLolCode.Sync.CoreTest do
     assert Core.tick_ms(:timer.minutes(15)) == 60_000
     assert Core.tick_ms(500) == 500
   end
+
+  describe "default_player/1" do
+    defp named(puuid, attrs \\ []),
+      do: tracked([puuid: puuid, game_name: "N" <> puuid, tag_line: "EUW"] ++ attrs)
+
+    test "nil without (named) players" do
+      assert Core.default_player([]) == nil
+
+      assert Core.default_player([tracked(puuid: "A"), tracked(puuid: "B", game_name: "X")]) ==
+               nil
+    end
+
+    test "prefers auto_sync, then the longest backfill, then the puuid" do
+      a = named("A")
+      b = named("B", backfilled_count: 300)
+      c = named("C", auto_sync: true, backfilled_count: 10)
+      d = named("D", auto_sync: true, backfilled_count: 50)
+
+      assert Core.default_player([a, b, c, d]) == d
+      assert Core.default_player([a, b, c]) == c
+      assert Core.default_player([a, b]) == b
+      assert Core.default_player([named("Z"), a]) == a
+    end
+
+    test "skips players without name or tag" do
+      unnamed = tracked(puuid: "A", auto_sync: true, backfilled_count: 999)
+      assert Core.default_player([unnamed, named("B")]).puuid == "B"
+    end
+  end
 end
