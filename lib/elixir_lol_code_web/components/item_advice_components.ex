@@ -6,6 +6,7 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
   use Phoenix.Component
 
   import ElixirLolCodeWeb.InsightsComponents, only: [low_sample_badge: 1, pct: 1]
+  import ElixirLolCodeWeb.MetaComponents, only: [meta_source: 1]
 
   alias ElixirLolCodeWeb.DDragon
 
@@ -95,6 +96,14 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
               )} Siege · vorsichtig {pct(@advice.next_item.confidence)}
             </p>
             <p class="text-xs text-slate-500">{basis_text(@advice.basis)}</p>
+            <p id="item-advice-origin" class="text-xs">
+              <.meta_source
+                :if={@advice.meta_source}
+                source={@advice.meta_source}
+                class="text-sky-300"
+              />
+              <span :if={!@advice.meta_source} class="text-slate-500">aus deinen Spielen</span>
+            </p>
           </div>
         </div>
 
@@ -203,6 +212,10 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
 
   defp basis_text(:popular),
     do: "Deine fertigen Items passen zu keinem eigenen Build – dein häufigstes fehlendes Item."
+
+  defp basis_text(:meta),
+    do:
+      "Zu wenige eigene Spiele – häufigster nächster Schritt der Meta-Kernpfade mit diesem Anfang."
 
   defp basis_text(_), do: ""
 
