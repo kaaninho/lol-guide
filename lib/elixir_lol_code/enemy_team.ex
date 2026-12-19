@@ -6,7 +6,9 @@ defmodule ElixirLolCode.EnemyTeam do
     Solo/Duo-Spielen (`MatchStore.participant_damage/1` → `EnemyTeam.Core.damage_profiles/1`).
     Die Abfrage liest das Roh-JSON aller Matches (bei ~800 Matches ca. 1,5 s) und wird
     deshalb in `:persistent_term` gecacht; neu berechnet wird, sobald sich die Anzahl
-    gespeicherter Matches (`MatchStore.count_matches/1`, wenige ms) ändert.
+    gespeicherter Matches (`MatchStore.count_matches/1`, wenige ms) ändert. Darüber gelegt
+    werden die Meta-Profile (`Meta.damage_profiles/0`, eigener Cache), siehe
+    `EnemyTeam.Core.with_meta/2`.
   - `analyze/2`: Spectator-Spiel (`LiveGame.Game`) plus optional Live-Client-Snapshot →
     `EnemyTeam.Core.analyze/2` mit Champion- und Item-Katalog aus `StaticData`.
   """
@@ -14,15 +16,18 @@ defmodule ElixirLolCode.EnemyTeam do
   alias ElixirLolCode.EnemyTeam.{Core, Report}
   alias ElixirLolCode.LiveClient.Snapshot
   alias ElixirLolCode.LiveGame.Game
+  alias ElixirLolCode.Meta
   alias ElixirLolCode.Ports.MatchStore
   alias ElixirLolCode.StaticData
 
   @queue_id 420
   @fallback_version "16.24.1"
 
-  @doc "Gecachte echte Schadensprofile (siehe Moduldoku)."
+  @doc "Schadensprofile: Meta, sonst eigene gespeicherte Spiele (siehe Moduldoku)."
   @spec damage_profiles() :: Core.profiles()
-  def damage_profiles do
+  def damage_profiles, do: Core.with_meta(own_damage_profiles(), Meta.damage_profiles())
+
+  defp own_damage_profiles do
     store = MatchStore.impl()
     key = {__MODULE__, store}
     count = store.count_matches(queue_id: @queue_id)

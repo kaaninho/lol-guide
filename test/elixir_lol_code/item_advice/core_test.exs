@@ -238,6 +238,28 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
                Core.hints(player("Ahri"), enemies, ctx.items, ctx.champions, few)
     end
 
+    test "meta damage profiles count like real ones", ctx do
+      enemies = Enum.map(~w(Zed Garen Jinx LeeSin Lux), &player/1)
+
+      meta =
+        EnemyTeamCore.with_meta(%{}, %{
+          "garen" => %ElixirLolCode.Meta.DamageShare{
+            champion: "Garen",
+            magic: 0.9,
+            physical: 0.1,
+            games: 300
+          },
+          "jinx" => %ElixirLolCode.Meta.DamageShare{
+            champion: "Jinx",
+            magic: 0.9,
+            physical: 0.1,
+            games: 300
+          }
+        })
+
+      assert Core.hints(player("Ahri"), enemies, ctx.items, ctx.champions, meta) == []
+    end
+
     test "at most two hints; without own profile no item", ctx do
       enemies = Enum.map(~w(Soraka Zed Garen Jinx LeeSin), &player/1)
 

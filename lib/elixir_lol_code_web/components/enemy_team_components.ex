@@ -6,6 +6,7 @@ defmodule ElixirLolCodeWeb.EnemyTeamComponents do
   use Phoenix.Component
 
   import ElixirLolCodeWeb.ItemAdviceComponents, only: [gold: 1]
+  import ElixirLolCodeWeb.MetaComponents, only: [int: 1]
 
   alias ElixirLolCodeWeb.DDragon
 
@@ -162,7 +163,10 @@ defmodule ElixirLolCodeWeb.EnemyTeamComponents do
       </ul>
 
       <p class="text-xs text-slate-500">
-        Schadensanteile: Ø je Spiel aus allen gespeicherten Solo/Duo-Spielen (alle 10 Teilnehmer),
+        Schadensanteile: bevorzugt aus der Meta (Silber/Gold<span :if={@report.meta}>, Patch {Enum.join(
+          @report.meta.patches,
+          " + "
+        )}</span>), sonst Ø je Spiel aus allen gespeicherten Solo/Duo-Spielen (alle 10 Teilnehmer),
         ab {@report.min_games} Spielen je Champion, sonst grob geschätzt (Data Dragon).
         Live-Werte nur, was auch die Tab-Taste zeigt; Stärke = Item-Gold plus Level und KDA.
       </p>
@@ -211,6 +215,7 @@ defmodule ElixirLolCodeWeb.EnemyTeamComponents do
 
   defp basis(%{damage: damage}) do
     [
+      damage.from_meta > 0 && "#{damage.from_meta} aus der Meta (Silber/Gold)",
       damage.from_matches > 0 && "#{damage.from_matches} aus gespeicherten Spielen",
       damage.from_ddragon > 0 && "#{damage.from_ddragon} geschätzt"
     ]
@@ -219,6 +224,7 @@ defmodule ElixirLolCodeWeb.EnemyTeamComponents do
     |> then(&"Grundlage: #{&1}.")
   end
 
+  defp source(%{source: :meta, games: games}), do: "Meta · #{int(games)} Spiele"
   defp source(%{source: :matches, games: games}), do: "#{games} Spiele"
   defp source(%{source: :ddragon, games: 0}), do: "geschätzt"
   defp source(%{source: :ddragon, games: games}), do: "geschätzt (erst #{games} Spiele)"

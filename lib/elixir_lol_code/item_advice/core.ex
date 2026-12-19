@@ -27,7 +27,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
     wenn man schon ein Anti-Heil-Item hat.
   - **Rüstung** bzw. **Magieresistenz**, wenn mindestens 70 % der einschätzbaren Gegner
     (mindestens drei) überwiegend körperlichen bzw. magischen Schaden machen. Grundlage
-    ist das echte Schadensprofil des Champions aus den gespeicherten Spielen
+    ist das echte Schadensprofil des Champions aus den Meta-Daten bzw. gespeicherten Spielen
     (`damage_profiles`, siehe `EnemyTeam.Core`: ≥ 60 % eines Typs, sonst gemischt), sobald
     es genug Spiele gibt – sonst Riots grobe Einstufung `info.attack`/`info.magic` aus
     `champion.json` (höher gewinnt, Gleichstand zählt halb). Gemischt zählt halb.
@@ -321,7 +321,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   # Echtes Profil (genug gespeicherte Spiele) vor Data-Dragon-Einstufung.
   defp enemy_damage_kind(enemy, champions, damage_profiles) do
     case EnemyTeamCore.damage_profile(enemy.champion_id, damage_profiles, %{}) do
-      %DamageProfile{source: :matches} = profile ->
+      %DamageProfile{source: source} = profile when source in [:matches, :meta] ->
         case EnemyTeamCore.damage_kind(profile) do
           :physical -> :ad
           :magic -> :ap

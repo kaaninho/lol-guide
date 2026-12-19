@@ -3,6 +3,7 @@ defmodule ElixirLolCode.EnemyTeam.CoreTest do
 
   alias ElixirLolCode.EnemyTeam.{Core, DamageProfile, Enemy, Live, Report, TeamDamage, Threat}
   alias ElixirLolCode.LiveClient.{Player, Snapshot}
+  alias ElixirLolCode.Meta.DamageShare
 
   # Kleine Kataloge wie aus StaticData (nur die genutzten Felder).
   @champions %{
@@ -299,6 +300,75 @@ defmodule ElixirLolCode.EnemyTeam.CoreTest do
 
       assert %Threat{detail: "Jinx und Lux (Lebensraub-Items)"} =
                Enum.find(two.threats, &(&1.kind == :healing))
+    end
+  end
+
+  describe "with_meta/2" do
+    test "meta profiles with enough games replace the own ones" do
+      own = profiles(%{"Zed" => {90, 5, 5}, "Lux" => {0, 100, 0}})
+
+      meta = %{
+        "zed" => %DamageShare{
+          champion: "Zed",
+          physical: 0.7,
+          magic: 0.1,
+          true_damage: 0.2,
+          games: 400,
+          patches: ["16.24"]
+        },
+        "lux" => %DamageShare{
+          champion: "Lux",
+          physical: 0.5,
+          magic: 0.5,
+          games: 29,
+          patches: ["16.24"]
+        },
+        "ahri" => %DamageShare{
+          champion: "Ahri",
+          magic: 1.0,
+          games: 30,
+          patches: ["16.24", "16.23"]
+        }
+      }
+
+      merged = Core.with_meta(own, meta)
+
+      assert %DamageProfile{source: :meta, games: 400, physical: 0.7, patches: ["16.24"]} =
+               merged["zed"]
+
+      assert %DamageProfile{source: :matches, magic: 1.0} = merged["lux"]
+      assert %DamageProfile{source: :meta, champion_id: "Ahri"} = merged["ahri"]
+      assert Core.with_meta(own, %{}) == own
+    end
+
+    test "the report names meta sources and their patches" do
+      profiles =
+        Core.with_meta(profiles(%{"Talon" => {85, 10, 5}}), %{
+          "zed" => %DamageShare{
+            champion: "Zed",
+            physical: 0.9,
+            magic: 0.1,
+            games: 400,
+            patches: ["16.24"]
+          },
+          "ahri" => %DamageShare{
+            champion: "Ahri",
+            magic: 1.0,
+            games: 60,
+            patches: ["16.23", "16.24"]
+          }
+        })
+
+      report =
+        Core.analyze(%{
+          enemies: [enemy("Zed"), enemy("Talon"), enemy("Ahri"), enemy("Lux")],
+          profiles: profiles,
+          champions: @champions
+        })
+
+      assert %TeamDamage{known: 4, from_meta: 2, from_matches: 1, from_ddragon: 1} = report.damage
+      assert report.meta == %{patches: ["16.24", "16.23"], enemies: 2}
+      assert Core.analyze(%{enemies: [enemy("Lux")], champions: @champions}).meta == nil
     end
   end
 
