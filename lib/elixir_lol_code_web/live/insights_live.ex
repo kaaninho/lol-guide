@@ -1,5 +1,11 @@
 defmodule ElixirLolCodeWeb.InsightsLive do
-  @moduledoc "Erkenntnisse aus der gespeicherten Solo/Duo-Historie eines Beschwörers."
+  @moduledoc """
+  Erkenntnisse aus der gespeicherten Solo/Duo-Historie eines Beschwörers.
+
+  Aufgeteilt in Reiter (`?tab=…`), mit globalen Filtern in der URL (`champion`, `role`,
+  `period`, `min`, `q`). Die Spiele werden einmal geladen; Filterwechsel werten nur neu aus,
+  wenn sich Champion/Rolle/Zeitraum ändern – Mindestspiele und Suche filtern nur Zeilen.
+  """
   use ElixirLolCodeWeb, :live_view
 
   import ElixirLolCodeWeb.InsightsComponents
@@ -8,34 +14,51 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   alias ElixirLolCodeWeb.SummonerPath
   alias Phoenix.LiveView.AsyncResult
 
+  @tab_values Enum.map(tabs(), &elem(&1, 0))
+  @default_tab hd(@tab_values)
+
+  # Für das Kurzfazit zählen nur Einträge mit mindestens so vielen Spielen.
+  @summary_min_games 5
+
   @impl true
   def mount(%{"platform" => platform, "riot_id" => slug}, _session, socket) do
     riot_id = SummonerPath.from_slug(slug)
-    offset = utc_offset_minutes(socket)
 
     {:ok,
      socket
      |> assign(:page_title, "Erkenntnisse · #{riot_id}")
      |> assign(:riot_id, riot_id)
      |> assign(:platform, platform)
+     |> assign(:slug, slug)
      |> assign(:profile_path, ~p"/summoners/#{platform}/#{slug}")
+     |> assign(:offset, utc_offset_minutes(socket))
+     |> assign(:tab, @default_tab)
+     |> assign(:filter, Insights.parse_filter(%{}))
+     |> assign(:filter_params, %{})
+     |> assign(:expanded, MapSet.new())
+     |> assign(:games, nil)
+     |> assign(:report_key, nil)
+     |> assign(:report, nil)
+     |> assign(:summary, %{})
+     |> assign(:tables, %{})
      |> assign(:enemy, "")
      |> assign(:role, "")
-     |> assign(:matchup_champion, "")
      |> assign(:suggestions, AsyncResult.ok([]))
-     |> assign_async(:insights, fn -> load(riot_id, platform, offset) end)}
+     |> assign(:insights, AsyncResult.loading())
+     |> start_async(:load, fn -> load(riot_id, platform) end)}
   end
 
-  defp load(riot_id, platform, offset) do
+  defp load(riot_id, platform) do
     with {:ok, player} <- Insights.resolve_player(riot_id, platform) do
+      games = Insights.player_games(player.puuid)
+
       {:ok,
        %{
-         insights: %{
-           player: player,
-           report: Insights.report(player.puuid, utc_offset_minutes: offset),
-           enemies: Insights.enemy_champions(player.puuid),
-           champion_names: Champions.names()
-         }
+         player: player,
+         games: games,
+         enemies: Insights.enemy_champions(player.puuid),
+         own_champions: Insights.own_champions(games),
+         champion_names: Champions.names()
        }}
     end
   end
@@ -62,6 +85,97 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   defp to_minutes(_), do: :error
 
   @impl true
+  def handle_params(params, _uri, socket) do
+    tab = if params["tab"] in @tab_values, do: params["tab"], else: @default_tab
+    filter = Insights.parse_filter(params)
+
+    {:noreply,
+     socket
+     |> assign(tab: tab, filter: filter, filter_params: Insights.filter_params(filter))
+     |> refresh()}
+  end
+
+  @impl true
+  def handle_async(:load, {:ok, {:ok, data}}, socket) do
+    {games, meta} = Map.pop(data, :games)
+
+    {:noreply,
+     socket
+     |> assign(:games, games)
+     |> assign(:insights, AsyncResult.ok(socket.assigns.insights, meta))
+     |> refresh()}
+  end
+
+  def handle_async(:load, {:ok, {:error, _} = error}, socket) do
+    {:noreply, assign(socket, :insights, AsyncResult.failed(socket.assigns.insights, error))}
+  end
+
+  def handle_async(:load, {:exit, reason}, socket) do
+    {:noreply,
+     assign(socket, :insights, AsyncResult.failed(socket.assigns.insights, {:exit, reason}))}
+  end
+
+  # Auswertung (nur bei geändertem Champion/Rolle/Zeitraum), Kurzfazit und sichtbare Zeilen.
+  defp refresh(%{assigns: %{games: nil}} = socket), do: socket
+
+  defp refresh(socket) do
+    %{games: games, filter: filter, offset: offset} = socket.assigns
+    key = Insights.filter_games_key(filter)
+
+    socket =
+      if socket.assigns.report_key == key do
+        socket
+      else
+        assign(socket,
+          report_key: key,
+          report: Insights.report_for(games, filter, utc_offset_minutes: offset)
+        )
+      end
+
+    report = socket.assigns.report
+
+    assign(socket,
+      summary: Insights.summary(report, min_games: max(@summary_min_games, filter.min_games)),
+      tables: tables(report, filter)
+    )
+  end
+
+  defp tables(report, filter) do
+    %{
+      "matchups-table" => visible(report.matchups, filter),
+      "champion-pool-table" => visible(report.champion_pool, filter),
+      "lane-phase-table" => visible(report.lane_phase, filter),
+      "synergies-table" => visible(report.synergies, filter),
+      "duo-partners-table" => visible(report.duo_partners, filter, search: false),
+      "objectives-table" => visible(report.objectives, filter, keep: [:all]),
+      "trend-table" => visible(Enum.reverse(report.trend), filter, search: false)
+    }
+  end
+
+  defp visible(rows, filter, opts \\ []) do
+    {rows, hidden} = Insights.visible_rows(rows, filter, opts)
+    %{rows: rows, hidden: hidden}
+  end
+
+  @impl true
+  def handle_event("filter", params, socket) do
+    filter_params = params |> Insights.parse_filter() |> Insights.filter_params()
+
+    {:noreply,
+     push_patch(socket, to: insights_path(socket.assigns, socket.assigns.tab, filter_params))}
+  end
+
+  def handle_event("toggle_rows", %{"table" => table}, socket) do
+    expanded = socket.assigns.expanded
+
+    expanded =
+      if MapSet.member?(expanded, table),
+        do: MapSet.delete(expanded, table),
+        else: MapSet.put(expanded, table)
+
+    {:noreply, assign(socket, :expanded, expanded)}
+  end
+
   def handle_event("pick", params, socket) do
     enemy = Map.get(params, "enemy", "")
     role = Map.get(params, "role", "")
@@ -84,12 +198,21 @@ defmodule ElixirLolCodeWeb.InsightsLive do
     end
   end
 
-  def handle_event("filter_matchups", params, socket) do
-    {:noreply, assign(socket, :matchup_champion, Map.get(params, "champion", ""))}
+  defp insights_path(assigns, tab, filter_params) do
+    query = if tab == @default_tab, do: filter_params, else: Map.put(filter_params, "tab", tab)
+    base = ~p"/summoners/#{assigns.platform}/#{assigns.slug}/insights"
+
+    if query == %{}, do: base, else: base <> "?" <> URI.encode_query(query)
   end
+
+  defp tab_path_fun(assigns), do: &insights_path(assigns, &1, assigns.filter_params)
+
+  defp table(assigns, id), do: Map.get(assigns.tables, id, %{rows: [], hidden: 0})
 
   @impl true
   def render(assigns) do
+    assigns = assign(assigns, :path_fun, tab_path_fun(assigns))
+
     ~H"""
     <div id="insights-page" class="space-y-6">
       <header class="flex flex-wrap items-end justify-between gap-3">
@@ -126,119 +249,38 @@ defmodule ElixirLolCodeWeb.InsightsLive do
           </div>
         </:failed>
 
-        <.empty_state :if={data.report.games == 0} profile_path={@profile_path} />
+        <.empty_state :if={data.own_champions == []} profile_path={@profile_path} />
 
-        <div :if={data.report.games > 0} id="insights" class="space-y-6">
-          <div class="grid gap-6 lg:grid-cols-3">
-            <.overview report={data.report} />
+        <div :if={data.own_champions != []} id="insights" class="space-y-4">
+          <.filter_bar
+            params={@filter_params}
+            champion_options={Champions.select_options(data.champion_names, data.own_champions)}
+            min_games_options={Insights.min_games_options()}
+          />
+          <.tab_nav active={@tab} path_fun={@path_fun} />
 
-            <.section_card id="pick-helper" title="Pick-Helfer" class="lg:col-span-2">
-              <:subtitle>
-                Gegen wen spielst du in der Lane? Sortiert nach vorsichtiger Winrate.
-              </:subtitle>
-              <form id="pick-form" phx-change="pick" class="mb-4 flex flex-col gap-3 sm:flex-row">
-                <label class="flex-1">
-                  <span class="sr-only">Gegner-Champion</span>
-                  <select
-                    name="enemy"
-                    class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-emerald-500 focus:ring-emerald-500"
-                  >
-                    <option value="">Gegner-Champion wählen…</option>
-                    {Phoenix.HTML.Form.options_for_select(
-                      Champions.select_options(data.champion_names, data.enemies),
-                      @enemy
-                    )}
-                  </select>
-                </label>
-                <label>
-                  <span class="sr-only">Rolle</span>
-                  <select
-                    name="role"
-                    class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-emerald-500 focus:ring-emerald-500 sm:w-44"
-                  >
-                    {Phoenix.HTML.Form.options_for_select(roles(), @role)}
-                  </select>
-                </label>
-              </form>
-              <.async_result :let={rows} assign={@suggestions}>
-                <:loading>
-                  <p class="text-sm text-slate-500">Lade Vorschläge…</p>
-                </:loading>
-                <:failed>
-                  <p class="text-sm text-rose-400">Vorschläge konnten nicht geladen werden.</p>
-                </:failed>
-                <.pick_suggestions
-                  rows={rows}
-                  enemy={Champions.display_name(data.champion_names, @enemy)}
-                />
-              </.async_result>
-            </.section_card>
+          <p
+            :if={@report.games == 0}
+            id="insights-no-games"
+            class="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 text-center text-slate-400"
+          >
+            Keine Spiele für diese Filter. Ändere Champion, Rolle oder Zeitraum.
+          </p>
+
+          <div :if={@report.games > 0} id={"tab-panel-#{@tab}"} class="space-y-4">
+            <.tab_panel
+              tab={@tab}
+              data={data}
+              report={@report}
+              summary={@summary}
+              tables={@tables}
+              expanded={@expanded}
+              path_fun={@path_fun}
+              enemy={@enemy}
+              role={@role}
+              suggestions={@suggestions}
+            />
           </div>
-
-          <.section_card id="matchups" title="Matchups">
-            <:subtitle>Eigener Champion gegen Lane-Gegner; Diffs @15 = du minus Gegner.</:subtitle>
-            <form id="matchup-filter" phx-change="filter_matchups" class="mb-4">
-              <label class="text-sm text-slate-400">
-                Eigener Champion
-                <select
-                  name="champion"
-                  class="ml-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-slate-100 focus:border-emerald-500 focus:ring-emerald-500"
-                >
-                  <option value="">Alle</option>
-                  {Phoenix.HTML.Form.options_for_select(
-                    Champions.select_options(
-                      data.champion_names,
-                      matchup_champions(data.report.matchups)
-                    ),
-                    @matchup_champion
-                  )}
-                </select>
-              </label>
-            </form>
-            <.matchups rows={data.report.matchups} champion={@matchup_champion} />
-          </.section_card>
-
-          <.section_card id="champion-pool" title="Champion-Pool">
-            <.champion_pool rows={data.report.champion_pool} />
-          </.section_card>
-
-          <.section_card id="lane-phase" title="Lane-Phase">
-            <:subtitle>Nur Spiele mit Timeline-Daten; Werte = du minus Lane-Gegner.</:subtitle>
-            <.lane_phase rows={data.report.lane_phase} />
-          </.section_card>
-
-          <.section_card id="synergies" title="Synergien & Duo-Partner">
-            <.synergies synergies={data.report.synergies} duo_partners={data.report.duo_partners} />
-          </.section_card>
-
-          <div class="grid gap-6 lg:grid-cols-3">
-            <.section_card id="game-length" title="Spiellänge">
-              <.game_length rows={data.report.game_length} />
-            </.section_card>
-
-            <.section_card id="time-of-day" title="Tageszeit & Wochentag" class="lg:col-span-2">
-              <:subtitle>
-                Ortszeit deines Browsers. Balken = Winrate, Zahl darunter = Spiele; blasse Balken: wenige Spiele.
-              </:subtitle>
-              <.time_of_day hours={data.report.hours} weekdays={data.report.weekdays} />
-            </.section_card>
-          </div>
-
-          <.section_card id="tilt" title="Tilt & Sessions">
-            <:subtitle>
-              Eine Session endet nach mehr als 30 Minuten Pause zwischen zwei Spielen.
-            </:subtitle>
-            <.tilt tilt={data.report.tilt} sessions={data.report.sessions} />
-          </.section_card>
-
-          <.section_card id="objectives" title="Objectives">
-            <:subtitle>Durchschnitt pro Spiel (eigene Beteiligung).</:subtitle>
-            <.objectives rows={data.report.objectives} />
-          </.section_card>
-
-          <.section_card id="trend" title="Trend pro Patch">
-            <.trend rows={data.report.trend} />
-          </.section_card>
 
           <p class="text-xs text-slate-500">
             * Vorsichtige Winrate: {confidence_help()}
@@ -246,6 +288,163 @@ defmodule ElixirLolCodeWeb.InsightsLive do
         </div>
       </.async_result>
     </div>
+    """
+  end
+
+  defp tab_panel(%{tab: "overview"} = assigns) do
+    ~H"""
+    <div class="grid gap-4 lg:grid-cols-3">
+      <.overview report={@report} />
+
+      <.section_card id="pick-helper" title="Pick-Helfer" class="lg:col-span-2">
+        <:subtitle>
+          Gegen wen spielst du in der Lane? Sortiert nach vorsichtiger Winrate.
+        </:subtitle>
+        <form id="pick-form" phx-change="pick" class="mb-4 flex flex-col gap-3 sm:flex-row">
+          <label class="flex-1">
+            <span class="sr-only">Gegner-Champion</span>
+            <select
+              name="enemy"
+              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-emerald-500 focus:ring-emerald-500"
+            >
+              <option value="">Gegner-Champion wählen…</option>
+              {Phoenix.HTML.Form.options_for_select(
+                Champions.select_options(@data.champion_names, @data.enemies),
+                @enemy
+              )}
+            </select>
+          </label>
+          <label>
+            <span class="sr-only">Rolle</span>
+            <select
+              name="role"
+              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-emerald-500 focus:ring-emerald-500 sm:w-44"
+            >
+              {Phoenix.HTML.Form.options_for_select(roles(), @role)}
+            </select>
+          </label>
+        </form>
+        <.async_result :let={rows} assign={@suggestions}>
+          <:loading>
+            <p class="text-sm text-slate-500">Lade Vorschläge…</p>
+          </:loading>
+          <:failed>
+            <p class="text-sm text-rose-400">Vorschläge konnten nicht geladen werden.</p>
+          </:failed>
+          <.pick_suggestions
+            rows={rows}
+            enemy={Champions.display_name(@data.champion_names, @enemy)}
+          />
+        </.async_result>
+      </.section_card>
+    </div>
+
+    <.summary_tiles summary={@summary} path_fun={@path_fun} />
+    """
+  end
+
+  defp tab_panel(%{tab: "matchups"} = assigns) do
+    assigns = assign(assigns, :t, table(assigns, "matchups-table"))
+
+    ~H"""
+    <.collapsible id="matchups" title="Matchups" summary={@summary.matchups}>
+      <:subtitle>Eigener Champion gegen Lane-Gegner; Diffs @15 = du minus Gegner.</:subtitle>
+      <.matchups rows={@t.rows} hidden={@t.hidden} expanded={"matchups-table" in @expanded} />
+    </.collapsible>
+    """
+  end
+
+  defp tab_panel(%{tab: "champions"} = assigns) do
+    assigns = assign(assigns, :t, table(assigns, "champion-pool-table"))
+
+    ~H"""
+    <.collapsible id="champion-pool" title="Champion-Pool" summary={@summary.champion_pool}>
+      <.champion_pool
+        rows={@t.rows}
+        hidden={@t.hidden}
+        expanded={"champion-pool-table" in @expanded}
+      />
+    </.collapsible>
+    """
+  end
+
+  defp tab_panel(%{tab: "lane"} = assigns) do
+    assigns = assign(assigns, :t, table(assigns, "lane-phase-table"))
+
+    ~H"""
+    <.collapsible id="lane-phase" title="Lane-Phase" summary={@summary.lane_phase}>
+      <:subtitle>Nur Spiele mit Timeline-Daten; Werte = du minus Lane-Gegner.</:subtitle>
+      <.lane_phase rows={@t.rows} hidden={@t.hidden} expanded={"lane-phase-table" in @expanded} />
+    </.collapsible>
+    """
+  end
+
+  defp tab_panel(%{tab: "team"} = assigns) do
+    assigns =
+      assign(assigns,
+        syn: table(assigns, "synergies-table"),
+        duo: table(assigns, "duo-partners-table")
+      )
+
+    ~H"""
+    <.collapsible id="synergies" title="Synergien & Duo-Partner" summary={@summary.team}>
+      <.synergies
+        synergies={@syn.rows}
+        synergies_hidden={@syn.hidden}
+        duo_partners={@duo.rows}
+        duo_hidden={@duo.hidden}
+        expanded={MapSet.to_list(@expanded)}
+      />
+    </.collapsible>
+    """
+  end
+
+  defp tab_panel(%{tab: "habits"} = assigns) do
+    ~H"""
+    <.collapsible id="tilt" title="Tilt & Sessions" summary={@summary.tilt}>
+      <:subtitle>
+        Eine Session endet nach mehr als 30 Minuten Pause zwischen zwei Spielen.
+      </:subtitle>
+      <.tilt tilt={@report.tilt} sessions={@report.sessions} />
+    </.collapsible>
+
+    <.collapsible id="time-of-day" title="Tageszeit & Wochentag" summary={@summary.time_of_day}>
+      <:subtitle>
+        Ortszeit deines Browsers. Balken = Winrate, Zahl darunter = Spiele; blasse Balken: wenige Spiele.
+      </:subtitle>
+      <.time_of_day hours={@report.hours} weekdays={@report.weekdays} />
+    </.collapsible>
+
+    <.collapsible id="game-length" title="Spiellänge" summary={@summary.game_length}>
+      <.game_length rows={@report.game_length} />
+    </.collapsible>
+    """
+  end
+
+  defp tab_panel(%{tab: "objectives"} = assigns) do
+    assigns = assign(assigns, :t, table(assigns, "objectives-table"))
+
+    ~H"""
+    <.collapsible id="objectives" title="Objectives" summary={@summary.objectives}>
+      <:subtitle>Durchschnitt pro Spiel (eigene Beteiligung).</:subtitle>
+      <.objectives rows={@t.rows} hidden={@t.hidden} expanded={"objectives-table" in @expanded} />
+    </.collapsible>
+    """
+  end
+
+  defp tab_panel(%{tab: "patches"} = assigns) do
+    assigns = assign(assigns, :t, table(assigns, "trend-table"))
+
+    ~H"""
+    <.collapsible id="trend" title="Trend pro Patch" summary={@summary.trend}>
+      <:subtitle>Diagramm chronologisch, Tabelle mit dem neuesten Patch zuerst.</:subtitle>
+      <.trend
+        rows={@report.trend}
+        table_rows={@t.rows}
+        hidden={@t.hidden}
+        expanded={"trend-table" in @expanded}
+      />
+    </.collapsible>
     """
   end
 

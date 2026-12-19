@@ -50,19 +50,50 @@ defmodule ElixirLolCodeWeb.InsightsComponentsTest do
     assert render_component(&C.lane_phase/1, rows: []) =~ "Keine Spiele mit Timeline-Daten"
   end
 
-  test "matchups can be filtered by own champion" do
+  test "matchups show diffs" do
     rows = [
-      row({"Ahri", "Zed"}, "Ahri vs. Zed", metrics: %{avg_gold_diff_at_15: 250.5, kda: 3.2}),
-      row({"Syndra", "Zed"}, "Syndra vs. Zed")
+      row({"Ahri", "Zed"}, "Ahri vs. Zed", metrics: %{avg_gold_diff_at_15: 250.5, kda: 3.2})
     ]
 
-    html = render_component(&C.matchups/1, rows: rows, champion: "Ahri")
+    html = render_component(&C.matchups/1, rows: rows)
     assert html =~ "Ahri vs. Zed"
     assert html =~ "+250,5"
-    refute html =~ "Syndra vs. Zed"
+  end
 
-    assert render_component(&C.matchups/1, rows: rows, champion: nil) =~ "Syndra vs. Zed"
-    assert C.matchup_champions(rows) == ["Ahri", "Syndra"]
+  test "rows_table shows the top 10 and a toggle, plus the hidden hint" do
+    rows = for n <- 1..13, do: row("C#{n}", "Champ #{n}", games: 20 - n)
+
+    html = render_component(&C.champion_pool/1, rows: rows, hidden: 2)
+    doc = LazyHTML.from_fragment(html)
+
+    assert doc |> LazyHTML.query("#champion-pool-table tbody tr") |> Enum.count() == 10
+
+    assert doc |> LazyHTML.query("#champion-pool-table-toggle") |> LazyHTML.text() =~
+             "+3 weitere anzeigen"
+
+    assert html =~ "2 Zeilen mit weniger Spielen ausgeblendet"
+
+    html = render_component(&C.champion_pool/1, rows: rows, expanded: true)
+    doc = LazyHTML.from_fragment(html)
+    assert doc |> LazyHTML.query("#champion-pool-table tbody tr") |> Enum.count() == 13
+    assert html =~ "Weniger anzeigen"
+
+    refute render_component(&C.champion_pool/1, rows: Enum.take(rows, 3)) =~ "anzeigen"
+  end
+
+  test "collapsible shows title and summary" do
+    html =
+      render_component(&C.collapsible/1,
+        id: "tilt",
+        title: "Tilt & Sessions",
+        summary: %{tone: :negative, text: "Tilt: nach 2 Niederlagen nur 41 %"},
+        inner_block: [%{inner_block: fn _, _ -> "Inhalt" end}]
+      )
+
+    assert html =~ "<details"
+    assert html =~ "Tilt &amp; Sessions"
+    assert html =~ "Tilt: nach 2 Niederlagen nur 41 %"
+    assert html =~ "text-rose-300"
   end
 
   test "pick suggestions are ranked and show metrics" do
