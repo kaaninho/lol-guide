@@ -492,6 +492,8 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
   attr :rows, :list, required: true
   attr :hidden, :integer, default: 0
   attr :expanded, :boolean, default: false
+  attr :notes, :map, default: %{}, doc: "`%{{champion, opponent} => text}` eigener Notizen"
+  attr :notes_path, :string, default: nil, doc: "Notizseite; `nil` = keine Notiz-Spalte"
 
   def matchups(assigns) do
     ~H"""
@@ -506,9 +508,45 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
       <:col :let={row} label="KDA">{num(row.metrics[:kda])}</:col>
       <:col :let={row} label="Gold@15">{signed(row.metrics[:avg_gold_diff_at_15])}</:col>
       <:col :let={row} label="CS@15">{signed(row.metrics[:avg_cs_diff_at_15])}</:col>
+      <:col :let={row} :if={@notes_path} label="Notiz">
+        <.matchup_note_link row={row} notes={@notes} notes_path={@notes_path} />
+      </:col>
     </.rows_table>
     """
   end
+
+  attr :row, :map, required: true
+  attr :notes, :map, required: true
+  attr :notes_path, :string, required: true
+
+  # Icon mit Tooltip (Notiztext) bzw. „+“ → Notizseite mit vorausgewähltem Matchup.
+  defp matchup_note_link(%{row: %{key: {champion, opponent}}} = assigns) do
+    assigns =
+      assign(assigns,
+        text: Map.get(assigns.notes, {champion, opponent}),
+        href:
+          assigns.notes_path <> "?" <> URI.encode_query(champion: champion, opponent: opponent)
+      )
+
+    ~H"""
+    <.link
+      navigate={@href}
+      class={[
+        "matchup-note inline-flex",
+        if(@text,
+          do: "text-amber-300 hover:text-amber-200",
+          else: "text-slate-600 hover:text-slate-300"
+        )
+      ]}
+      title={@text || "Notiz anlegen"}
+      data-has-note={to_string(@text != nil)}
+    >
+      <span class={[if(@text, do: "hero-document-text", else: "hero-plus"), "h-4 w-4"]} />
+    </.link>
+    """
+  end
+
+  defp matchup_note_link(assigns), do: ~H""
 
   attr :rows, :list, required: true
   attr :hidden, :integer, default: 0

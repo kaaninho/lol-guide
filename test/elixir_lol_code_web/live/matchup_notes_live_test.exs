@@ -196,6 +196,36 @@ defmodule ElixirLolCodeWeb.MatchupNotesLiveTest do
     end
   end
 
+  describe "insights matchup rows" do
+    test "note icon with tooltip, otherwise a link to create one", %{conn: conn} do
+      import ElixirLolCode.InsightsUiFixtures
+
+      MatchStoreMemory.put_games([
+        player_game(1, champion_name: "Ahri", opponent_champion_name: "Zed"),
+        player_game(2, champion_name: "Lux", opponent_champion_name: "Zed")
+      ])
+
+      notes([{"Ahri", "Zed", "Käfig abwarten"}])
+
+      {:ok, view, _html} =
+        live(conn, "/summoners/euw1/Faker Fan-EUW/insights?tab=matchups&min=1")
+
+      render_async(view, 2_000)
+
+      assert has_element?(
+               view,
+               ~s|#matchups-table a.matchup-note[data-has-note="true"][title="Käfig abwarten"]| <>
+                 ~s|[href="/summoners/euw1/Faker%20Fan-EUW/notes?champion=Ahri&opponent=Zed"]|
+             )
+
+      assert has_element?(
+               view,
+               ~s|#matchups-table a.matchup-note[data-has-note="false"][title="Notiz anlegen"]| <>
+                 ~s|[href$="notes?champion=Lux&opponent=Zed"]|
+             )
+    end
+  end
+
   defp position(html, text) do
     {index, _} = :binary.match(html, text)
     index
