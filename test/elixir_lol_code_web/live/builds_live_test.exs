@@ -3,7 +3,8 @@ defmodule ElixirLolCodeWeb.BuildsLiveTest do
 
   import Phoenix.LiveViewTest
 
-  alias ElixirLolCode.Adapters.{BuildStoreMemory, MatchStoreMemory}
+  alias ElixirLolCode.Adapters.{BuildStoreMemory, MatchStoreMemory, MetaStoreMemory}
+  alias ElixirLolCode.{Meta, MetaFixtures}
   alias ElixirLolCode.Matches.Core, as: MatchesCore
   alias ElixirLolCode.StaticData
 
@@ -14,7 +15,14 @@ defmodule ElixirLolCodeWeb.BuildsLiveTest do
     MatchStoreMemory.reset()
     BuildStoreMemory.reset()
     StaticData.clear_cache()
-    on_exit(&StaticData.clear_cache/0)
+    MetaStoreMemory.reset()
+    Meta.clear_cache()
+
+    on_exit(fn ->
+      StaticData.clear_cache()
+      MetaStoreMemory.reset()
+      Meta.clear_cache()
+    end)
   end
 
   defp fixture(name), do: @fixtures |> Path.join(name) |> File.read!() |> Jason.decode!()
@@ -45,6 +53,37 @@ defmodule ElixirLolCodeWeb.BuildsLiveTest do
       store_fixture_match(1)
       store_fixture_match(2)
       :ok
+    end
+
+    test "meta column and most common meta choices", %{conn: conn} do
+      MetaFixtures.fill_summary(2)
+
+      MetaFixtures.ingest_rows([
+        MetaFixtures.build_stat("Ahri", "MIDDLE", :core, "4645-3157-3089", 150, 80),
+        MetaFixtures.build_stat("Ahri", "MIDDLE", :core, "6655-4645-3089", 450, 240),
+        MetaFixtures.build_stat("Ahri", "MIDDLE", :keystone, "8112", 600, 312)
+      ])
+
+      {:ok, view, _html} = live(conn, @path)
+      render_async(view, 2_000)
+
+      assert has_element?(view, "#builds-meta-note", "Rolle Mid")
+      assert has_element?(view, "#item-cores-table th", "Meta")
+      assert has_element?(view, "#item-cores-table .meta-cell", "53,3 % · 25,0 %")
+      assert has_element?(view, "#keystones-table .meta-cell", "52,0 % · 100,0 %")
+      assert has_element?(view, "#item-cores-meta", "75,0 % Anteil")
+      assert has_element?(view, "#item-cores-meta", "Meta Silber/Gold · Patch 16.24 · 600 Spiele")
+      refute has_element?(view, "#rune-trees-table th", "Meta")
+    end
+
+    test "without meta data there is no meta column", %{conn: conn} do
+      {:ok, view, _html} = live(conn, @path)
+      render_async(view, 2_000)
+
+      assert has_element?(view, "#item-cores-table")
+      refute has_element?(view, "#item-cores-table th", "Meta")
+      refute has_element?(view, "#item-cores-meta")
+      refute has_element?(view, "#builds-meta-note")
     end
 
     test "derives the builds and shows the tables with icons", %{conn: conn} do

@@ -7,12 +7,15 @@ defmodule ElixirLolCode.Builds.Core do
      `ITEM_UNDO`, `SKILL_LEVEL_UP`) → `Builds.PlayerBuild`. Remakes werden nicht abgeleitet.
   2. Auswertung: `PlayerBuild`s eines Champions (optional gegen einen Gegner-Champion)
      → `Builds.Analysis` mit `Insights.Row`s.
+  3. Meta-Vergleich: `Meta.BuildsView` (Silber/Gold) → dieselben Abschnitte als
+     `Insights.Row`s plus Nachschlage-Map je Key (`meta_sections/2`).
   """
 
   alias ElixirLolCode.Builds.{Analysis, PlayerBuild}
   alias ElixirLolCode.Insights.Core, as: InsightsCore
   alias ElixirLolCode.Insights.Row
   alias ElixirLolCode.Matches.PlayerGame
+  alias ElixirLolCode.Meta.{BuildRow, BuildsView}
 
   @skill_keys %{1 => "Q", 2 => "W", 3 => "E", 4 => "R"}
   @basic_skills ["Q", "W", "E"]
@@ -352,6 +355,86 @@ defmodule ElixirLolCode.Builds.Core do
           end,
           &Enum.join(&1, " > ")
         )
+    }
+  end
+
+  @doc "Häufigste Rolle (`team_position`) eines eigenen Champions oder `nil`."
+  @spec main_role([PlayerBuild.t()], String.t()) :: String.t() | nil
+  def main_role(builds, champion) do
+    builds
+    |> Enum.filter(&(&1.champion_name == champion))
+    |> count_by(& &1.team_position)
+    |> case do
+      [{role, _games} | _] -> role
+      [] -> nil
+    end
+  end
+
+  @doc """
+  Meta-Builds (`Meta.BuildsView`) in den Abschnitten der Analyse, `nil` ohne Meta-Daten:
+  `%{role, item_cores, first_items, keystones, summoner_spells, skill_orders}`, je Abschnitt
+  `%{rows, by_key, source, vs_opponent?}`. `rows` sind `Insights.Row`s (häufigste zuerst,
+  `metrics.share` = Anteil in Prozent), `by_key` dieselben Rows je Key für den Vergleich mit
+  eigenen Zeilen. Item-Kerne und Keystones stammen aus den Spielen gegen den gewählten
+  Gegner, wenn es dort genug gibt (`vs_opponent?`), sonst aus allen Spielen.
+  Optionen: `items`, `runes`, `spells` (Kataloge für die Namen).
+  """
+  @spec meta_sections(BuildsView.t() | nil, keyword()) :: map() | nil
+  def meta_sections(nil, _opts), do: nil
+
+  def meta_sections(%BuildsView{} = view, opts) do
+    items = Keyword.get(opts, :items, %{})
+    runes = Keyword.get(opts, :runes, %{})
+    spells = Keyword.get(opts, :spells, %{})
+
+    %{
+      role: view.role,
+      item_cores:
+        meta_section(
+          view,
+          :core,
+          true,
+          &Enum.map_join(&1, " → ", fn id -> item_name(items, id) end)
+        ),
+      first_items: meta_section(view, :first_item, false, &item_name(items, &1)),
+      keystones: meta_section(view, :keystone, true, &rune_name(runes, &1)),
+      summoner_spells:
+        meta_section(
+          view,
+          :spells,
+          false,
+          &Enum.map_join(&1, " + ", fn id -> spell_name(spells, id) end)
+        ),
+      skill_orders: meta_section(view, :skill_order, false, &Enum.join(&1, " > "))
+    }
+  end
+
+  defp meta_section(view, kind, per_opponent?, label_fun) do
+    {rows, source, vs?} =
+      case view do
+        %{opponent_source: %{low_sample?: false} = source, vs_opponent: %{^kind => rows}}
+        when per_opponent? ->
+          {rows, source, true}
+
+        _ ->
+          {Map.get(view.rows, kind, []), view.source, false}
+      end
+
+    rows = Enum.map(rows, &meta_row(&1, label_fun))
+    %{rows: rows, by_key: Map.new(rows, &{&1.key, &1}), source: source, vs_opponent?: vs?}
+  end
+
+  defp meta_row(%BuildRow{} = row, label_fun) do
+    %Row{
+      key: row.key,
+      label: label_fun.(row.key),
+      games: row.games,
+      wins: row.wins,
+      losses: row.games - row.wins,
+      win_rate: row.win_rate || 0.0,
+      confidence: Float.round(InsightsCore.wilson_lower_bound(row.wins, row.games) * 100, 1),
+      low_sample: row.low_sample,
+      metrics: %{share: row.share}
     }
   end
 

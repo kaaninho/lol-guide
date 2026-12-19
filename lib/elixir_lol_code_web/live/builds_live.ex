@@ -10,6 +10,7 @@ defmodule ElixirLolCodeWeb.BuildsLive do
     only: [section_card: 1, pct: 1, confidence_help: 0]
 
   import ElixirLolCodeWeb.BuildsComponents
+  import ElixirLolCodeWeb.MetaComponents, only: [role_label: 1]
 
   alias ElixirLolCode.{Builds, Champions, Insights}
   alias ElixirLolCodeWeb.{DDragon, SummonerPath}
@@ -205,6 +206,11 @@ defmodule ElixirLolCodeWeb.BuildsLive do
               )} Winrate), davon {result.analysis.timeline_games} mit Timeline-Daten (Basis für Items und Skills).
             </p>
 
+            <p :if={result.meta} id="builds-meta-note" class="text-xs text-sky-300/80">
+              Spalte „Meta“ und blaue Kästen: dieselbe Wahl in Silber/Gold-Spielen
+              (Winrate · Anteil), Rolle {role_label(result.meta.role)}.
+            </p>
+
             <div class="grid gap-6 lg:grid-cols-2">
               <.section_card id="item-cores" title="Item-Kerne" class="lg:col-span-2">
                 <:subtitle>Die ersten drei fertigen Items in Kaufreihenfolge.</:subtitle>
@@ -215,6 +221,14 @@ defmodule ElixirLolCodeWeb.BuildsLive do
                   static={result.static}
                   label="Kern"
                   empty="Noch keine Spiele mit drei fertigen Items."
+                  meta={result.meta && result.meta.item_cores}
+                />
+                <.meta_list
+                  id="item-cores-meta"
+                  meta={result.meta && result.meta.item_cores}
+                  kind={:item_core}
+                  static={result.static}
+                  opponent={opponent_name(data.champion_names, result.analysis.opponent)}
                 />
               </.section_card>
 
@@ -225,6 +239,14 @@ defmodule ElixirLolCodeWeb.BuildsLive do
                   kind={:item}
                   static={result.static}
                   label="Item"
+                  meta={result.meta && result.meta.first_items}
+                />
+                <.meta_list
+                  id="first-items-meta"
+                  meta={result.meta && result.meta.first_items}
+                  kind={:item}
+                  static={result.static}
+                  opponent={opponent_name(data.champion_names, result.analysis.opponent)}
                 />
               </.section_card>
 
@@ -235,6 +257,14 @@ defmodule ElixirLolCodeWeb.BuildsLive do
                   kind={:keystone}
                   static={result.static}
                   label="Keystone"
+                  meta={result.meta && result.meta.keystones}
+                />
+                <.meta_list
+                  id="keystones-meta"
+                  meta={result.meta && result.meta.keystones}
+                  kind={:keystone}
+                  static={result.static}
+                  opponent={opponent_name(data.champion_names, result.analysis.opponent)}
                 />
               </.section_card>
 
@@ -255,6 +285,14 @@ defmodule ElixirLolCodeWeb.BuildsLive do
                   kind={:spells}
                   static={result.static}
                   label="Zauber"
+                  meta={result.meta && result.meta.summoner_spells}
+                />
+                <.meta_list
+                  id="summoner-spells-meta"
+                  meta={result.meta && result.meta.summoner_spells}
+                  kind={:spells}
+                  static={result.static}
+                  opponent={opponent_name(data.champion_names, result.analysis.opponent)}
                 />
               </.section_card>
 
@@ -266,6 +304,14 @@ defmodule ElixirLolCodeWeb.BuildsLive do
                   kind={:skills}
                   static={result.static}
                   label="Max-Reihenfolge"
+                  meta={result.meta && result.meta.skill_orders}
+                />
+                <.meta_list
+                  id="skill-orders-meta"
+                  meta={result.meta && result.meta.skill_orders}
+                  kind={:skills}
+                  static={result.static}
+                  opponent={opponent_name(data.champion_names, result.analysis.opponent)}
                 />
               </.section_card>
             </div>
@@ -277,6 +323,9 @@ defmodule ElixirLolCodeWeb.BuildsLive do
     </div>
     """
   end
+
+  defp opponent_name(_names, nil), do: nil
+  defp opponent_name(names, id), do: Champions.display_name(names, id)
 
   defp options(names, counted) do
     for {id, games} <- counted, do: {"#{Champions.display_name(names, id)} (#{games})", id}

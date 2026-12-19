@@ -22,7 +22,9 @@ defmodule ElixirLolCodeWeb.MetaComponents do
   @doc "Rollen als `{Label, team_position}` in Anzeigereihenfolge."
   def roles, do: @roles
 
-  @doc "Anzeigename einer Rolle."
+  @doc "Anzeigename einer Rolle (`nil` → „–“)."
+  def role_label(nil), do: "–"
+
   def role_label(role) do
     Enum.find_value(@roles, role, fn {label, value} -> if value == role, do: label end)
   end
