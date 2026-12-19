@@ -50,7 +50,7 @@ defmodule ElixirLolCode.PickHelper.Core do
   alias ElixirLolCode.Matches.PlayerGame
   alias ElixirLolCode.Meta.Blend.Core, as: Blend
   alias ElixirLolCode.Meta.MatchupView
-  alias ElixirLolCode.PickHelper.{Counter, Pick, Result}
+  alias ElixirLolCode.PickHelper.{Counter, Pick, Reasons, Result}
 
   # Ersatz-Meta-Wert für den Rang ohne Meta-Daten (Prozent).
   @prior 50.0
@@ -232,33 +232,39 @@ defmodule ElixirLolCode.PickHelper.Core do
 
   - `games`: eigene Spiele, `opponent`, `role`, `role_source`
   - `meta_matchups`: alle Meta-Duelle gegen `opponent` in `role` (`Meta.matchups_against/2`)
+  - `names`: `%{id => Anzeigename}` für die Begründungen (`PickHelper.Reasons`)
   """
   @spec build(%{
           required(:games) => games(),
           required(:opponent) => String.t(),
           required(:role) => String.t() | nil,
           optional(:role_source) => Result.role_source(),
-          optional(:meta_matchups) => [MatchupView.t()]
+          optional(:meta_matchups) => [MatchupView.t()],
+          optional(:names) => Reasons.names()
         }) :: Result.t()
   def build(%{role: nil} = input),
     do: %Result{opponent: input.opponent, role: nil, role_source: nil}
 
   def build(%{games: games, opponent: opponent, role: role} = input) do
     meta_matchups = Map.get(input, :meta_matchups, [])
+    names = Map.get(input, :names, %{})
 
     %Result{
       opponent: opponent,
       role: role,
       role_source: Map.get(input, :role_source),
-      picks: picks(games, opponent, role, meta_matchups),
-      counters: counters(games, opponent, role, meta_matchups),
+      picks: picks(games, opponent, role, meta_matchups, names),
+      counters: counters(games, opponent, role, meta_matchups, names),
       meta?: meta_matchups != []
     }
   end
 
-  @doc "„Aus deinem Pool“: Champions mit ≥ 1 eigenen Spiel in `role`, bester Score zuerst."
-  @spec picks(games(), String.t(), String.t(), [MatchupView.t()]) :: [Pick.t()]
-  def picks(games, opponent, role, meta_matchups) do
+  @doc """
+  „Aus deinem Pool“: Champions mit ≥ 1 eigenen Spiel in `role`, bester Score zuerst, je mit
+  Begründung (`Reasons.for_pick/3`, Namen aus `names`).
+  """
+  @spec picks(games(), String.t(), String.t(), [MatchupView.t()], Reasons.names()) :: [Pick.t()]
+  def picks(games, opponent, role, meta_matchups, names \\ %{}) do
     in_role = games |> playable() |> Enum.filter(&(&1.team_position == role))
     baseline = baseline(in_role, role)
     meta = Map.new(meta_matchups, &{key(&1.champion), &1})
@@ -268,7 +274,7 @@ defmodule ElixirLolCode.PickHelper.Core do
     |> Enum.group_by(&key(&1.champion_name))
     |> Enum.reject(fn {k, _} -> k == key(opponent) end)
     |> Enum.map(fn {k, [first | _] = list} ->
-      pick(%{
+      %{
         champion: first.champion_name,
         opponent: opponent,
         role: role,
@@ -276,18 +282,26 @@ defmodule ElixirLolCode.PickHelper.Core do
         champion_record: record(list),
         baseline: baseline,
         meta: Map.get(meta, k)
-      })
+      }
+      |> pick()
+      |> with_reasons(Reasons.lane(list, first.champion_name, opponent, role), names)
     end)
     |> Enum.sort_by(&{-&1.score, -&1.champion_games, &1.champion})
     |> Enum.take(@pool_limit)
   end
 
+  @doc "Setzt die Begründung eines Pool-Vorschlags (`Reasons.for_pick/3`)."
+  @spec with_reasons(Pick.t(), Reasons.lane() | nil, Reasons.names()) :: Pick.t()
+  def with_reasons(%Pick{} = pick, lane, names \\ %{}),
+    do: %{pick | reasons: Reasons.for_pick(pick, lane, names)}
+
   @doc """
   „Starke Konter, die du (fast) nie spielst“ (Schwellen siehe Moduldoku): aus den
   Meta-Duellen gegen `opponent` in `role`, beste vorsichtige Meta-Winrate zuerst.
   """
-  @spec counters(games(), String.t(), String.t(), [MatchupView.t()]) :: [Counter.t()]
-  def counters(games, opponent, role, meta_matchups) do
+  @spec counters(games(), String.t(), String.t(), [MatchupView.t()], Reasons.names()) ::
+          [Counter.t()]
+  def counters(games, opponent, role, meta_matchups, names \\ %{}) do
     own =
       games
       |> playable()
@@ -300,25 +314,32 @@ defmodule ElixirLolCode.PickHelper.Core do
       &(is_number(&1.win_rate) and &1.games >= @counter_min_games and
           &1.win_rate >= @counter_min_win_rate and not same?(&1.champion, opponent))
     )
-    |> Enum.map(fn view ->
-      {own_wins, own_games} = Map.get(own, key(view.champion), {0, 0})
-
-      %Counter{
-        champion: view.champion,
-        opponent: opponent,
-        role: role,
-        meta_win_rate: view.win_rate * 1.0,
-        meta_wins: view.wins,
-        meta_games: view.games,
-        meta_source: view.source,
-        own_wins: own_wins,
-        own_games: own_games,
-        score: Blend.win_rate(view.wins, view.games, @prior, 0).value
-      }
-    end)
+    |> Enum.map(&counter(&1, opponent, role, Map.get(own, key(&1.champion), {0, 0})))
     |> Enum.filter(&(&1.own_games <= @counter_max_own_games))
     |> Enum.sort_by(&{-&1.score, -&1.meta_games, &1.champion})
     |> Enum.take(@counter_limit)
+    |> Enum.map(&%{&1 | reasons: Reasons.for_counter(&1, names)})
+  end
+
+  @doc """
+  Ein Meta-Duell (`MatchupView` mit Winrate) als `Counter` gegen `opponent` in `role`, mit
+  der eigenen Bilanz `{siege, spiele}` des Champions in der Rolle (ohne Schwellen und ohne
+  Begründung).
+  """
+  @spec counter(MatchupView.t(), String.t(), String.t() | nil, win_record()) :: Counter.t()
+  def counter(%MatchupView{} = view, opponent, role, {own_wins, own_games}) do
+    %Counter{
+      champion: view.champion,
+      opponent: opponent,
+      role: role,
+      meta_win_rate: view.win_rate * 1.0,
+      meta_wins: view.wins,
+      meta_games: view.games,
+      meta_source: view.source,
+      own_wins: own_wins,
+      own_games: own_games,
+      score: Blend.win_rate(view.wins, view.games, @prior, 0).value
+    }
   end
 
   # ---------------------------------------------------------------------------

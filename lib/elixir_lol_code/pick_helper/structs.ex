@@ -14,6 +14,8 @@ defmodule ElixirLolCode.PickHelper.Pick do
   - `baseline`: eigene Winrate in der Rolle über alle Champions (Prozent, `nil` ohne Spiele)
   - `comfort`: Comfort-Zuschlag in Prozentpunkten (geschrumpft, gedeckelt)
   - `score`: Endwert in Prozent (Rang-Wert; ohne Meta mit 50 % als Ersatz gemischt)
+  - `reasons`: 1–3 kurze deutsche Sätze, wichtigster zuerst (`PickHelper.Reasons`); leer,
+    wenn nur `PickHelper.Core.pick/1` gerechnet wurde
   """
   @enforce_keys [:champion, :opponent, :score]
   defstruct [
@@ -32,7 +34,8 @@ defmodule ElixirLolCode.PickHelper.Pick do
     meta_weight: 0.0,
     champion_wins: 0,
     champion_games: 0,
-    comfort: 0.0
+    comfort: 0.0,
+    reasons: []
   ]
 
   @type t :: %__MODULE__{
@@ -51,7 +54,8 @@ defmodule ElixirLolCode.PickHelper.Pick do
           champion_games: non_neg_integer(),
           baseline: float() | nil,
           comfort: float(),
-          score: float()
+          score: float(),
+          reasons: [String.t()]
         }
 end
 
@@ -64,6 +68,7 @@ defmodule ElixirLolCode.PickHelper.Counter do
   - `meta_win_rate`/`meta_wins`/`meta_games`/`meta_source`: Meta-Duell (Silber/Gold)
   - `own_wins`/`own_games`: eigene Spiele mit `champion` in der Rolle (alle Gegner)
   - `score`: vorsichtige Meta-Winrate (Richtung 50 % geschrumpft, k = 20) – Rang-Wert
+  - `reasons`: kurze deutsche Begründung (`PickHelper.Reasons.for_counter/2`)
   """
   @enforce_keys [:champion, :opponent, :role, :meta_win_rate, :meta_games, :score]
   defstruct [
@@ -76,7 +81,8 @@ defmodule ElixirLolCode.PickHelper.Counter do
     meta_wins: 0,
     meta_games: 0,
     own_wins: 0,
-    own_games: 0
+    own_games: 0,
+    reasons: []
   ]
 
   @type t :: %__MODULE__{
@@ -89,7 +95,8 @@ defmodule ElixirLolCode.PickHelper.Counter do
           meta_source: ElixirLolCode.Meta.Source.t() | nil,
           own_wins: non_neg_integer(),
           own_games: non_neg_integer(),
-          score: float()
+          score: float(),
+          reasons: [String.t()]
         }
 end
 

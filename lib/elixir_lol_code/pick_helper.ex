@@ -8,7 +8,7 @@ defmodule ElixirLolCode.PickHelper do
   Meta-Werte aus `Meta` (Cache/SQLite).
   """
 
-  alias ElixirLolCode.Meta
+  alias ElixirLolCode.{Champions, Meta}
   alias ElixirLolCode.PickHelper.{Core, Result}
   alias ElixirLolCode.Ports.MatchStore
 
@@ -36,7 +36,8 @@ defmodule ElixirLolCode.PickHelper do
       opponent: opponent,
       role: role,
       role_source: role_source,
-      meta_matchups: Meta.matchups_against(opponent, role)
+      meta_matchups: Meta.matchups_against(opponent, role),
+      names: Champions.names()
     })
   end
 
