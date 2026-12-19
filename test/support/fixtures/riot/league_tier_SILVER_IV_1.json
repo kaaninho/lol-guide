@@ -1,0 +1,6 @@
+[
+  {"leagueId": "l-s4", "queueType": "RANKED_SOLO_5x5", "tier": "SILVER", "rank": "IV", "summonerId": "enc-1", "puuid": "PUUID-LADDER-1", "leaguePoints": 34, "wins": 40, "losses": 38, "veteran": false, "inactive": false, "freshBlood": false, "hotStreak": false},
+  {"leagueId": "l-s4", "queueType": "RANKED_SOLO_5x5", "tier": "SILVER", "rank": "IV", "summonerId": "enc-2", "puuid": "PUUID-LADDER-2", "leaguePoints": 0, "wins": 12, "losses": 15, "veteran": false, "inactive": false, "freshBlood": true, "hotStreak": false},
+  {"leagueId": "l-s4", "queueType": "RANKED_SOLO_5x5", "tier": "SILVER", "rank": "IV", "summonerId": "enc-3", "puuid": "PUUID-LADDER-INACTIVE", "leaguePoints": 75, "wins": 90, "losses": 92, "veteran": true, "inactive": true, "freshBlood": false, "hotStreak": false},
+  {"leagueId": "l-s4", "queueType": "RANKED_SOLO_5x5", "tier": "SILVER", "rank": "IV", "summonerId": "enc-4", "leaguePoints": 50, "wins": 20, "losses": 20, "veteran": false, "inactive": false, "freshBlood": false, "hotStreak": false}
+]

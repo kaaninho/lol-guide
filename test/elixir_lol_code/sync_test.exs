@@ -28,6 +28,10 @@ defmodule ElixirLolCode.SyncTest do
     @impl true
     def league_entries_by_puuid(p, pl), do: RiotFake.league_entries_by_puuid(p, pl)
     @impl true
+    def league_entries_by_tier(pl, t, d, page),
+      do: RiotFake.league_entries_by_tier(pl, t, d, page)
+
+    @impl true
     def match_ids_by_puuid(p, r, c), do: RiotFake.match_ids_by_puuid(p, r, c)
 
     @impl true

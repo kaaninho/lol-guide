@@ -29,6 +29,20 @@ defmodule ElixirLolCode.Ports.RiotApi do
   @callback league_entries_by_puuid(puuid :: String.t(), platform :: String.t()) ::
               result([map()])
 
+  @doc """
+  league-v4 Einträge einer Liga-Stufe (Solo/Duo), seitenweise:
+  `/lol/league/v4/entries/RANKED_SOLO_5x5/{tier}/{division}?page={page}` (Plattform).
+  `tier` z. B. `"SILVER"`, `division` `"I"`..`"IV"`, `page` ab 1. Hinter der letzten
+  Seite liefert Riot eine leere Liste. Einträge u. a. mit `puuid`, `tier`, `rank`,
+  `leaguePoints`, `wins`, `losses`, `inactive`.
+  """
+  @callback league_entries_by_tier(
+              platform :: String.t(),
+              tier :: String.t(),
+              division :: String.t(),
+              page :: pos_integer()
+            ) :: result([map()])
+
   @callback match_ids_by_puuid(puuid :: String.t(), region :: String.t(), count :: pos_integer()) ::
               result([String.t()])
 
