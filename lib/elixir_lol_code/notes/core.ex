@@ -222,5 +222,29 @@ defmodule ElixirLolCode.Notes.Core do
 
   def obsolete_id(_replaces, _saved), do: nil
 
+  @doc """
+  Matchup `{champion, opponent}` im Live-Spiel aus zwei Quellen: Live-Client auf diesem PC
+  (`live`, kann ein anderer Spieler sein) und Spectator-Spiel des angesehenen Spielers
+  (`spectator`, Gegner per Heuristik). Mit Spectator-Champion zählt dieser; der Gegner des
+  Live-Clients (Rolle laut Client, genauer) nur, wenn dort derselbe Champion spielt.
+  Ohne Spectator-Daten gilt der Live-Client.
+  """
+  @spec live_matchup(matchup | nil, matchup | nil) :: matchup
+        when matchup: {String.t() | nil, String.t() | nil}
+  def live_matchup(live, spectator) do
+    {live_champion, live_opponent} = live || {nil, nil}
+
+    case spectator || {nil, nil} do
+      {nil, _} ->
+        {live_champion, live_opponent}
+
+      {champion, _opponent} when champion == live_champion and is_binary(live_opponent) ->
+        {champion, live_opponent}
+
+      {champion, opponent} ->
+        {champion, opponent}
+    end
+  end
+
   defp name(names, id), do: ChampionsCore.display_name(names, id)
 end

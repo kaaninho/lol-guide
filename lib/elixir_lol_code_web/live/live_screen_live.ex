@@ -3,7 +3,8 @@ defmodule ElixirLolCodeWeb.LiveScreenLive do
   Zweitbildschirm für Handy/Tablet (`/summoners/:platform/:riot_id/live/screen`):
   schlichtes, dunkles Vollbild-Layout (`Layouts.screen`, ohne Navigationsleiste), große
   Schrift, Hochformat. Zeigt im Spiel Spielzeit/Level/K/D/A, nächstes Item (+ fehlendes
-  Gold), die zwei besten situativen Items mit Begründung, Item-Vergleich und Spickzettel-Kurzfassung; sonst „Warte auf Spielstart …“ und
+  Gold), eigene Matchup-Notizen (groß), die zwei besten situativen Items mit Begründung,
+  Item-Vergleich und Spickzettel-Kurzfassung; sonst „Warte auf Spielstart …“ und
   schaltet beim nächsten Poll automatisch um.
 
   Polling serverseitig über `ItemAdvicePoller` (mit `:live_puuid`, ohne Spectator – keine
@@ -23,6 +24,7 @@ defmodule ElixirLolCodeWeb.LiveScreenLive do
     ItemAdvicePoller,
     Layouts,
     LiveCompanionLoader,
+    MatchupNotesComponent,
     SummonerPath
   }
 
@@ -80,6 +82,7 @@ defmodule ElixirLolCodeWeb.LiveScreenLive do
           snapshot={@live_snapshot}
           comparison={@item_comparison}
           cheat_sheet={@cheat_sheet}
+          puuid={@live_puuid}
         />
         <.waiting :if={!in_game?(@item_advice, @live_snapshot)} state={@item_advice} />
       <% end %>
@@ -126,6 +129,7 @@ defmodule ElixirLolCodeWeb.LiveScreenLive do
   attr :snapshot, :map, required: true
   attr :comparison, :any, required: true
   attr :cheat_sheet, :any, required: true
+  attr :puuid, :string, required: true
 
   defp in_game(assigns) do
     me = assigns.snapshot.me
@@ -133,6 +137,7 @@ defmodule ElixirLolCodeWeb.LiveScreenLive do
     assigns =
       assigns
       |> assign(:me, me)
+      |> assign(:matchup, MatchupNotesComponent.snapshot_matchup(assigns.snapshot, nil))
       |> assign(
         :missing,
         LiveCompanion.missing_gold(assigns.advice.target_cost, assigns.advice.gold)
@@ -157,6 +162,16 @@ defmodule ElixirLolCodeWeb.LiveScreenLive do
           <p class="text-3xl font-bold tabular-nums">{@me.kills}/{@me.deaths}/{@me.assists}</p>
         </div>
       </section>
+
+      <.live_component
+        module={MatchupNotesComponent}
+        id="screen-notes"
+        puuid={@puuid}
+        champion={elem(@matchup, 0)}
+        opponent={elem(@matchup, 1)}
+        version={DDragon.default_version()}
+        size={:large}
+      />
 
       <section id="screen-next-item" class="rounded-2xl bg-slate-900 p-4">
         <p class="text-sm uppercase tracking-wider text-slate-500">Nächstes Item</p>

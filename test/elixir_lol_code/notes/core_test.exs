@@ -191,6 +191,19 @@ defmodule ElixirLolCode.Notes.CoreTest do
     assert Core.quick_picks([]) == %{champions: [], opponents: []}
   end
 
+  test "live_matchup/2" do
+    # Nur Live-Client (Zweitbildschirm)
+    assert Core.live_matchup({"Ahri", "Zed"}, nil) == {"Ahri", "Zed"}
+    assert Core.live_matchup(nil, nil) == {nil, nil}
+    # Spectator allein
+    assert Core.live_matchup(nil, {"Ahri", "Lux"}) == {"Ahri", "Lux"}
+    # Gleicher Champion → Gegner aus dem Client (Rolle) schlägt die Heuristik
+    assert Core.live_matchup({"Ahri", "Zed"}, {"Ahri", "Lux"}) == {"Ahri", "Zed"}
+    assert Core.live_matchup({"Ahri", nil}, {"Ahri", "Lux"}) == {"Ahri", "Lux"}
+    # Am PC spielt jemand anderes → Spectator gilt
+    assert Core.live_matchup({"Garen", "Zed"}, {"Ahri", "Lux"}) == {"Ahri", "Lux"}
+  end
+
   test "max_length/0" do
     assert Core.max_length() == 2_000
   end

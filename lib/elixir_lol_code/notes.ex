@@ -61,6 +61,9 @@ defmodule ElixirLolCode.Notes do
   def quick_picks(puuid),
     do: puuid |> MatchStore.impl().player_games(queue_id: @queue_id) |> Core.quick_picks()
 
+  @doc "Matchup im Live-Spiel aus Live-Client und Spectator (siehe `Core.live_matchup/2`)."
+  defdelegate live_matchup(live, spectator), to: Core
+
   @doc "Schlüssel der an einer Matchup-Stelle bearbeiteten Notiz (siehe `Core.edit_key/2`)."
   defdelegate edit_key(champion, opponent), to: Core
 
