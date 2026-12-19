@@ -112,6 +112,16 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Am Anfang sind alle Spieler unbekannt (breit); gezielte entstehen erst durch `feedback/3` → der gezielte Anteil
   erreicht `pool_share` erst nach den ersten ausgewerteten Spielen. Neuer Abruf: gezielt nach 24 h, breit nach 72 h.
 
+**Meta-Crawler (Runner)**
+- `MetaCrawl.Runner` (unter `MetaCrawl.Supervisor`, nur bei `:meta_crawl, enabled: true`) arbeitet die Warteschlange
+  (`CrawlStore`, SQLite: `CrawlStoreEcto`) mit Rate-Limiter-Priorität `:background` ab: < 20 offen → `Planner.plan/1`,
+  dann je Schritt ein Spiel (Match + Timeline → `Meta.Ingest` → `finish_match` → `Planner.feedback/3`).
+  Regeln (Wartezeiten, Backoff, Job-Status) in `MetaCrawl.Runner.Core`; Pause dauerhaft im `CrawlStore` (`"runner"`).
+- Tempo: bei 70 % Hintergrundanteil von 100 Anfragen/2 min ≈ 2100 Anfragen/h, 2 je Spiel → ≲ 1000 Spiele/h
+  (minus Planner-Anfragen und eigene Syncs/Profilseite).
+- [ ] Riot liefert über den Port kein Retry-After → nach 429 feste Pause (2 min) zusätzlich zur Sperre im Decorator.
+- [ ] `matches_last_hour` zählt nur gezählte (`:done`) Spiele und beginnt bei jedem Serverstart neu.
+
 **Riot-Key**
 - [ ] Dev-Key muss alle 24 h im Developer-Portal neu erzeugt werden; dauerhaft: „Personal API Key“ im Riot Developer Portal beantragen.
 
