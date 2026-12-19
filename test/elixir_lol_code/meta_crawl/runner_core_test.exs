@@ -40,6 +40,7 @@ defmodule ElixirLolCode.MetaCrawl.Runner.CoreTest do
     assert Core.job_status(:duplicate) == :skipped
     assert Core.job_status({:skipped, :wrong_queue}) == :skipped
     assert Core.job_status({:error, :db}) == :failed
+    assert Core.job_status({:error, :no_item_data}) == :keep
   end
 
   test "fetch_error/1 decides what a Riot error means for the job" do

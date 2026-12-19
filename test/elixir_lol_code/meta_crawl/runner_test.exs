@@ -116,6 +116,16 @@ defmodule ElixirLolCode.MetaCrawl.RunnerTest do
     assert [%MatchJob{attempts: 0}] = CrawlStoreMemory.next_matches(1)
   end
 
+  test "missing item data leaves the job open without an attempt" do
+    1 = CrawlStoreMemory.enqueue_matches([job("EUW1_7000000001")])
+    start_runner(ingest: fn _match, _timeline, _tier -> {:error, :no_item_data} end)
+
+    status = await_status(&(&1.state == :error))
+    assert status.last_error =~ "Item-Daten"
+    assert [%MatchJob{attempts: 0, status: :pending}] = CrawlStoreMemory.next_matches(1)
+    refute_received {:feedback, _, _}
+  end
+
   test "rate limits leave the job open and wait" do
     1 = CrawlStoreMemory.enqueue_matches([job("EUW1_LIMITED")])
     runner = start_runner(riot_api: BrokenRiot)
@@ -190,7 +200,7 @@ defmodule ElixirLolCode.MetaCrawl.RunnerTest do
 
   describe "without a running runner" do
     test "status is :disabled with the store counts" do
-      1 = CrawlStoreMemory.enqueue_matches([job("EUW1_1")])
+      1 = CrawlStoreMemory.enqueue_matches([job("EUW1_7000000001")])
 
       assert %Status{state: :disabled, counts: %{pending: 1}, patches: []} = MetaCrawl.status()
     end
