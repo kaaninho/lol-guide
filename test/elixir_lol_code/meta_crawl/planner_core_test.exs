@@ -51,6 +51,12 @@ defmodule ElixirLolCode.MetaCrawl.PlannerCoreTest do
       assert cursor == %{"next" => 3, "pages" => %{"SILVER II" => 1}}
     end
 
+    test "after an error the next division is asked, the page stays" do
+      cursor = %{"next" => 7, "pages" => %{"GOLD I" => 4}}
+      assert Core.skip_ladder(cursor, @tiers) == %{"next" => 0, "pages" => %{"GOLD I" => 4}}
+      assert Core.skip_ladder(nil, @tiers) == %{"next" => 1, "pages" => %{}}
+    end
+
     test "survives a broken or outdated cursor and no tiers" do
       assert Core.next_ladder_request(%{"next" => 99}, @tiers) == {"SILVER", "IV", 1}
 

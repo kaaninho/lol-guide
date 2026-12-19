@@ -97,6 +97,18 @@ defmodule ElixirLolCode.MetaCrawl.Planner.Core do
     }
   end
 
+  @doc """
+  Cursor nach einer fehlgeschlagenen Abfrage: nächste Division, die Seite bleibt (eine
+  dauerhaft kaputte Division blockiert so nicht die anderen).
+  """
+  @spec skip_ladder(ladder() | nil, [String.t()]) :: ladder()
+  def skip_ladder(cursor, tiers) do
+    cursor = cursor || %{}
+    size = length(ladder_slots(tiers))
+    index = cursor |> Map.get("next", 0) |> clamp_index(size)
+    %{"next" => rem(index + 1, max(size, 1)), "pages" => Map.get(cursor, "pages", %{})}
+  end
+
   defp slot_key(tier, division), do: "#{tier} #{division}"
 
   defp clamp_index(index, size) when is_integer(index) and index >= 0 and index < size, do: index
