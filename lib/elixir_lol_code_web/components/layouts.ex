@@ -38,7 +38,7 @@ defmodule ElixirLolCodeWeb.Layouts do
       class="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/90 px-4 backdrop-blur sm:px-6 lg:px-8"
     >
       <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 py-2">
-        <.link navigate="/" class="shrink-0 text-lg font-bold tracking-tight text-slate-100">
+        <.link navigate={~p"/"} class="shrink-0 text-lg font-bold tracking-tight text-slate-100">
           Rift<span class="text-emerald-400">Ledger</span>
         </.link>
 
@@ -46,7 +46,7 @@ defmodule ElixirLolCodeWeb.Layouts do
           aria-label="Hauptnavigation"
           class="order-last -mx-1 flex w-full items-center gap-1 overflow-x-auto pb-1 lg:order-none lg:mx-0 lg:w-auto lg:pb-0"
         >
-          <.nav_link id="nav-overview" to="/" active={@nav.active == :overview}>
+          <.nav_link id="nav-overview" to={~p"/"} active={@nav.active == :overview}>
             Übersicht
           </.nav_link>
           <span

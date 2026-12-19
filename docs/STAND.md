@@ -25,7 +25,6 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 |---|---|---|
 | Suche | `/search` | Riot-ID + Plattform (`/` = Übersicht) |
 | Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler; ohne getrackten Spieler Leerseite mit Suche |
-| Suche | `/` (bis zur Navigationsleiste), künftig `/search` | Riot-ID + Plattform |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
 | Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
@@ -37,8 +36,8 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 **Navigation:** feste Leiste oben (`Layouts.nav_bar/1`) mit Übersicht, Live, Spiele, Erkenntnisse, Lane, Builds,
 Meta und Suchfeld (Riot-ID + Server). `@nav` setzt der `on_mount`-Hook `ElixirLolCodeWeb.NavHook` (in
 `use ElixirLolCodeWeb, :live_view`) bei jedem `handle_params` aus dem Pfad (rein: `ElixirLolCodeWeb.Nav`).
-Spieler-Links zeigen auf den angesehenen Spieler, sonst auf den Standardspieler (`Sync.default_player/0`:
-benannter getrackter Spieler, bevorzugt mit Auto-Sync, dann längste Historie); ohne Spieler ausgeblendet.
+Spieler-Links zeigen auf den angesehenen Spieler, sonst auf den Standardspieler (`Dashboard.default_player/0`,
+derselbe wie auf der Übersicht); ohne Spieler ausgeblendet.
 Neue LiveViews brauchen nichts zu tun; neue Bereiche in `Nav` (Pfad → Bereich) und `Layouts` (Link) ergänzen.
 
 UI auf Deutsch; echte Champion-Namen und Bildversion aus Data Dragon.

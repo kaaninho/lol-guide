@@ -232,24 +232,6 @@ defmodule ElixirLolCode.SyncTest do
     end
   end
 
-  describe "default_player/0" do
-    test "nil without tracked players, otherwise the preferred tracked player" do
-      assert Sync.default_player() == nil
-
-      for {puuid, auto_sync} <- [{"P-A", false}, {"P-B", true}] do
-        MatchStoreMemory.upsert_tracked_player(%ElixirLolCode.Matches.TrackedPlayer{
-          puuid: puuid,
-          game_name: "Spieler " <> puuid,
-          tag_line: "EUW",
-          platform: "euw1",
-          auto_sync: auto_sync
-        })
-      end
-
-      assert %ElixirLolCode.Matches.TrackedPlayer{puuid: "P-B"} = Sync.default_player()
-    end
-  end
-
   describe "status/1 and set_auto_sync/2" do
     test "status without a worker comes from the store" do
       assert %Status{puuid: "nobody", state: :idle, stored_total: 0} = Sync.status("nobody")

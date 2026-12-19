@@ -115,10 +115,6 @@ defmodule ElixirLolCode.Sync do
   @spec subscribe(String.t()) :: :ok | {:error, term()}
   def subscribe(puuid), do: Phoenix.PubSub.subscribe(@pubsub, Worker.topic(puuid))
 
-  @doc "Standardspieler der App (siehe `ElixirLolCode.Sync.Core.default_player/1`) oder `nil`."
-  @spec default_player() :: TrackedPlayer.t() | nil
-  def default_player, do: MatchStore.impl().list_tracked_players([]) |> Core.default_player()
-
   @doc """
   Startet Incremental-Syncs für alle Spieler mit `auto_sync`, deren letzter Sync
   mindestens `interval_ms` zurückliegt. Liefert die PUUIDs der gestarteten Spieler.

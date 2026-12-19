@@ -253,7 +253,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
           <.link navigate={@profile_path} class="text-emerald-400 hover:text-emerald-300">
             Profil
           </.link>
-          <.link href="/search" class="text-slate-400 hover:text-slate-200">
+          <.link navigate={~p"/search"} class="text-slate-400 hover:text-slate-200">
             Anderen Spieler suchen
           </.link>
         </div>
