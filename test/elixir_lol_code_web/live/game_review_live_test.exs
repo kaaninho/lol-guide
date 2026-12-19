@@ -27,6 +27,7 @@ defmodule ElixirLolCodeWeb.GameReviewLiveTest do
     MatchStoreMemory.reset()
     BuildStoreMemory.reset()
     LaneStoreMemory.reset()
+    ElixirLolCode.Adapters.GoalsStoreMemory.reset()
     MetaStoreMemory.reset()
     Meta.clear_cache()
     StaticData.clear_cache()
@@ -158,5 +159,37 @@ defmodule ElixirLolCodeWeb.GameReviewLiveTest do
   test "players that are not tracked are not looked up at Riot", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/summoners/euw1/Someone-EUW/games/EUW1_X")
     assert has_element?(view, "#game-review-error", "Spieler nicht gespeichert")
+  end
+
+  test "section „Deine Ziele“ checks the game against active goals", %{conn: conn} do
+    store_game(deaths: 3, cs: 150, kill_participation: nil)
+    store = ElixirLolCode.Adapters.GoalsStoreMemory
+
+    goal = fn attrs ->
+      struct!(%ElixirLolCode.Goals.Goal{puuid: @puuid, kind: :deaths, target: 4}, attrs)
+    end
+
+    {:ok, met} = store.create_goal(goal.(created_at: ~U[2026-12-01 00:00:00Z]))
+
+    {:ok, missed} =
+      store.create_goal(goal.(kind: :cs_per_min, target: 7, created_at: ~U[2026-12-01 00:00:00Z]))
+
+    {:ok, unmeasurable} =
+      store.create_goal(
+        goal.(kind: :kill_participation, target: 50, created_at: ~U[2026-12-01 00:00:00Z])
+      )
+
+    {:ok, other} =
+      store.create_goal(goal.(champion_name: "Zed", created_at: ~U[2026-12-01 00:00:00Z]))
+
+    {:ok, view, _html} = live(conn, @path <> "EUW1_REVIEW")
+    render_async(view)
+
+    assert has_element?(view, "#review-goal-#{met.id}[data-status=met]", "Tode ≤ 4")
+    assert has_element?(view, "#review-goal-#{met.id}", "3")
+    assert has_element?(view, "#review-goal-#{missed.id}[data-status=missed]", "5")
+    assert has_element?(view, "#review-goal-#{unmeasurable.id}", "nicht messbar")
+    assert has_element?(view, ~s|#review-goals a[href="/summoners/euw1/Faker%20Fan-EUW/goals"]|)
+    refute has_element?(view, "#review-goal-#{other.id}")
   end
 end

@@ -21,6 +21,7 @@ defmodule ElixirLolCodeWeb.Router do
     live "/search", SearchLive
     live "/summoners/:platform/:riot_id", ProfileLive
     live "/summoners/:platform/:riot_id/insights", InsightsLive
+    live "/summoners/:platform/:riot_id/goals", GoalsLive
     live "/summoners/:platform/:riot_id/lane", LaneLive
     live "/summoners/:platform/:riot_id/live", LiveGameLive
     live "/summoners/:platform/:riot_id/champ-select", ChampSelectLive

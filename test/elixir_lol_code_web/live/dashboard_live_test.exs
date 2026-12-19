@@ -34,6 +34,7 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
     RankHistoryStoreMemory.reset()
     MetaStoreMemory.reset()
     CrawlStoreMemory.reset()
+    ElixirLolCode.Adapters.GoalsStoreMemory.reset()
     LiveClientFake.reset()
     Meta.clear_cache()
     StaticData.clear_cache()
@@ -153,6 +154,39 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
     assert has_element?(view, "#dashboard-crawl[data-state=disabled]")
     assert has_element?(view, "#dashboard-budget", "pro Stunde frei")
     refute has_element?(view, "#dashboard-api-key")
+  end
+
+  test "goals tile: rate of the last 10 games per active goal", %{conn: conn} do
+    track_me()
+    LiveClientFake.put_response({:error, :not_in_game})
+    view = open(conn)
+    assert has_element?(view, "#dashboard-goals", "Noch keine Ziele")
+
+    # 12 Spiele, 3 Tode in den 4 neuesten, sonst 6 → letzte 10: 4/10
+    for i <- 1..12 do
+      store_games(1,
+        match_id: "EUW1_G#{i}",
+        deaths: if(i <= 4, do: 3, else: 6),
+        started_at: DateTime.add(~U[2026-12-18 20:00:00Z], -i * 3600, :second)
+      )
+    end
+
+    {:ok, goal} =
+      ElixirLolCode.Adapters.GoalsStoreMemory.create_goal(%ElixirLolCode.Goals.Goal{
+        puuid: @puuid,
+        kind: :deaths,
+        target: 4,
+        created_at: ~U[2026-12-01 00:00:00Z]
+      })
+
+    view = open(conn)
+    assert has_element?(view, "#dashboard-goal-#{goal.id}", "Tode ≤ 4")
+    assert has_element?(view, "#dashboard-goal-#{goal.id}", "4/10 · 40 %")
+
+    assert has_element?(
+             view,
+             ~s|#dashboard-goals a[href="/summoners/euw1/Faker%20Fan-EUW/goals"]|
+           )
   end
 
   test "own values only without meta data", %{conn: conn} do

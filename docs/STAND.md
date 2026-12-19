@@ -28,6 +28,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Spielauswertung | `…/games/:match_id` | Ein gespeichertes Solo/Duo-Spiel: Werte bei 10/15 Min. vs. Meta-Matchup bzw. eigene Historie (mit Herkunft), KDA, Tode vor Min. 15, Build vs. Meta, 1–3 Hinweise; Link „Auswertung“ in der Spieleliste des Profils |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
 | Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer, Kurzfazit-Kacheln), Matchups, Champions, Lane, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
+| Ziele | `…/goals` | Trainingsziele (CS @10, CS/Min, Tode, Kontrollwards, Vision/Min, Goldvorsprung @15, Kill-Beteiligung, kein Tod vor Min. X), optional je Champion/Rolle; je Ziel ✓/✗-Leiste der letzten 20 Spiele, Quote 10/20, Serie/beste Serie, Trend, Verlauf; anlegen/bearbeiten/archivieren, „rückwirkend“ = Ausgangswert aus den 20 Spielen davor. Dazu „Deine Ziele“ in der Spielauswertung und Kachel „Ziele“ auf der Übersicht |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
 | Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC (Kaufpfad + „Situativ empfohlen“ mit Begründung gegen dieses Gegnerteam); Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick); Item-Vergleich mit dem Lane-Gegner und Matchup-Spickzettel; Link „Zweitbildschirm öffnen“ |
@@ -37,7 +38,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Einstellungen | `/settings` | Abschnitte: Dein Spieler (Standardspieler aus den getrackten), League-Client (Lockfile-Pfad + „Prüfen“, zeigt nur den Port), Meta-Crawler (läuft/pausiert, Ligen, Anteil gezielter Pool-Spiele, Hintergrundanteil des Riot-Kontingents), Eigener Sync (Intervall), Meta-Bereinigung (behaltene Patches), Nach dem Spiel (Sync an/aus, Wartezeit), Server-Ausgaben (Terminal-Logs je Kategorie, Standard alle aus) |
 | Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15), Builds und „Änderung zum Vorpatch“; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen, Speicherbelegung/Bereinigung); Filter in der URL |
 
-**Navigation:** feste Leiste oben (`Layouts.nav_bar/1`) mit Übersicht, Live, Spiele, Erkenntnisse, Lane, Builds,
+**Navigation:** feste Leiste oben (`Layouts.nav_bar/1`) mit Übersicht, Live, Spiele, Erkenntnisse, Ziele, Lane, Builds,
 Meta, Suchfeld (Riot-ID + Server) und rechts Zahnrad „Einstellungen“. `@nav` setzt der `on_mount`-Hook `ElixirLolCodeWeb.NavHook` (in
 `use ElixirLolCodeWeb, :live_view`) bei jedem `handle_params` aus dem Pfad (rein: `ElixirLolCodeWeb.Nav`).
 Spieler-Links zeigen auf den angesehenen Spieler, sonst auf den Standardspieler (`Dashboard.default_player/0`,
@@ -62,8 +63,9 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
 | `ChampSelectClient` (League-Client-API „LCU“, Lockfile) | `ChampSelectHttp` | `ChampSelectFake` |
 | `SettingsStore` (Tabelle `app_settings`, Schlüssel → JSON) | `SettingsStoreEcto` | `SettingsStoreMemory` |
+| `GoalsStore` (Tabelle `goals`) | `GoalsStoreEcto` | `GoalsStoreMemory` |
 
-- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
+- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `Goals` (Trainingsziele, Core `Goals.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
   `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `PatchDiff` (Patch-Vergleich, Core `PatchDiff.Core`), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
@@ -150,6 +152,19 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Sync nach Spielende nur, solange die Übersicht offen ist; liefert Riot das Match noch nicht, kommt es erst mit
   dem nächsten Auto-Sync.
 - [ ] CS @10/@15 nur mit bereits abgeleiteten Lane-Spielen (`LaneStore`, z. B. nach Besuch der Lane-Seite).
+
+**Trainingsziele (`Goals`, `Goals.Core`, `GoalsStore`, `GoalsLive`, `GoalsComponents`)**
+- Zieltypen pur in `Goals.Core.kinds/0` (neuer Typ = Eintrag + Klausel in `facts/3`/`evaluate/2`). Datenquellen:
+  CS/Min, Tode, Vision/Min, Kill-Beteiligung aus dem `PlayerGame`; Goldvorsprung @15 aus `gold_diff_at_15`
+  (sonst Lane-Phase); CS @10 und „kein Tod vor Min. X“ (X ≤ 15) aus der Lane-Phase (`LaneStore`, fehlende
+  einmalig aus der Timeline abgeleitet, nicht gespeichert); Kontrollwards aus dem Roh-Match
+  (`visionWardsBoughtInGame`). Fehlen Daten → „nicht messbar“ (zählt weder in Quote noch Serie).
+- Ein Ziel gilt ab `created_at` (nur Spiele danach, max. 100); „rückwirkend“ nimmt die 20 passenden Spiele davor
+  dazu (blasser in der Leiste, „Ausgangswert“). Werte werden vor dem Vergleich auf die Anzeige-Stellen gerundet.
+- Trend: Quote der letzten 10 messbaren vs. der 10 davor (je ≥ 5), ±10 Punkte. Verlauf: gleitende Quote über 5 Spiele.
+- Spielauswertung zeigt alle aktiven Ziele, die für Champion/Rolle des Spiels gelten (unabhängig vom Anlegedatum).
+- [ ] CS @10 / „kein Tod vor X“ nur für Spiele mit Lane-Gegner (wie die Lane-Seite); Spiele ohne → nicht messbar.
+- [ ] Kein Push/Hinweis bei erreichter Serie; Zieltyp eines bestehenden Ziels nicht änderbar (neues Ziel anlegen).
 
 **Live-Spiel**
 - [ ] Noch nie gegen ein echtes laufendes Spiel getestet.

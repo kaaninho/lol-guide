@@ -156,6 +156,7 @@ defmodule ElixirLolCodeWeb.Layouts do
       {"nav-live", "Live", :live, base <> "/live"},
       {"nav-games", "Spiele", :games, base},
       {"nav-insights", "Erkenntnisse", :insights, base <> "/insights"},
+      {"nav-goals", "Ziele", :goals, base <> "/goals"},
       {"nav-lane", "Lane", :lane, base <> "/lane"},
       {"nav-builds", "Builds", :builds, base <> "/builds"}
     ]

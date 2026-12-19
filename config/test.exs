@@ -44,6 +44,7 @@ config :elixir_lol_code, :build_store, ElixirLolCode.Adapters.BuildStoreMemory
 config :elixir_lol_code, :meta_store, ElixirLolCode.Adapters.MetaStoreMemory
 config :elixir_lol_code, :crawl_store, ElixirLolCode.Adapters.CrawlStoreMemory
 config :elixir_lol_code, :settings_store, ElixirLolCode.Adapters.SettingsStoreMemory
+config :elixir_lol_code, :goals_store, ElixirLolCode.Adapters.GoalsStoreMemory
 
 # Kein Meta-Crawler im Hintergrund während der Tests
 config :elixir_lol_code, :meta_crawl,
