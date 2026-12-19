@@ -44,7 +44,9 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
     `:meta` (Meta-Kernpfade Silber/Gold, weil die eigenen Daten dünn sind; Herkunft in
     `meta_source` = `Meta.Source`) oder `:none`
   - `champion_games`: eigene Spiele mit diesem Champion und bekannter Kaufreihenfolge
-  - `hints`: höchstens zwei situative Hinweise
+  - `hints`: höchstens zwei situative Hinweise (pauschal: Anti-Heilung, Rüstung, MR)
+  - `situational`: bis zu drei situative Item-Empfehlungen mit Begründung
+    (`ItemAdvice.Recommendation`, siehe `ItemAdvice.Situational`), beste zuerst
   - `gold`: aktuelles Gold; `target_cost`: was das empfohlene Item noch kostet (eigene
     Komponenten angerechnet) oder `nil`; `complete_now?`: reicht das Gold dafür;
     `buy_now`: sonst die Komponenten, die das Gold jetzt erlaubt (größte zuerst)
@@ -62,6 +64,7 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
     alternatives: [],
     champion_games: 0,
     hints: [],
+    situational: [],
     gold: 0,
     complete_now?: false,
     buy_now: []
@@ -81,8 +84,116 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
           alternatives: [ElixirLolCode.Insights.Row.t()],
           champion_games: non_neg_integer(),
           hints: [ElixirLolCode.ItemAdvice.Hint.t()],
+          situational: [ElixirLolCode.ItemAdvice.Recommendation.t()],
           gold: non_neg_integer(),
           complete_now?: boolean(),
           buy_now: [ElixirLolCode.ItemAdvice.Purchase.t()]
+        }
+end
+
+defmodule ElixirLolCode.ItemAdvice.EnemyThreat do
+  @moduledoc """
+  Ein Gegner im Bedrohungsprofil (`ItemAdvice.Situational.threats/2`), nur aus Infos, die
+  im Spiel per Tab sichtbar sind.
+
+  - `damage`: `:ad` | `:ap` | `:mixed` | `nil` (unbekannt)
+  - `classes`: Data-Dragon-Tags ("Assassin", "Tank", …), `tank?` = Haupttag „Tank“
+  - `healing`: `:kit` (starke Heilung im Kit), `:items` (Lebensraub/Omnivampir) oder `nil`
+  - `hard_cc?`: viel harte Kontrolle im Kit; `burst`: 0.0–1.0
+  - `armor`, `magic_resist`, `health`: Summe der Werte seiner Items
+  - `strength`: Stärke in Gold-Äquivalent (`EnemyTeam.Core.strength/2`),
+    `danger`: Stärke / Gegner-Ø (0.5–2.0; 1.0 ohne Live-Werte)
+  """
+  defstruct [
+    :champion_id,
+    :champion_name,
+    :damage,
+    :healing,
+    classes: [],
+    tank?: false,
+    hard_cc?: false,
+    burst: 0.0,
+    armor: 0,
+    magic_resist: 0,
+    health: 0,
+    kills: 0,
+    deaths: 0,
+    assists: 0,
+    level: 0,
+    strength: 0,
+    danger: 1.0
+  ]
+
+  @type t :: %__MODULE__{
+          champion_id: String.t() | nil,
+          champion_name: String.t() | nil,
+          damage: :ad | :ap | :mixed | nil,
+          healing: :kit | :items | nil,
+          classes: [String.t()],
+          tank?: boolean(),
+          hard_cc?: boolean(),
+          burst: float(),
+          armor: non_neg_integer(),
+          magic_resist: non_neg_integer(),
+          health: non_neg_integer(),
+          kills: non_neg_integer(),
+          deaths: non_neg_integer(),
+          assists: non_neg_integer(),
+          level: non_neg_integer(),
+          strength: non_neg_integer(),
+          danger: float()
+        }
+end
+
+defmodule ElixirLolCode.ItemAdvice.ThreatProfile do
+  @moduledoc """
+  Bedrohungsprofil des Gegnerteams: Gegner (`EnemyThreat`) und Bedarfe 0.0–1.0 je
+  `:anti_heal`, `:armor`, `:magic_resist`, `:armor_pen`, `:magic_pen`, `:anti_tank`,
+  `:crowd_control`, `:burst` (Formeln in `ItemAdvice.Situational`).
+  """
+  defstruct enemies: [], needs: %{}
+
+  @type t :: %__MODULE__{
+          enemies: [ElixirLolCode.ItemAdvice.EnemyThreat.t()],
+          needs: %{optional(atom()) => float()}
+        }
+end
+
+defmodule ElixirLolCode.ItemAdvice.Recommendation do
+  @moduledoc """
+  Situative Item-Empfehlung mit Begründung.
+
+  - `need`: wichtigster Bedarf, den das Item deckt (z. B. `:anti_heal`, `:burst`),
+    `also`: weitere gedeckte Bedarfe (nach Beitrag; der erste steht als Zusatz in `reason`)
+  - `reason`: Begründung auf Deutsch, `champions`: betroffene Gegner
+    (`%{champion_id, champion_name}`, gefährlichster zuerst)
+  - `score`: Bewertung (siehe `ItemAdvice.Situational`), `gold`: Gesamtpreis,
+    `cost`: Restpreis mit eigenen Komponenten, `complete_now?`: reicht das Gold
+  """
+  @enforce_keys [:item_id, :need]
+  defstruct [
+    :item_id,
+    :name,
+    :need,
+    :reason,
+    gold: 0,
+    cost: 0,
+    score: 0.0,
+    complete_now?: false,
+    also: [],
+    champions: []
+  ]
+
+  @type t :: %__MODULE__{
+          item_id: pos_integer(),
+          name: String.t() | nil,
+          need: atom(),
+          also: [atom()],
+          reason: String.t() | nil,
+          gold: non_neg_integer(),
+          cost: non_neg_integer(),
+          score: float(),
+          complete_now?: boolean(),
+          champions: [%{champion_id: String.t(), champion_name: String.t()}]
         }
 end
