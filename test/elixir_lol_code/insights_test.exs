@@ -75,6 +75,19 @@ defmodule ElixirLolCode.InsightsTest do
                Insights.report_for(games, Insights.parse_filter(%{"role" => "TOP"}))
     end
 
+    test "learning_curve/3 numbers over the history and evaluates the filtered games" do
+      games = Insights.player_games("PUUID-ME")
+      filter = Insights.parse_filter(%{"champion" => "Ahri", "min" => "1"})
+      curve = Insights.learning_curve(games, filter, champion_names: %{})
+
+      assert [%{key: "Ahri", points: points}] = curve.champions
+      assert Enum.map(points, & &1.n) == [1, 2]
+      assert curve.baseline_win_rate == 66.7
+
+      assert {[%{key: "Ahri"}], 0} = Insights.visible_learning_curves(curve.champions, filter)
+      assert %{tone: :neutral} = Insights.learning_curve_summary(curve)
+    end
+
     test "summary/2 builds a line per section" do
       summary = "PUUID-ME" |> Insights.report() |> Insights.summary()
       assert %{tone: :neutral, text: "Zu wenige Spiele" <> _} = summary.matchups

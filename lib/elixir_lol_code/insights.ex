@@ -7,7 +7,7 @@ defmodule ElixirLolCode.Insights do
   """
 
   alias ElixirLolCode.Champions
-  alias ElixirLolCode.Insights.{Core, Filter, Report, Row, Summary}
+  alias ElixirLolCode.Insights.{Core, Filter, LearningCurve, Report, Row, Summary}
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.Ports.{MatchStore, RiotApi}
   alias ElixirLolCode.Profiles.Core, as: ProfilesCore
@@ -76,6 +76,25 @@ defmodule ElixirLolCode.Insights do
   def report_for(games, %Filter{} = filter, opts \\ []) do
     games |> Filter.filter_games(filter, DateTime.utc_now()) |> Core.report(with_names(opts))
   end
+
+  @doc """
+  Lernkurve pro Champion (siehe `Insights.LearningCurve`): nummeriert über die ganze Historie,
+  ausgewertet für die nach den globalen Filtern ausgewählten Spiele.
+  """
+  @spec learning_curve(Core.games(), Filter.t(), keyword()) :: LearningCurve.t()
+  def learning_curve(games, %Filter{} = filter, opts \\ []) do
+    selection = Filter.filter_games(games, filter, DateTime.utc_now())
+    LearningCurve.build(games, selection, with_names(opts))
+  end
+
+  @doc "Kurzfazit der Lernkurve für den Überblick."
+  @spec learning_curve_summary(LearningCurve.t()) :: LearningCurve.line()
+  defdelegate learning_curve_summary(curve), to: LearningCurve, as: :summary
+
+  @doc "Sichtbare Champions der Lernkurve nach Mindestspielen und Suche."
+  @spec visible_learning_curves([LearningCurve.Champion.t()], Filter.t()) ::
+          {[LearningCurve.Champion.t()], non_neg_integer()}
+  defdelegate visible_learning_curves(champions, filter), to: LearningCurve, as: :visible
 
   @doc "Kurzfazit je Bereich (siehe `Insights.Summary`)."
   @spec summary(Report.t(), keyword()) :: Summary.t()
