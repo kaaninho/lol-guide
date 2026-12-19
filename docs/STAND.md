@@ -249,7 +249,12 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   Meta-Anteil (+0,2 × Anteil), selbst schon gebaut (+0,1), Kauffortschritt (+0,1). Ab Score 0,3, je Haupt-Bedarf ein
   Item, zweitwichtigster Bedarf als Zusatz („Dazu schwere Wunden gegen …“). Formeln/Schwellen in der Moduldoku.
 - Pauschale Hinweise bleiben, außer sie doppeln eine Empfehlung (gleiches Item bzw. ohne Item gleicher Bedarf).
-- [ ] Gewichte/Schwellen geschätzt, nicht mit echten Spielen kalibriert; gepflegte Item-IDs (z. B. Merkurs Krummsäbel 3139,
+- Anzeige überall Bild links, rechts Name, Stufe, Begründung. Kaufpfad-Item mit Begründung `Advice.next_reasons`
+  (rein im Core: Anteil + Winrate eigene/Meta inkl. Ligen/Lane-Gegner, nächster Schritt des Kaufpfads in häufigster
+  Reihenfolge, eigene Komponenten + Restgold, „Passt auch zum Gegnerteam: …“) und `next_tier` („Standard-Kauf“ /
+  „Wenige Daten“). Situative Stufe `Recommendation.tier` (`Situational.tier/2`): „Sehr stark empfohlen“ (Score ≥ 1,0
+  und Haupt-Bedarf ≥ 0,75), „Empfohlen“ (Score ≥ 0,55), sonst „Kann man machen“. Zweitbildschirm: erste Begründung.
+- [ ] Gewichte/Schwellen (auch Stufen) geschätzt, nicht mit echten Spielen kalibriert; gepflegte Item-IDs (z. B. Merkurs Krummsäbel 3139,
   Leerenstab 3135) können sich mit Patches ändern – unbekannte IDs fallen einfach weg.
 - [ ] Rüstung/MR der Gegner nur aus Items (Grundwerte/Level fehlen); Letalität zählt nur schwach als Durchdringung.
 - [ ] Ohne Data-Dragon-Profil (neuer Champion im Fake/alte Version) keine Klasse → kein Burst/Tank, Schadensart unbekannt.
