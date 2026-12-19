@@ -162,10 +162,17 @@ defmodule ElixirLolCode.MetaCrawl.Runner do
 
     with {:ok, match} <- riot.match(job.match_id, job.region),
          {:ok, timeline} <- fetch_timeline(riot, job) do
-      status = Core.job_status(ingest(deps, match, timeline, job))
-      :ok = deps.crawl_store.finish_match(job.match_id, status)
-      feedback(deps, job, Core.participants(match), now)
-      {:processed, status}
+      result = ingest(deps, match, timeline, job)
+
+      case Core.job_status(result) do
+        :keep ->
+          {:error, elem(result, 1)}
+
+        status ->
+          :ok = deps.crawl_store.finish_match(job.match_id, status)
+          feedback(deps, job, Core.participants(match), now)
+          {:processed, status}
+      end
     else
       {:error, reason} -> fetch_failed(job, reason, deps)
     end

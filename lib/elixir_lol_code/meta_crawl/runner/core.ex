@@ -83,13 +83,16 @@ defmodule ElixirLolCode.MetaCrawl.Runner.Core do
 
   @doc """
   Endstatus eines Jobs aus dem Ergebnis von `Meta.Ingest.ingest/3`:
-  `:ok` → `:done`, `:duplicate`/`{:skipped, _}` → `:skipped`, `{:error, _}` → `:failed`.
+  `:ok` → `:done`, `:duplicate`/`{:skipped, _}` → `:skipped`, `{:error, :no_item_data}` →
+  `:keep` (Item-Katalog gerade nicht ladbar: liegt nicht am Spiel, Job bleibt offen ohne
+  Fehlversuch), sonstige `{:error, _}` → `:failed`.
   """
   @spec job_status(:ok | :duplicate | {:skipped, term()} | {:error, term()}) ::
-          :done | :skipped | :failed
+          :done | :skipped | :failed | :keep
   def job_status(:ok), do: :done
   def job_status(:duplicate), do: :skipped
   def job_status({:skipped, _reason}), do: :skipped
+  def job_status({:error, :no_item_data}), do: :keep
   def job_status({:error, _reason}), do: :failed
 
   @doc """
@@ -216,6 +219,7 @@ defmodule ElixirLolCode.MetaCrawl.Runner.Core do
   def format_error(:unauthorized), do: "Riot-API: API-Key ungültig oder abgelaufen"
   def format_error(:forbidden), do: "Riot-API: Zugriff verweigert (API-Key abgelaufen?)"
   def format_error(:not_found), do: "Riot-API: nicht gefunden"
+  def format_error(:no_item_data), do: "Item-Daten (Data Dragon) nicht ladbar"
   def format_error({:http_error, status}), do: "Riot-API: HTTP #{status}"
   def format_error({:transport_error, reason}), do: "Netzwerkfehler: #{inspect(reason)}"
   def format_error({:crash, reason}), do: "Interner Fehler: #{inspect(reason, limit: 5)}"

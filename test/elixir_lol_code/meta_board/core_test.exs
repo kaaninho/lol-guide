@@ -149,7 +149,11 @@ defmodule ElixirLolCode.MetaBoard.CoreTest do
   describe "champion_detail/4" do
     @static %{
       version: "16.24.1",
-      items: %{3089 => %{name: "Rabadons Todeshaube"}, 6655 => %{name: "Ludens Begleiter"}},
+      items: %{
+        3089 => %{name: "Rabadons Todeshaube"},
+        6655 => %{name: "Ludens Begleiter"},
+        3157 => %{name: "Zhonyas Stundenglas"}
+      },
       runes: %{8112 => %{name: "Elektrokution", icon: "x.png"}},
       spells: %{4 => %{name: "Blitz", image: "a.png"}, 14 => %{name: "Entzünden", image: "b.png"}}
     }
@@ -172,7 +176,7 @@ defmodule ElixirLolCode.MetaBoard.CoreTest do
       ]
 
       build_rows = [
-        build_stat("Ahri", "MIDDLE", :core, "6655-3089", games: 20, wins: 12),
+        build_stat("Ahri", "MIDDLE", :core, "6655-3089-3157", games: 20, wins: 12),
         build_stat("Ahri", "MIDDLE", :first_item, "6655", games: 30, wins: 15),
         build_stat("Ahri", "MIDDLE", :keystone, "8112", games: 40, wins: 22),
         build_stat("Ahri", "MIDDLE", :spells, "4-14", games: 40, wins: 22),
@@ -201,7 +205,12 @@ defmodule ElixirLolCode.MetaBoard.CoreTest do
       assert Enum.map(detail.matchups, & &1.opponent) == ["Zed", "Lux", "Garen"]
       assert Enum.find(detail.matchups, &(&1.opponent == "Garen")).low_sample
 
-      assert [%{key: [6655, 3089], label: "Ludens Begleiter → Rabadons Todeshaube"}] =
+      assert [
+               %{
+                 key: [6655, 3089, 3157],
+                 label: "Ludens Begleiter → Rabadons Todeshaube → Zhonyas Stundenglas"
+               }
+             ] =
                detail.builds.core
 
       assert [%{key: 6655, games: 30}] = detail.builds.first_item
@@ -221,6 +230,7 @@ defmodule ElixirLolCode.MetaBoard.CoreTest do
   describe "parse_build_key/2" do
     test "formats" do
       assert Core.parse_build_key(:core, "3153-6673-3031") == [3153, 6673, 3031]
+      assert Core.parse_build_key(:core, "3153-6673") == nil
       assert Core.parse_build_key(:first_item, "3153") == 3153
       assert Core.parse_build_key(:keystone, "8010") == 8010
       assert Core.parse_build_key(:spells, "4-14") == [4, 14]

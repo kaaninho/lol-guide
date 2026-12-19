@@ -31,7 +31,7 @@ defmodule ElixirLolCodeWeb.MetaLiveTest do
         timeline_games_10: 25,
         gold_diff_10: 5000
       ),
-      build_stat("Ahri", "MIDDLE", :core, "6655-3089", games: 30, wins: 18),
+      build_stat("Ahri", "MIDDLE", :core, "6655-3089-3157", games: 30, wins: 18),
       build_stat("Ahri", "MIDDLE", :keystone, "8112", games: 50, wins: 30),
       build_stat("Ahri", "MIDDLE", :skill_order, "Q>W>E", games: 40, wins: 22)
     ])
