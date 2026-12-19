@@ -16,6 +16,7 @@ defmodule ElixirLolCodeWeb.Nav do
   @player_sections %{
     [] => :games,
     ["live"] => :live,
+    ["champ-select"] => :live,
     ["insights"] => :insights,
     ["lane"] => :lane,
     ["builds"] => :builds
