@@ -116,9 +116,20 @@ defmodule ElixirLolCode.Dashboard do
 
     if Core.playing?(result, riot_id) do
       {:ok, snapshot} = result
-      games = MatchStore.impl().player_games(puuid, queue_id: @queue_id)
+      names = Champions.names()
       if Keyword.get(opts, :prepare, false), do: ItemAdvice.prepare(puuid)
-      live = Core.live(result, riot_id, games, Champions.names())
+
+      # Gespeicherte Spiele nur laden, wenn der Client keine passende Rolle liefert.
+      live =
+        case Core.live(result, riot_id, [], names) do
+          %Live{opponent: nil} ->
+            games = MatchStore.impl().player_games(puuid, queue_id: @queue_id)
+            Core.live(result, riot_id, games, names)
+
+          live ->
+            live
+        end
+
       %{live | advice: advice(puuid, snapshot)}
     else
       Core.live(result, riot_id, [], %{})
