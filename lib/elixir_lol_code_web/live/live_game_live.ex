@@ -12,6 +12,7 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
   @impl true
   def mount(%{"platform" => platform, "riot_id" => slug}, _session, socket) do
     riot_id = SummonerPath.from_slug(slug)
+    screen_path = ~p"/summoners/#{platform}/#{slug}/live/screen"
 
     {:ok,
      socket
@@ -19,6 +20,8 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
      |> assign(:riot_id, riot_id)
      |> assign(:platform, platform)
      |> assign(:version, DDragon.default_version())
+     |> assign(:screen_path, screen_path)
+     |> assign(:screen_url, url(~p"/summoners/#{platform}/#{slug}/live/screen"))
      |> load_game()
      |> ItemAdvicePoller.attach()
      |> LiveCompanionLoader.attach()
@@ -62,6 +65,8 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
           {if @game.loading, do: "Lädt…", else: "Aktualisieren"}
         </button>
       </div>
+
+      <LiveCompanionComponents.screen_link path={@screen_path} url={@screen_url} />
 
       <.async_result :let={game} assign={@game}>
         <:loading>

@@ -22,9 +22,35 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import topbar from "../vendor/topbar"
 
+// Hält den Bildschirm wach (Zweitbildschirm). Ohne Unterstützung – z. B. ohne HTTPS im LAN,
+// die Screen Wake Lock API braucht einen sicheren Kontext – wird still nichts getan.
+const WakeLock = {
+  mounted() {
+    this.lock = null
+    this.request = async () => {
+      if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return
+      try {
+        this.lock = await navigator.wakeLock.request("screen")
+      } catch (_error) {
+        this.lock = null
+      }
+    }
+    // Der Browser gibt die Sperre beim Tab-Wechsel frei → beim Zurückkehren erneuern.
+    this.onVisibility = () => { if (document.visibilityState === "visible") this.request() }
+    document.addEventListener("visibilitychange", this.onVisibility)
+    this.request()
+  },
+  destroyed() {
+    document.removeEventListener("visibilitychange", this.onVisibility)
+    if (this.lock) this.lock.release().catch(() => {})
+    this.lock = null
+  }
+}
+
 let csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 let liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
+  hooks: {WakeLock},
   params: {_csrf_token: csrfToken, timezone_offset: -new Date().getTimezoneOffset()}
 })
 
