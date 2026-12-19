@@ -27,7 +27,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Letztes Spiel – Auswertung (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler, Patch-Änderungen; ohne getrackten Spieler Leerseite mit Suche |
 | Spielauswertung | `…/games/:match_id` | Ein gespeichertes Solo/Duo-Spiel: Werte bei 10/15 Min. vs. Meta-Matchup bzw. eigene Historie (mit Herkunft), KDA, Tode vor Min. 15, Build vs. Meta, 1–3 Hinweise; Link „Auswertung“ in der Spieleliste des Profils |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
-| Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
+| Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer, Kurzfazit-Kacheln), Matchups, Champions, Lane, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
 | Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC (Kaufpfad + „Situativ empfohlen“ mit Begründung gegen dieses Gegnerteam); Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick); Item-Vergleich mit dem Lane-Gegner und Matchup-Spickzettel; Link „Zweitbildschirm öffnen“ |
@@ -91,6 +91,17 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   Sync bzw. „API-Key“ in `last_error` des Crawlers.
 - [ ] Noch nie gegen ein echtes laufendes Spiel getestet; Spielzeit läuft nur im 5-s-Takt weiter.
 - [ ] Key-Zustand „abgelaufen“ erst sichtbar, nachdem Sync oder Crawler einen Fehler gemeldet haben.
+
+**Erkenntnisse (`Insights`, `Insights.Filter`, `Insights.Summary`, `InsightsLive`, `InsightsComponents`)**
+- Spiele werden einmal geladen (`Insights.player_games/1`); `report_for/3` wertet nur neu aus, wenn sich
+  Champion/Rolle/Zeitraum ändern. Mind. Spiele (Standard 3) und Suche (`phx-debounce`) filtern nur Zeilen
+  (`Filter.visible_rows/3`, Hinweis „N Zeilen mit weniger Spielen ausgeblendet“); Suche gilt für Champion-Tabellen,
+  nicht für Duo-Partner/Patches. „Aktueller Patch“ = jüngster Patch der Historie.
+- Kurzfazit (`Summary.build/2`): nur Einträge mit ≥ 5 Spielen (bzw. höherem Filterwert), Tilt ≥ 10; Bester =
+  vorsichtige Winrate, Schwierigster = vorsichtige Niederlagenquote; Tilt = Serie ≥ 1 mit < 50 % und ≥ 5 Punkte
+  unter „nach 0 Niederlagen“; Tageszeit in 3-Stunden-Fenstern; sonst neutraler Text.
+- Offen/zu der Abschnitte bleibt bei Server-Updates erhalten (`JS.ignore_attributes("open")`), nicht über Reloads.
+- [ ] Pick-Helfer ignoriert die globalen Filter (lädt weiter selbst aus dem Store).
 
 **Champion-Auswahl (`ChampSelect`, `ChampSelect.Core`, `ChampSelectLive`, `ChampSelectComponents`)**
 - Quelle: lokale League-Client-API (LCU), nur `GET /lol-champ-select/v1/session` (404 = keine Auswahl). Port und
