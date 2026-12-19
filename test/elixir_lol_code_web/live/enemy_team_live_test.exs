@@ -6,8 +6,14 @@ defmodule ElixirLolCodeWeb.EnemyTeamLiveTest do
   import Phoenix.LiveViewTest
   import ExUnit.CaptureLog
 
-  alias ElixirLolCode.Adapters.{BuildStoreMemory, LiveClientFake, MatchStoreMemory}
-  alias ElixirLolCode.{EnemyTeam, StaticData}
+  alias ElixirLolCode.Adapters.{
+    BuildStoreMemory,
+    LiveClientFake,
+    MatchStoreMemory,
+    MetaStoreMemory
+  }
+
+  alias ElixirLolCode.{EnemyTeam, Meta, MetaFixtures, StaticData}
   alias ElixirLolCodeWeb.EnemyTeamComponents
 
   @path "/summoners/euw1/Faker Fan-EUW/live"
@@ -18,11 +24,15 @@ defmodule ElixirLolCodeWeb.EnemyTeamLiveTest do
     LiveClientFake.reset()
     StaticData.clear_cache()
     EnemyTeam.clear_cache()
+    MetaStoreMemory.reset()
+    Meta.clear_cache()
 
     on_exit(fn ->
       LiveClientFake.reset()
       StaticData.clear_cache()
       EnemyTeam.clear_cache()
+      MetaStoreMemory.reset()
+      Meta.clear_cache()
     end)
   end
 
@@ -54,6 +64,33 @@ defmodule ElixirLolCodeWeb.EnemyTeamLiveTest do
     assert has_element?(view, "#enemy-team-tips")
     refute has_element?(view, ".enemy-fed")
     refute has_element?(view, "#enemy-team-Zed", "Lvl")
+  end
+
+  test "meta damage profiles are preferred and labelled", %{conn: conn} do
+    LiveClientFake.put_response({:error, :not_in_game})
+    :ok = store_damage_matches([{"Zed", 900, 50, 50}, {"Lux", 50, 950, 0}], 5)
+    MetaFixtures.fill_summary(2)
+
+    MetaFixtures.ingest_rows([
+      MetaFixtures.champion_stat("Zed", "MIDDLE", 1234, 600,
+        physical_share: 864.0,
+        true_share: 370.0
+      )
+    ])
+
+    view = open_and_poll(conn)
+
+    assert has_element?(view, "#enemy-team-Zed", "Meta · 1.234 Spiele")
+    assert has_element?(view, "#enemy-team-Zed", "70 % körperlich")
+    assert has_element?(view, "#enemy-team-Lux", "5 Spiele")
+
+    assert has_element?(
+             view,
+             "#enemy-team-basis",
+             "1 aus der Meta (Silber/Gold), 1 aus gespeicherten Spielen"
+           )
+
+    assert has_element?(view, "#enemy-team", "Silber/Gold, Patch 16.24")
   end
 
   test "with live client data: fed and behind enemies", %{conn: conn} do

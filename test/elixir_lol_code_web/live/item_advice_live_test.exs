@@ -5,7 +5,14 @@ defmodule ElixirLolCodeWeb.ItemAdviceLiveTest do
   import Phoenix.LiveViewTest
   import ExUnit.CaptureLog
 
-  alias ElixirLolCode.Adapters.{BuildStoreMemory, LiveClientFake, MatchStoreMemory}
+  alias ElixirLolCode.Adapters.{
+    BuildStoreMemory,
+    LiveClientFake,
+    MatchStoreMemory,
+    MetaStoreMemory
+  }
+
+  alias ElixirLolCode.{Meta, MetaFixtures}
   alias ElixirLolCode.Builds.PlayerBuild
   alias ElixirLolCode.StaticData
   alias ElixirLolCodeWeb.ItemAdviceComponents
@@ -17,10 +24,14 @@ defmodule ElixirLolCodeWeb.ItemAdviceLiveTest do
     BuildStoreMemory.reset()
     LiveClientFake.reset()
     StaticData.clear_cache()
+    MetaStoreMemory.reset()
+    Meta.clear_cache()
 
     on_exit(fn ->
       LiveClientFake.reset()
       StaticData.clear_cache()
+      MetaStoreMemory.reset()
+      Meta.clear_cache()
     end)
   end
 
@@ -56,6 +67,7 @@ defmodule ElixirLolCodeWeb.ItemAdviceLiveTest do
     assert has_element?(view, "#item-advice-gold", "1.300 Gold")
     assert has_element?(view, "#item-advice-next", "Rabadons Todeshaube")
     assert has_element?(view, "#item-advice-next", "3 Spiele")
+    assert has_element?(view, "#item-advice-origin", "aus deinen Spielen")
     assert has_element?(view, ~s|#item-advice-next img[src$="/img/item/3089.png"]|)
 
     assert has_element?(
@@ -67,6 +79,27 @@ defmodule ElixirLolCodeWeb.ItemAdviceLiveTest do
     assert has_element?(view, "#item-advice-buy-now", "kostet dich noch 2.400 Gold")
     assert has_element?(view, "#item-hint-anti_heal", "Anti-Heilung: Vergessenheitskugel (800)")
     assert has_element?(view, "#item-hint-anti_heal", "Wukong und Naafiri (Lebensraub-Items)")
+  end
+
+  test "without own games the meta core paths recommend the next item", %{conn: conn} do
+    MetaFixtures.fill_summary(2)
+
+    MetaFixtures.ingest_rows([
+      MetaFixtures.build_stat("Ahri", "MIDDLE", :core, "6655-4645-3089", 300, 160),
+      MetaFixtures.build_stat("Ahri", "MIDDLE", :keystone, "8112", 400, 210)
+    ])
+
+    view = open_and_poll(conn)
+
+    assert has_element?(view, "#item-advice-next", "Rabadons Todeshaube")
+    assert has_element?(view, "#item-advice-next", "300 Spiele")
+    assert has_element?(view, "#item-advice-next", "Meta-Kernpfade")
+
+    assert has_element?(
+             view,
+             "#item-advice-origin",
+             "Meta Silber/Gold · Patch 16.24 · 400 Spiele"
+           )
   end
 
   test "without own games there is no recommendation but the hints stay", %{conn: conn} do

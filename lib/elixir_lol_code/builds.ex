@@ -6,12 +6,14 @@ defmodule ElixirLolCode.Builds do
     minus schon abgeleitete (`BuildStore`), Roh-Match + Roh-Timeline in Batches à
     25 Matches, Ableitung in `Builds.Core`, Ergebnis in den `BuildStore`.
   - `champions/1`, `opponents/2`, `analysis/3`: lesen die abgeleiteten Builds und übergeben
-    sie mit den statischen Daten (`StaticData`, gecacht) an `Builds.Core`.
+    sie mit den statischen Daten (`StaticData`, gecacht) an `Builds.Core`; `analysis/3`
+    zusätzlich die Meta-Builds (`Meta.builds/3`, Rolle = eigene Hauptrolle mit dem Champion).
 
   Datenentscheidungen trifft der Core; hier wird nur orchestriert.
   """
 
   alias ElixirLolCode.Builds.{Analysis, Core}
+  alias ElixirLolCode.Meta
   alias ElixirLolCode.Ports.{BuildStore, MatchStore}
   alias ElixirLolCode.StaticData
 
@@ -71,9 +73,11 @@ defmodule ElixirLolCode.Builds do
   @doc """
   Build-Auswertung eines eigenen Champions (Option `opponent`: nur gegen diesen
   Lane-Gegner) plus die dazu passenden statischen Daten für die Anzeige
-  (Data-Dragon-Version aus dem neuesten Patch, Items/Runen/Zauber).
+  (Data-Dragon-Version aus dem neuesten Patch, Items/Runen/Zauber) und den Meta-Vergleich
+  (`meta`, siehe `Builds.Core.meta_sections/2`; `nil` ohne Meta-Daten).
   """
-  @spec analysis(String.t(), String.t(), keyword()) :: %{analysis: Analysis.t(), static: static()}
+  @spec analysis(String.t(), String.t(), keyword()) ::
+          %{analysis: Analysis.t(), static: static(), meta: map() | nil}
   def analysis(puuid, champion, opts \\ []) do
     builds = builds(puuid, champion_name: champion)
     static = static_data(Core.ddragon_version(builds, default_version()))
@@ -85,7 +89,12 @@ defmodule ElixirLolCode.Builds do
         Keyword.merge(opts, items: static.items, runes: static.runes, spells: static.spells)
       )
 
-    %{analysis: analysis, static: static}
+    meta =
+      champion
+      |> Meta.builds(Core.main_role(builds, champion), opponent: opts[:opponent])
+      |> Core.meta_sections(items: static.items, runes: static.runes, spells: static.spells)
+
+    %{analysis: analysis, static: static, meta: meta}
   end
 
   defp static_data(version) do

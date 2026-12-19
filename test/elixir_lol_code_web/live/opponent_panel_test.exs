@@ -7,13 +7,20 @@ defmodule ElixirLolCodeWeb.OpponentPanelTest do
   # Fehlgeschlagene Gegner-Abfragen loggen aus den Async-Tasks.
   @moduletag :capture_log
 
-  alias ElixirLolCode.Adapters.MatchStoreMemory
+  alias ElixirLolCode.Adapters.{MatchStoreMemory, MetaStoreMemory}
+  alias ElixirLolCode.{Meta, MetaFixtures}
 
   @path "/summoners/euw1/Faker Fan-EUW/live"
 
   setup do
     MatchStoreMemory.reset()
-    :ok
+    MetaStoreMemory.reset()
+    Meta.clear_cache()
+
+    on_exit(fn ->
+      MetaStoreMemory.reset()
+      Meta.clear_cache()
+    end)
   end
 
   defp render_live(conn) do
@@ -51,9 +58,25 @@ defmodule ElixirLolCodeWeb.OpponentPanelTest do
              "Spielt fast nur Zed (6 der letzten 6 Spiele) – nicht unterschätzen."
            )
 
+    refute has_element?(view, "#opponent-meta")
+
     # andere Gegner werden nicht automatisch geladen
     refute has_element?(view, "#opponent-card-PUUID-ENEMY-JGL")
     refute has_element?(view, "#opponent-card-PUUID-UNRANKED")
+  end
+
+  test "shows the champion's strength in the current patch", %{conn: conn} do
+    with_lane_opponent()
+    MetaFixtures.fill_summary(999)
+    MetaFixtures.ingest_rows([MetaFixtures.champion_stat("Zed", "MIDDLE", 40, 18)])
+
+    view = render_live(conn)
+
+    assert has_element?(view, "#opponent-meta", "Stärke im Patch (Mid)")
+    assert has_element?(view, "#opponent-meta", "45,0 % Siege")
+    assert has_element?(view, "#opponent-meta", "Pickrate 4,0 %")
+    assert has_element?(view, "#opponent-meta", "Meta Silber/Gold · Patch 16.24 · 40 Spiele")
+    assert has_element?(view, "#opponent-meta", "wenige Daten")
   end
 
   test "loads another opponent on click and keeps loaded profiles", %{conn: conn} do

@@ -10,6 +10,8 @@ defmodule ElixirLolCode.LiveGame.Opponent do
        erneut geladen
     3. fehlende Matches parallel von Riot (höchstens 20)
     4. `LiveGame.Opponent.Core.build/2`
+    5. Stärke des Champions im aktuellen Patch aus den Meta-Daten (`Meta.champion_strength/2`,
+       lokal, ohne Riot-Aufruf)
 
   Also höchstens 22 Riot-Anfragen pro Steckbrief (1 Mastery + 1 ID-Liste + ≤ 20 Matches),
   alle mit interaktiver Priorität beim Rate-Limiter. Neu geladene Matches werden nicht
@@ -25,6 +27,7 @@ defmodule ElixirLolCode.LiveGame.Opponent do
 
   alias ElixirLolCode.LiveGame.{OpponentProfile, Participant}
   alias ElixirLolCode.LiveGame.Opponent.Core
+  alias ElixirLolCode.Meta
   alias ElixirLolCode.Ports.{MatchStore, RiotApi}
   alias ElixirLolCode.Profiles.Core, as: ProfilesCore
   alias ElixirLolCode.RateLimiter
@@ -63,13 +66,16 @@ defmodule ElixirLolCode.LiveGame.Opponent do
         log_match_failures(puuid, Enum.zip(to_fetch, fetched))
         raw_fetched = for {:ok, raw} <- fetched, do: raw
 
+        profile =
+          Core.build(participant, %{
+            mastery: mastery,
+            raw_matches: Map.values(stored) ++ raw_fetched,
+            missing_games: length(to_fetch) - length(raw_fetched),
+            now: DateTime.utc_now()
+          })
+
         {:ok,
-         Core.build(participant, %{
-           mastery: mastery,
-           raw_matches: Map.values(stored) ++ raw_fetched,
-           missing_games: length(to_fetch) - length(raw_fetched),
-           now: DateTime.utc_now()
-         })}
+         %{profile | meta: Meta.champion_strength(profile.champion_id, profile.expected_role)}}
       end
     end
   end

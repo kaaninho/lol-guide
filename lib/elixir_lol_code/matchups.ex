@@ -5,12 +5,13 @@ defmodule ElixirLolCode.Matchups do
   Lädt alles aus der lokalen Datenbank – keine Riot-Aufrufe: gespeicherte Solo/Duo-Spiele
   (`MatchStore`), Lane-Details (`LaneDetails`, fehlende werden lokal aus gespeicherten
   Timelines abgeleitet) und Builds (`Builds`/`BuildStore`, ebenso) plus die statischen
-  Daten (`StaticData`, gecacht) und übergibt sie an `Matchups.Core`.
+  Daten (`StaticData`, gecacht) und übergibt sie an `Matchups.Core`. Dazu die Meta-Werte
+  des Duells (`Meta.matchup/3`, Rolle = die mit den meisten Duellen).
   """
 
   require Logger
 
-  alias ElixirLolCode.{Builds, Champions, LaneDetails, StaticData}
+  alias ElixirLolCode.{Builds, Champions, LaneDetails, Meta, StaticData}
   alias ElixirLolCode.Builds.Core, as: BuildsCore
   alias ElixirLolCode.LiveGame.Game
   alias ElixirLolCode.Matchups.{Card, Core, Opponent}
@@ -58,6 +59,7 @@ defmodule ElixirLolCode.Matchups do
         spells: static.spells,
         champion_names: Champions.names()
       })
+      |> Core.put_meta(Meta.matchup(champion, nil, opponent))
 
     %{card: card, static: static}
   end

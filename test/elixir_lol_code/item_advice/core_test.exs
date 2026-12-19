@@ -7,6 +7,7 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
   alias ElixirLolCode.ItemAdvice.{Advice, Core, Hint, Purchase}
   alias ElixirLolCode.LiveClient.Core, as: LiveCore
   alias ElixirLolCode.LiveClient.{Player, Snapshot}
+  alias ElixirLolCode.Meta.{BuildRow, BuildsView, Source}
   alias ElixirLolCode.StaticData.Core, as: StaticCore
 
   @ludens 6655
@@ -45,6 +46,28 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
       champion_id: champion_id,
       champion_name: name || champion_id,
       items: items
+    }
+  end
+
+  defp source(games) do
+    %Source{patches: ["16.24"], tiers: ~w(SILVER GOLD), games: games, min_games: 30}
+  end
+
+  defp meta_row(key, games, wins),
+    do: %BuildRow{kind: :core, key: key, games: games, wins: wins, low_sample: games < 10}
+
+  defp meta_view do
+    %BuildsView{
+      champion: "Ahri",
+      role: "MIDDLE",
+      source: source(450),
+      rows: %{
+        core: [
+          meta_row([@ludens, @shadowflame, @rabadon], 300, 160),
+          meta_row([@shadowflame, @ludens, @zhonya], 100, 45),
+          meta_row([@ludens, @zhonya, @rabadon], 50, 30)
+        ]
+      }
     }
   end
 
@@ -238,6 +261,28 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
                Core.hints(player("Ahri"), enemies, ctx.items, ctx.champions, few)
     end
 
+    test "meta damage profiles count like real ones", ctx do
+      enemies = Enum.map(~w(Zed Garen Jinx LeeSin Lux), &player/1)
+
+      meta =
+        EnemyTeamCore.with_meta(%{}, %{
+          "garen" => %ElixirLolCode.Meta.DamageShare{
+            champion: "Garen",
+            magic: 0.9,
+            physical: 0.1,
+            games: 300
+          },
+          "jinx" => %ElixirLolCode.Meta.DamageShare{
+            champion: "Jinx",
+            magic: 0.9,
+            physical: 0.1,
+            games: 300
+          }
+        })
+
+      assert Core.hints(player("Ahri"), enemies, ctx.items, ctx.champions, meta) == []
+    end
+
     test "at most two hints; without own profile no item", ctx do
       enemies = Enum.map(~w(Soraka Zed Garen Jinx LeeSin), &player/1)
 
@@ -292,6 +337,65 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
                Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: []}))
 
       assert [%Hint{}] = advice.hints
+    end
+
+    test "thin own data: next item from the meta core paths", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+      builds = [build(1, [@ludens, @shadowflame, @zhonya], true)]
+
+      assert {:ok, %Advice{basis: :meta, meta_source: %Source{games: 450}} = advice} =
+               Core.advise(
+                 Map.merge(ctx, %{snapshot: snapshot, builds: builds, meta_builds: meta_view()})
+               )
+
+      assert %{key: @rabadon, games: 300, wins: 160, low_sample: false} = advice.next_item
+      assert [%{key: @zhonya, games: 100}] = advice.alternatives
+      assert advice.champion_games == 1
+      assert advice.target_cost == 2400
+    end
+
+    test "enough own games with a trusted win rate keep the own recommendation", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+      builds = for n <- 1..10, do: build(n, [@ludens, @shadowflame, @zhonya], true)
+
+      assert {:ok, %Advice{basis: :win_rate, meta_source: nil, next_item: %{key: @zhonya}}} =
+               Core.advise(
+                 Map.merge(ctx, %{snapshot: snapshot, builds: builds, meta_builds: meta_view()})
+               )
+    end
+
+    test "meta cores against the lane opponent when there are enough games", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+
+      view = %{
+        meta_view()
+        | opponent: "Zed",
+          opponent_source: source(40),
+          vs_opponent: %{core: [meta_row([@ludens, @shadowflame, @zhonya], 40, 25)]}
+      }
+
+      assert {:ok, %Advice{basis: :meta, next_item: %{key: @zhonya}, meta_source: %{games: 40}}} =
+               Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: [], meta_builds: view}))
+
+      few = %{view | opponent_source: %{source(12) | low_sample?: true}}
+
+      assert {:ok, %Advice{next_item: %{key: @rabadon}}} =
+               Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: [], meta_builds: few}))
+    end
+
+    test "no matching meta path keeps the own fallback", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+      view = %{meta_view() | rows: %{core: [meta_row([@zhonya, @rabadon, @ludens], 50, 25)]}}
+
+      assert {:ok, %Advice{basis: :none, meta_source: nil}} =
+               Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: [], meta_builds: view}))
+    end
+
+    test "lane/1 takes the position of the player and the single enemy on it" do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+      assert Core.lane(snapshot) == {"MIDDLE", "Zed"}
+      assert Core.lane(%{snapshot | me: %{snapshot.me | position: ""}}) == {nil, nil}
+      assert Core.lane(%{snapshot | enemies: []}) == {"MIDDLE", nil}
     end
 
     test "without own player" do

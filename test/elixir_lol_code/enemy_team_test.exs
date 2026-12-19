@@ -5,8 +5,8 @@ defmodule ElixirLolCode.EnemyTeamTest do
   import ElixirLolCode.EnemyTeamFixtures
   import ExUnit.CaptureLog
 
-  alias ElixirLolCode.Adapters.{LiveClientFake, MatchStoreMemory}
-  alias ElixirLolCode.EnemyTeam
+  alias ElixirLolCode.Adapters.{LiveClientFake, MatchStoreMemory, MetaStoreMemory}
+  alias ElixirLolCode.{EnemyTeam, Meta, MetaFixtures}
   alias ElixirLolCode.EnemyTeam.{DamageProfile, Report}
   alias ElixirLolCode.LiveClient.Core, as: LiveCore
   alias ElixirLolCode.LiveGame
@@ -16,10 +16,14 @@ defmodule ElixirLolCode.EnemyTeamTest do
     MatchStoreMemory.reset()
     StaticData.clear_cache()
     EnemyTeam.clear_cache()
+    MetaStoreMemory.reset()
+    Meta.clear_cache()
 
     on_exit(fn ->
       StaticData.clear_cache()
       EnemyTeam.clear_cache()
+      MetaStoreMemory.reset()
+      Meta.clear_cache()
     end)
   end
 
@@ -45,6 +49,27 @@ defmodule ElixirLolCode.EnemyTeamTest do
 
     assert %DamageProfile{games: 6, physical: +0.0, magic: 1.0} =
              EnemyTeam.damage_profiles()["zed"]
+  end
+
+  test "damage_profiles/0 prefers meta profiles with enough games" do
+    :ok = store_damage_matches([{"Zed", 900, 50, 50}, {"Lux", 0, 1000, 0}], 5)
+    MetaFixtures.fill_summary(2)
+
+    MetaFixtures.ingest_rows([
+      MetaFixtures.champion_stat("Zed", "MIDDLE", 300, 150,
+        physical_share: 210.0,
+        true_share: 90.0
+      ),
+      MetaFixtures.champion_stat("Lux", "UTILITY", 10, 5, magic_share: 10.0)
+    ])
+
+    profiles = EnemyTeam.damage_profiles()
+    assert %DamageProfile{source: :meta, games: 300, physical: 0.7} = profiles["zed"]
+    assert %DamageProfile{source: :matches, games: 5} = profiles["lux"]
+
+    {:ok, report} = EnemyTeam.analyze(game())
+    assert report.damage.from_meta == 1
+    assert report.meta == %{patches: ["16.24"], enemies: 1}
   end
 
   test "analyze/2 with spectator data only" do

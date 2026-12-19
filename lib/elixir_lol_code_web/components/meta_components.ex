@@ -22,7 +22,9 @@ defmodule ElixirLolCodeWeb.MetaComponents do
   @doc "Rollen als `{Label, team_position}` in Anzeigereihenfolge."
   def roles, do: @roles
 
-  @doc "Anzeigename einer Rolle."
+  @doc "Anzeigename einer Rolle (`nil` → „–“)."
+  def role_label(nil), do: "–"
+
   def role_label(role) do
     Enum.find_value(@roles, role, fn {label, value} -> if value == role, do: label end)
   end
@@ -227,4 +229,71 @@ defmodule ElixirLolCodeWeb.MetaComponents do
   def win_rate_class(rate) when is_number(rate) and rate >= 48, do: "text-slate-100"
   def win_rate_class(rate) when is_number(rate), do: "text-rose-400"
   def win_rate_class(_), do: "text-slate-400"
+
+  # -- Meta-Werte neben eigenen Werten (Herkunft, Vergleich) ------------------
+
+  @tier_names %{"SILVER" => "Silber", "GOLD" => "Gold"}
+
+  attr :source, :map, required: true, doc: "`Meta.Source`"
+  attr :id, :string, default: nil
+  attr :class, :string, default: "text-xs text-slate-500"
+
+  @doc "Herkunft eines Meta-Werts, mit Hinweis bei wenigen Daten."
+  def meta_source(assigns) do
+    ~H"""
+    <span id={@id} class={@class}>
+      {source_text(@source)}
+      <span
+        :if={@source.low_sample?}
+        class="ml-1 whitespace-nowrap rounded-full bg-amber-950/60 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"
+        title={"Weniger als #{@source.min_games} Spiele – der Meta-Wert ist unsicher"}
+      >
+        wenige Daten
+      </span>
+    </span>
+    """
+  end
+
+  attr :blended, :map, required: true, doc: "`Meta.Blended`"
+  attr :kind, :atom, default: :rate, values: [:rate, :diff, :diff1]
+  attr :id, :string, default: nil
+
+  @doc "„Meta: 48 % (1.234) · du: 61 % (62)“ (bzw. Diffs mit Vorzeichen)."
+  def meta_vs_own(assigns) do
+    ~H"""
+    <span id={@id} class="tabular-nums">
+      <span class="text-sky-300">Meta: {value(@kind, @blended.meta)}</span>
+      <span class="text-slate-500">({int(@blended.meta_games)})</span>
+      <span class="text-slate-600">·</span>
+      <span class="text-slate-200">du: {value(@kind, @blended.own)}</span>
+      <span class="text-slate-500">({int(@blended.own_games)})</span>
+    </span>
+    """
+  end
+
+  @doc "Text der Herkunft, z. B. „Meta Silber/Gold · Patch 16.24 + 16.23 · 1.234 Spiele“."
+  def source_text(source) do
+    tiers = Enum.map_join(source.tiers, "/", &Map.get(@tier_names, &1, &1))
+    patches = Enum.join(source.patches, " + ")
+    "Meta #{tiers} · Patch #{patches} · #{int(source.games)} #{games_word(source.games)}"
+  end
+
+  @doc "Ganzzahl mit Tausenderpunkt (`1234` → „1.234“)."
+  def int(nil), do: "–"
+
+  def int(value) when is_integer(value) do
+    value
+    |> Integer.to_string()
+    |> String.reverse()
+    |> String.replace(~r/(\d{3})(?=\d)/, "\\1.")
+    |> String.reverse()
+  end
+
+  defp value(:rate, value), do: pct(value)
+  defp value(:diff, nil), do: "–"
+  defp value(:diff, value), do: signed(round(value))
+  defp value(:diff1, value), do: signed(value)
+
+  defp games_word(1), do: "Spiel"
+  defp games_word(_), do: "Spiele"
 end

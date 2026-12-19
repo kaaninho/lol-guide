@@ -8,6 +8,7 @@ defmodule ElixirLolCodeWeb.BuildsComponents do
   use Phoenix.Component
 
   import ElixirLolCodeWeb.InsightsComponents, only: [low_sample_badge: 1, pct: 1]
+  import ElixirLolCodeWeb.MetaComponents, only: [meta_source: 1]
 
   alias ElixirLolCodeWeb.DDragon
 
@@ -24,8 +25,13 @@ defmodule ElixirLolCodeWeb.BuildsComponents do
   attr :static, :map, required: true
   attr :empty, :string, default: "Noch keine Daten."
 
+  attr :meta, :map,
+    default: nil,
+    doc: "Meta-Abschnitt aus `Builds.Core.meta_sections/2` (zusätzliche Spalte) oder `nil`"
+
   @doc """
-  Tabelle einer Build-Auswertung: Icons + Name, Spiele, S/N, Winrate, vorsichtige Winrate.
+  Tabelle einer Build-Auswertung: Icons + Name, Spiele, S/N, Winrate, vorsichtige Winrate
+  und – mit `meta` – Winrate und Anteil derselben Wahl in der Meta (Silber/Gold).
   Zeilen mit `low_sample` werden abgeschwächt und markiert.
   """
   def build_table(assigns) do
@@ -44,6 +50,13 @@ defmodule ElixirLolCodeWeb.BuildsComponents do
               title={ElixirLolCodeWeb.InsightsComponents.confidence_help()}
             >
               Vorsichtig
+            </th>
+            <th
+              :if={@meta}
+              class="cursor-help px-2 py-2 text-right font-medium text-sky-400 underline decoration-dotted"
+              title="Dieselbe Wahl in der Meta (Silber/Gold): Winrate · Anteil an allen Spielen"
+            >
+              Meta
             </th>
           </tr>
         </thead>
@@ -68,9 +81,66 @@ defmodule ElixirLolCodeWeb.BuildsComponents do
               {pct(row.win_rate)}
             </td>
             <td class="px-2 py-2 text-right tabular-nums text-slate-300">{pct(row.confidence)}</td>
+            <td :if={@meta} class="meta-cell px-2 py-2 text-right tabular-nums text-sky-300">
+              <.meta_cell row={@meta.by_key[row.key]} />
+            </td>
           </tr>
         </tbody>
       </table>
+    </div>
+    """
+  end
+
+  attr :row, :map, default: nil
+
+  defp meta_cell(%{row: nil} = assigns) do
+    ~H"""
+    <span class="text-slate-600">–</span>
+    """
+  end
+
+  defp meta_cell(assigns) do
+    ~H"""
+    {pct(@row.win_rate)} <span class="text-slate-500">· {pct(@row.metrics.share)}</span>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :meta, :map, default: nil, doc: "Meta-Abschnitt aus `Builds.Core.meta_sections/2`"
+
+  attr :kind, :atom,
+    required: true,
+    values: [:item_core, :item, :keystone, :rune_tree, :spells, :skills]
+
+  attr :static, :map, required: true
+  attr :opponent, :string, default: nil, doc: "Anzeigename des Gegners (bei `vs_opponent?`)"
+  attr :limit, :integer, default: 3
+
+  @doc "Die häufigsten Meta-Wahlen eines Abschnitts (Silber/Gold) mit Herkunft."
+  def meta_list(assigns) do
+    ~H"""
+    <div
+      :if={@meta && @meta.rows != []}
+      id={@id}
+      class="mt-3 rounded-lg border border-sky-900/40 bg-sky-950/20 p-3"
+    >
+      <p class="mb-2 text-xs font-semibold text-sky-300">
+        Meta am häufigsten<span :if={@meta.vs_opponent? && @opponent}> gegen {@opponent}</span>
+      </p>
+      <ul class="space-y-1.5">
+        <li
+          :for={row <- Enum.take(@meta.rows, @limit)}
+          class="flex flex-wrap items-center gap-2 text-sm"
+        >
+          <.build_icons kind={@kind} key={row.key} static={@static} />
+          <span class="text-slate-200">{row.label}</span>
+          <span class="tabular-nums text-slate-400">{pct(row.metrics.share)} Anteil</span>
+          <span class={["tabular-nums", win_rate_class(row.win_rate)]}>{pct(row.win_rate)}</span>
+          <span class="text-xs tabular-nums text-slate-500">({row.games})</span>
+          <.low_sample_badge :if={row.low_sample} />
+        </li>
+      </ul>
+      <.meta_source source={@meta.source} class="mt-2 block text-xs text-slate-500" />
     </div>
     """
   end

@@ -6,8 +6,8 @@ defmodule ElixirLolCode.ItemAdvice do
     (`Builds.derive_missing/1`, lokal, ohne Riot-Aufruf) – einmal pro Seitenaufruf.
   - `advise/2`: eigene Builds des aktuellen Champions aus dem `BuildStore`, Items und
     Champion-Profile aus `StaticData` (Version aus dem neuesten eigenen Patch) und echte
-    Schadensprofile aus `EnemyTeam.damage_profiles/0` →
-    `ItemAdvice.Core.advise/2`.
+    Schadensprofile aus `EnemyTeam.damage_profiles/0` und Meta-Builds des Champions
+    (`Meta.builds/3`, Rolle/Lane-Gegner laut Live-Client) → `ItemAdvice.Core.advise/2`.
   """
 
   alias ElixirLolCode.Builds
@@ -15,6 +15,7 @@ defmodule ElixirLolCode.ItemAdvice do
   alias ElixirLolCode.EnemyTeam
   alias ElixirLolCode.ItemAdvice.{Advice, Core}
   alias ElixirLolCode.LiveClient.Snapshot
+  alias ElixirLolCode.Meta
   alias ElixirLolCode.Ports.BuildStore
   alias ElixirLolCode.StaticData
 
@@ -33,6 +34,7 @@ defmodule ElixirLolCode.ItemAdvice do
         else: []
 
     version = BuildsCore.ddragon_version(builds, default_version())
+    {role, opponent} = Core.lane(snapshot)
 
     Core.advise(%{
       snapshot: snapshot,
@@ -40,6 +42,7 @@ defmodule ElixirLolCode.ItemAdvice do
       items: StaticData.items(version),
       champions: StaticData.champions(version),
       damage_profiles: EnemyTeam.damage_profiles(),
+      meta_builds: Meta.builds(me.champion_id, role, opponent: opponent),
       version: version
     })
   end

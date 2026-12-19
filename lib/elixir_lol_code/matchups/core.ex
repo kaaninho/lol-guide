@@ -16,6 +16,17 @@ defmodule ElixirLolCode.Matchups.Core do
   sich auf das Matchup, wenn es mindestens ein Spiel gibt; sonst auf den eigenen Champion
   gegen alle Gegner (Fallback); ohne Spiele mit dem Champion gibt es keine (`:none`).
   Unter `@min_games` Spielen im Matchup ist die Stichprobe `:small`.
+
+  ## Meta (`put_meta/2`)
+
+  Mit Meta-Daten des Duells (`Meta.MatchupView`, Silber/Gold) bekommt die Karte `meta`:
+  die Meta-Werte, die mit `Meta.Blend.Core` gemischten Werte (eigene Bilanz bzw. eigene
+  Ø-Diffs @10/@15 – nur wenn die Basis das Matchup selbst ist) und höchstens einen Tipp:
+
+  - ab `@min_games` eigenen Spielen und ≥ #{10} Punkten Abstand: „Die Meta gewinnt, du
+    verlierst“ (Meta ≥ 50 %) bzw. „Du gewinnst, obwohl die Meta verliert“ (Meta ≤ 50 %);
+  - sonst (wenig eigene Spiele) bei belastbarer Meta: schweres (≤ 47 %) bzw. gutes
+    (≥ 53 %) Matchup laut Meta.
   """
 
   alias ElixirLolCode.Builds.Core, as: BuildsCore
@@ -26,11 +37,16 @@ defmodule ElixirLolCode.Matchups.Core do
   alias ElixirLolCode.LiveGame.{Game, Record}
   alias ElixirLolCode.Matches.PlayerGame
   alias ElixirLolCode.Matchups.{Card, Opponent}
+  alias ElixirLolCode.Meta.Blend.Core, as: Blend
+  alias ElixirLolCode.Meta.MatchupView
 
   @min_games 5
   @top_rows 2
   @top_minutes 3
   @max_tips 3
+  @meta_gap 10.0
+  @meta_hard 47.0
+  @meta_good 53.0
 
   @type input :: %{
           required(:champion) => String.t(),
@@ -143,6 +159,65 @@ defmodule ElixirLolCode.Matchups.Core do
       }
     end
   end
+
+  @doc """
+  Hängt Meta-Werte an die Karte (siehe Moduldoc). `nil` → Karte unverändert.
+
+  `meta` = `%{view: MatchupView, win_rate: Blended, gold: %{at_10, at_15}, cs: %{at_10,
+  at_15}, tip: String | nil}` (Blended = `Meta.Blended`).
+  """
+  @spec put_meta(Card.t(), MatchupView.t() | nil) :: Card.t()
+  def put_meta(%Card{} = card, nil), do: card
+
+  def put_meta(%Card{} = card, %MatchupView{} = view) do
+    own_lane = if card.scope == :matchup, do: card.lane, else: nil
+    lane_games = if own_lane, do: own_lane.games, else: 0
+
+    blend_diff = fn metric, at ->
+      own = own_lane && own_lane[metric][at]
+      meta_games = view.timeline_games[at]
+      Blend.mean(own, lane_games, view |> Map.fetch!(metric) |> Map.fetch!(at), meta_games)
+    end
+
+    meta = %{
+      view: view,
+      win_rate: Blend.win_rate(card.record.wins, card.record.games, view.win_rate, view.games),
+      gold: %{at_10: blend_diff.(:gold, :at_10), at_15: blend_diff.(:gold, :at_15)},
+      cs: %{at_10: blend_diff.(:cs, :at_10), at_15: blend_diff.(:cs, :at_15)},
+      tip: meta_tip(card, view)
+    }
+
+    %{card | meta: meta}
+  end
+
+  defp meta_tip(_card, %MatchupView{win_rate: nil}), do: nil
+
+  defp meta_tip(%Card{record: record} = card, view) do
+    meta = view.win_rate
+    own = record.win_rate
+    solid_meta? = not view.source.low_sample?
+
+    cond do
+      record.games >= card.min_games and own - meta <= -@meta_gap and meta >= 50 ->
+        "Die Meta gewinnt dieses Matchup (#{fmt(meta)} %), du nur #{fmt(own)} % in " <>
+          "#{record.games} Spielen – vergleiche deine Builds und Runen mit den Meta-Builds."
+
+      record.games >= card.min_games and own - meta >= @meta_gap and meta <= 50 ->
+        "Du gewinnst dieses Matchup (#{fmt(own)} %), obwohl die Meta es verliert " <>
+          "(#{fmt(meta)} %) – deine Spielweise funktioniert hier, bleib dabei."
+
+      record.games < card.min_games and solid_meta? and meta <= @meta_hard ->
+        "Laut Meta ein schweres Matchup (#{fmt(meta)} %) – spiel die Lane-Phase sicher."
+
+      record.games < card.min_games and solid_meta? and meta >= @meta_good ->
+        "Laut Meta ein gutes Matchup (#{fmt(meta)} %) – nutze den Vorteil früh."
+
+      true ->
+        nil
+    end
+  end
+
+  defp fmt(value), do: value |> Float.round(1) |> Float.to_string() |> String.replace(".", ",")
 
   # Lane-Games/Builds des eigenen Champions (optional gegen `opponent`), Namen auf die
   # Data-Dragon-IDs normalisiert, damit die wiederverwendeten Cores exakt filtern können.

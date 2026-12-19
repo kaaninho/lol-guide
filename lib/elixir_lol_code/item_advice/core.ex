@@ -19,6 +19,13 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   `:relaxed` (Pfade, die alle eigenen Items in beliebiger Position enthalten: erstes
   fehlendes Item) → `:popular` (häufigstes noch fehlende fertige Item) → `:none`.
 
+  **Meta-Kernpfade** (`meta_builds` = `Meta.BuildsView`, Silber/Gold): Sind die eigenen
+  Daten dünn – Basis nicht `:win_rate` oder weniger als #{10} eigene Spiele mit dem
+  Champion –, werden stattdessen die Meta-Kerne (`:core`, erste 3 fertige Items) genauso
+  per Präfix ausgewertet (`basis: :meta`). Gegen den Lane-Gegner (gleiche `position` im
+  Live-Client) gelten dessen Kerne, wenn es dort genug Spiele gibt, sonst die Kerne gegen
+  alle. Gibt es auch dort keinen passenden Pfad, bleibt die eigene Empfehlung.
+
   ## 2. Situative Hinweise (höchstens #{2})
 
   - **Anti-Heilung**, wenn ein Gegner einen Champion mit starker Heilung im Kit spielt
@@ -27,7 +34,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
     wenn man schon ein Anti-Heil-Item hat.
   - **Rüstung** bzw. **Magieresistenz**, wenn mindestens 70 % der einschätzbaren Gegner
     (mindestens drei) überwiegend körperlichen bzw. magischen Schaden machen. Grundlage
-    ist das echte Schadensprofil des Champions aus den gespeicherten Spielen
+    ist das echte Schadensprofil des Champions aus den Meta-Daten bzw. gespeicherten Spielen
     (`damage_profiles`, siehe `EnemyTeam.Core`: ≥ 60 % eines Typs, sonst gemischt), sobald
     es genug Spiele gibt – sonst Riots grobe Einstufung `info.attack`/`info.magic` aus
     `champion.json` (höher gewinnt, Gleichstand zählt halb). Gemischt zählt halb.
@@ -53,12 +60,15 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   alias ElixirLolCode.Insights.Row
   alias ElixirLolCode.ItemAdvice.{Advice, Hint, Purchase}
   alias ElixirLolCode.LiveClient.{Player, Snapshot}
+  alias ElixirLolCode.Meta.{BuildRow, BuildsView}
 
   @default_min_games 3
   @max_alternatives 2
   @max_hints 2
   @damage_share 0.7
   @min_known_enemies 3
+  @thin_games 10
+  @meta_min_games 10
 
   # Champions mit starker Heilung im Kit (Data-Dragon-IDs).
   @healing_champions ~w(Aatrox Briar DrMundo Fiddlesticks Illaoi Maokai Milio Nami Olaf Renata
@@ -82,6 +92,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
           required(:items) => map(),
           required(:champions) => map(),
           optional(:damage_profiles) => EnemyTeamCore.profiles(),
+          optional(:meta_builds) => BuildsView.t() | nil,
           optional(:version) => String.t()
         }
 
@@ -109,6 +120,16 @@ defmodule ElixirLolCode.ItemAdvice.Core do
           do: {path, build.win == true}
 
     {basis, rows} = next_item_rows(paths, owned_finished, items, min_games)
+
+    {basis, rows, meta_source} =
+      with_meta(
+        {basis, rows},
+        length(paths),
+        Map.get(input, :meta_builds),
+        owned_finished,
+        items
+      )
+
     next_item = List.first(rows)
     gold = snapshot.current_gold
 
@@ -123,6 +144,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
        next_item: next_item,
        alternatives: rows |> Enum.drop(1) |> Enum.take(@max_alternatives),
        basis: if(next_item, do: basis, else: :none),
+       meta_source: if(next_item && basis == :meta, do: meta_source),
        champion_games: length(paths),
        hints:
          hints(
@@ -195,24 +217,81 @@ defmodule ElixirLolCode.ItemAdvice.Core do
     end
   end
 
+  @doc """
+  Lane-Rolle und Lane-Gegner laut Live-Client: `{position | nil, champion_id | nil}`.
+  Gegner = der einzige Gegner mit derselben `position` (bei Gegnern oft leer → `nil`).
+  """
+  @spec lane(Snapshot.t()) :: {String.t() | nil, String.t() | nil}
+  def lane(%Snapshot{me: %Player{position: position}, enemies: enemies})
+      when is_binary(position) and position != "" do
+    case Enum.filter(enemies, &(&1.position == position)) do
+      [%Player{champion_id: id}] -> {position, id}
+      _ -> {position, nil}
+    end
+  end
+
+  def lane(_snapshot), do: {nil, nil}
+
+  # Meta-Kerne statt dünner eigener Daten (siehe Moduldoku).
+  defp with_meta({basis, rows}, champion_games, %BuildsView{} = view, owned, items)
+       when basis != :win_rate or champion_games < @thin_games do
+    {cores, source} = meta_cores(view)
+
+    case meta_rows(cores, owned, items) do
+      [] -> {basis, rows, nil}
+      meta_rows -> {:meta, meta_rows, source}
+    end
+  end
+
+  defp with_meta({basis, rows}, _games, _view, _owned, _items), do: {basis, rows, nil}
+
+  defp meta_cores(%BuildsView{opponent_source: %{low_sample?: false} = source} = view)
+       when is_map_key(view.vs_opponent, :core),
+       do: {view.vs_opponent.core, source}
+
+  defp meta_cores(view), do: {Map.get(view.rows, :core, []), view.source}
+
+  defp meta_rows(cores, owned_finished, items) do
+    owned = MapSet.new(owned_finished)
+    k = MapSet.size(owned)
+
+    rows =
+      for %BuildRow{key: path, games: games, wins: wins} <- cores,
+          length(path) > k,
+          MapSet.new(Enum.take(path, k)) == owned do
+        {Enum.at(path, k), games, wins}
+      end
+      |> Enum.group_by(&elem(&1, 0))
+      |> Enum.map(fn {item, steps} ->
+        games = Enum.sum_by(steps, &elem(&1, 1))
+        wins = Enum.sum_by(steps, &elem(&1, 2))
+        row(item, games, wins, items, @meta_min_games)
+      end)
+      |> Enum.sort_by(&{-&1.confidence, -&1.games, &1.key})
+
+    trusted = Enum.reject(rows, & &1.low_sample)
+    if trusted != [], do: trusted ++ Enum.filter(rows, & &1.low_sample), else: by_frequency(rows)
+  end
+
+  defp row(item, games, wins, items, min_games) do
+    %Row{
+      key: item,
+      label: item_name(items, item),
+      games: games,
+      wins: wins,
+      losses: games - wins,
+      win_rate: percent(wins, games),
+      confidence: Float.round(InsightsCore.wilson_lower_bound(wins, games) * 100, 1),
+      low_sample: games < min_games,
+      metrics: %{}
+    }
+  end
+
   defp rows(steps, items, min_games) do
     steps
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
     |> Enum.map(fn {item, results} ->
-      games = length(results)
-      wins = Enum.count(results, & &1)
-
-      %Row{
-        key: item,
-        label: item_name(items, item),
-        games: games,
-        wins: wins,
-        losses: games - wins,
-        win_rate: percent(wins, games),
-        confidence: Float.round(InsightsCore.wilson_lower_bound(wins, games) * 100, 1),
-        low_sample: games < min_games,
-        metrics: %{}
-      }
+      row(item, length(results), Enum.count(results, & &1), items, min_games)
     end)
     |> Enum.sort_by(&{-&1.confidence, -&1.games, &1.key})
   end
@@ -321,7 +400,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   # Echtes Profil (genug gespeicherte Spiele) vor Data-Dragon-Einstufung.
   defp enemy_damage_kind(enemy, champions, damage_profiles) do
     case EnemyTeamCore.damage_profile(enemy.champion_id, damage_profiles, %{}) do
-      %DamageProfile{source: :matches} = profile ->
+      %DamageProfile{source: source} = profile when source in [:matches, :meta] ->
         case EnemyTeamCore.damage_kind(profile) do
           :physical -> :ad
           :magic -> :ap

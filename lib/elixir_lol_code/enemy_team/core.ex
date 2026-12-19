@@ -12,6 +12,10 @@ defmodule ElixirLolCode.EnemyTeam.Core do
   wird aus Riots grober Einstufung `info.attack`/`info.magic` geschätzt (ohne echten
   Schaden). Das Teamprofil ist der ungewichtete Ø der bekannten Gegner.
 
+  Vorrang haben Meta-Profile (Silber/Gold, `with_meta/2`): ab `#{30}` Meta-Spielen ersetzen
+  sie das Profil aus den eigenen gespeicherten Spielen – sie beruhen auf viel mehr Spielen
+  und dem aktuellen Patch.
+
   Hauptschaden eines Champions (`damage_kind/1`): ≥ 60 % körperlich → `:physical`,
   ≥ 60 % magisch → `:magic`, sonst `:mixed`.
 
@@ -42,8 +46,10 @@ defmodule ElixirLolCode.EnemyTeam.Core do
   alias ElixirLolCode.EnemyTeam.{DamageProfile, Enemy, Live, Report, TeamDamage, Threat}
   alias ElixirLolCode.ItemAdvice.Core, as: ItemAdviceCore
   alias ElixirLolCode.LiveClient.{Player, Snapshot}
+  alias ElixirLolCode.Meta.DamageShare
 
   @min_games 5
+  @meta_min_games 30
   @main_share 0.6
   @strong_share 0.7
   @mixed_share 0.3
@@ -158,7 +164,7 @@ defmodule ElixirLolCode.EnemyTeam.Core do
       live?: live?,
       game_time: if(live?, do: snapshot.game_time),
       min_games: min_games,
-      meta: nil
+      meta: meta_summary(enemies)
     }
   end
 
@@ -190,6 +196,45 @@ defmodule ElixirLolCode.EnemyTeam.Core do
          source: :matches
        }}
     end)
+  end
+
+  @doc """
+  Legt Meta-Schadensprofile (`Meta.damage_profiles/0`, Schlüssel = Champion-ID klein) über
+  die eigenen: ab `#{@meta_min_games}` Meta-Spielen gilt das Meta-Profil (`source: :meta`),
+  sonst bleibt das eigene.
+  """
+  @spec with_meta(profiles(), %{optional(String.t()) => DamageShare.t()}) :: profiles()
+  def with_meta(profiles, meta) do
+    Enum.reduce(meta, profiles, fn
+      {key, %DamageShare{games: games} = share}, acc when games >= @meta_min_games ->
+        Map.put(acc, key, %DamageProfile{
+          champion_id: share.champion,
+          physical: share.physical,
+          magic: share.magic,
+          true_damage: share.true_damage,
+          games: games,
+          patches: share.patches,
+          source: :meta
+        })
+
+      _too_few, acc ->
+        acc
+    end)
+  end
+
+  defp meta_summary(enemies) do
+    case Enum.filter(enemies, &(&1.damage.source == :meta)) do
+      [] ->
+        nil
+
+      from_meta ->
+        patches =
+          from_meta
+          |> Enum.flat_map(& &1.damage.patches)
+          |> ElixirLolCode.Meta.Core.sort_patches()
+
+        %{patches: patches, enemies: length(from_meta)}
+    end
   end
 
   defp shares(%{champion_name: name, physical: p, magic: m, true_damage: t})
@@ -264,6 +309,7 @@ defmodule ElixirLolCode.EnemyTeam.Core do
           magic: Enum.sum_by(known, & &1.magic) / n,
           true_damage: Enum.sum_by(known, & &1.true_damage) / n,
           known: n,
+          from_meta: Enum.count(known, &(&1.source == :meta)),
           from_matches: Enum.count(known, &(&1.source == :matches)),
           from_ddragon: Enum.count(known, &(&1.source == :ddragon))
         }

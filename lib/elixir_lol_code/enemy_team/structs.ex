@@ -3,7 +3,8 @@ defmodule ElixirLolCode.EnemyTeam.DamageProfile do
   Schadensprofil eines Champions: Anteile (0.0–1.0) körperlich / magisch / echt am Schaden
   gegen Champions.
 
-  - `source`: `:matches` (Ø über `games` gespeicherte Spiele aller Teilnehmer),
+  - `source`: `:meta` (Silber/Gold-Meta über `games` Spiele aus `patches`, siehe `Meta`),
+    `:matches` (Ø über `games` gespeicherte Spiele aller Teilnehmer),
     `:ddragon` (Schätzung aus Riots Einstufung `info.attack`/`info.magic`, kein echter Schaden)
     oder `:unknown` (keine Daten – zählt nicht zum Teamprofil)
   """
@@ -13,10 +14,11 @@ defmodule ElixirLolCode.EnemyTeam.DamageProfile do
     magic: 0.0,
     true_damage: 0.0,
     games: 0,
+    patches: [],
     source: :unknown
   ]
 
-  @type source :: :matches | :ddragon | :unknown
+  @type source :: :meta | :matches | :ddragon | :unknown
 
   @type t :: %__MODULE__{
           champion_id: String.t() | nil,
@@ -24,6 +26,7 @@ defmodule ElixirLolCode.EnemyTeam.DamageProfile do
           magic: float(),
           true_damage: float(),
           games: non_neg_integer(),
+          patches: [String.t()],
           source: source()
         }
 end
@@ -31,13 +34,14 @@ end
 defmodule ElixirLolCode.EnemyTeam.TeamDamage do
   @moduledoc """
   Schadensprofil des Gegnerteams: ungewichteter Ø der Champion-Profile (jeder Gegner zählt
-  gleich). `known` = Gegner mit Profil, davon `from_matches` aus gespeicherten Spielen und
-  `from_ddragon` geschätzt.
+  gleich). `known` = Gegner mit Profil, davon `from_meta` aus den Meta-Daten,
+  `from_matches` aus gespeicherten Spielen und `from_ddragon` geschätzt.
   """
   defstruct physical: 0.0,
             magic: 0.0,
             true_damage: 0.0,
             known: 0,
+            from_meta: 0,
             from_matches: 0,
             from_ddragon: 0
 
@@ -46,6 +50,7 @@ defmodule ElixirLolCode.EnemyTeam.TeamDamage do
           magic: float(),
           true_damage: float(),
           known: non_neg_integer(),
+          from_meta: non_neg_integer(),
           from_matches: non_neg_integer(),
           from_ddragon: non_neg_integer()
         }
@@ -130,7 +135,8 @@ defmodule ElixirLolCode.EnemyTeam.Report do
   - `threats`: Bedrohungen, `tips`: höchstens drei konkrete Hinweise (deutsch)
   - `live?`: Live-Client-Daten (Items, Level, KDA) flossen ein; `game_time` dann in Sekunden
   - `min_games`: ab so vielen gespeicherten Spielen zählt ein echtes Champion-Profil
-  - `meta`: Platz für spätere Meta-Daten (z. B. Winrates aus externen Quellen), derzeit immer `nil`
+  - `meta`: `%{patches: [String.t()], enemies: n}`, wenn Schadensprofile aus den Meta-Daten
+    (Silber/Gold) stammen (`patches` = alle beteiligten Patches), sonst `nil`
   """
   defstruct damage: %ElixirLolCode.EnemyTeam.TeamDamage{},
             enemies: [],

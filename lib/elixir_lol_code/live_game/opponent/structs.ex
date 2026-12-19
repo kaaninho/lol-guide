@@ -29,6 +29,8 @@ defmodule ElixirLolCode.LiveGame.OpponentProfile do
   * `main_role` (`teamPosition`, z. B. "MIDDLE") mit `main_role_games`; `expected_role`:
     vermutete Rolle in diesem Spiel (Zerschmettern → "JUNGLE", sonst häufigste Rolle auf
     dem Champion) oder `nil`.
+  * `meta`: Stärke des Champions im aktuellen Patch (`Meta.ChampionView`, Silber/Gold, in
+    `expected_role`, sonst seiner meistgespielten Rolle) oder `nil` ohne Meta-Daten.
   """
   @enforce_keys [:puuid]
   defstruct [
@@ -47,6 +49,7 @@ defmodule ElixirLolCode.LiveGame.OpponentProfile do
     :main_role,
     :expected_role,
     :summary,
+    :meta,
     rank_status: :skipped,
     mastery_status: :ok,
     mastery_level: 0,
@@ -88,6 +91,7 @@ defmodule ElixirLolCode.LiveGame.OpponentProfile do
           main_role_games: non_neg_integer(),
           expected_role: String.t() | nil,
           labels: [ElixirLolCode.LiveGame.OpponentLabel.t()],
-          summary: String.t()
+          summary: String.t(),
+          meta: ElixirLolCode.Meta.ChampionView.t() | nil
         }
 end

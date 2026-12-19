@@ -40,7 +40,9 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
     `:win_rate` (passende eigene Kernpfade, beste vorsichtige Winrate ab `min_games` Spielen),
     `:frequency` (passende Pfade, aber zu wenige Spiele → häufigster nächster Schritt),
     `:relaxed` (kein Pfad mit genau diesem Anfang → Pfade, die alle eigenen Items enthalten),
-    `:popular` (häufigstes noch fehlendes fertiges Item mit diesem Champion) oder `:none`
+    `:popular` (häufigstes noch fehlendes fertiges Item mit diesem Champion),
+    `:meta` (Meta-Kernpfade Silber/Gold, weil die eigenen Daten dünn sind; Herkunft in
+    `meta_source` = `Meta.Source`) oder `:none`
   - `champion_games`: eigene Spiele mit diesem Champion und bekannter Kaufreihenfolge
   - `hints`: höchstens zwei situative Hinweise
   - `gold`: aktuelles Gold; `target_cost`: was das empfohlene Item noch kostet (eigene
@@ -54,6 +56,7 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
     :next_item,
     :target_cost,
     :version,
+    :meta_source,
     basis: :none,
     owned_finished: [],
     alternatives: [],
@@ -64,7 +67,7 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
     buy_now: []
   ]
 
-  @type basis :: :win_rate | :frequency | :relaxed | :popular | :none
+  @type basis :: :win_rate | :frequency | :relaxed | :popular | :meta | :none
 
   @type t :: %__MODULE__{
           champion_id: String.t() | nil,
@@ -73,6 +76,7 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
           target_cost: non_neg_integer() | nil,
           version: String.t() | nil,
           basis: basis(),
+          meta_source: ElixirLolCode.Meta.Source.t() | nil,
           owned_finished: [pos_integer()],
           alternatives: [ElixirLolCode.Insights.Row.t()],
           champion_games: non_neg_integer(),

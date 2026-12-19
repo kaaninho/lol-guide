@@ -39,7 +39,8 @@ defmodule ElixirLolCode.Matchups.Card do
       und `item_cores` (aus `Builds.Core.analysis/3`), `games` = Spiele mit Build.
     * `tips`: bis zu 3 `%{kind, text}` aus `LaneDetails.Core.analyze/2`.
 
-  `meta` ist für spätere globale Matchup-Werte (Meta-Datensatz) reserviert und bleibt `nil`.
+  `meta`: Meta-Werte des Duells (Silber/Gold) und mit den eigenen gemischte Werte, siehe
+  `Matchups.Core.put_meta/2`; `nil` ohne Meta-Daten.
   """
   @enforce_keys [:champion, :opponent]
   defstruct [

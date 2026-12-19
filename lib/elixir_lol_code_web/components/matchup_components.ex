@@ -11,6 +11,8 @@ defmodule ElixirLolCodeWeb.MatchupComponents do
   import ElixirLolCodeWeb.InsightsComponents,
     only: [low_sample_badge: 1, num: 1, pct: 1, signed: 1]
 
+  import ElixirLolCodeWeb.MetaComponents, only: [meta_source: 1, meta_vs_own: 1]
+
   alias ElixirLolCodeWeb.DDragon
 
   @cdn "https://ddragon.leagueoflegends.com/cdn"
@@ -83,6 +85,8 @@ defmodule ElixirLolCodeWeb.MatchupComponents do
         />
       </div>
 
+      <.meta_block :if={@card.meta} meta={@card.meta} />
+
       <p :if={@card.scope == :none} id="matchup-no-data" class="text-sm text-slate-500">
         Mit {@card.champion_label} hast du noch keine gespeicherten Solo/Duo-Spiele.
       </p>
@@ -112,6 +116,55 @@ defmodule ElixirLolCodeWeb.MatchupComponents do
       </div>
     </div>
     """
+  end
+
+  attr :meta, :map, required: true
+
+  defp meta_block(assigns) do
+    ~H"""
+    <div id="matchup-meta" class="rounded-xl border border-sky-900/50 bg-sky-950/20 px-4 py-3">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-sky-300">
+          Meta vs. du
+        </h3>
+        <.meta_source source={@meta.view.source} id="matchup-meta-source" />
+      </div>
+
+      <dl class="mt-2 space-y-1.5 text-sm">
+        <div class="flex flex-wrap justify-between gap-x-3">
+          <dt class="text-slate-400">Winrate</dt>
+          <dd id="matchup-meta-win-rate">
+            <.meta_vs_own blended={@meta.win_rate} />
+            <span :if={@meta.win_rate.own && @meta.win_rate.meta} class="ml-2 text-xs text-slate-400">
+              → gemischt {pct(@meta.win_rate.value)}
+            </span>
+          </dd>
+        </div>
+        <div
+          :for={{metric, at, label, kind} <- lane_rows()}
+          :if={@meta[metric][at].meta}
+          class="flex flex-wrap justify-between gap-x-3"
+          id={"matchup-meta-#{metric}-#{at}"}
+        >
+          <dt class="text-slate-400">{label}</dt>
+          <dd><.meta_vs_own blended={@meta[metric][at]} kind={kind} /></dd>
+        </div>
+      </dl>
+
+      <p :if={@meta.tip} id="matchup-meta-tip" class="mt-2 flex gap-2 text-sm text-sky-100">
+        <span class="text-sky-400">›</span> <span>{@meta.tip}</span>
+      </p>
+    </div>
+    """
+  end
+
+  defp lane_rows do
+    [
+      {:gold, :at_10, "Ø Gold-Diff @10", :diff},
+      {:gold, :at_15, "Ø Gold-Diff @15", :diff},
+      {:cs, :at_10, "Ø CS-Diff @10", :diff1},
+      {:cs, :at_15, "Ø CS-Diff @15", :diff1}
+    ]
   end
 
   attr :card, :map, required: true
