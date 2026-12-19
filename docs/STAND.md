@@ -102,6 +102,15 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   unter „nach 0 Niederlagen“; Tageszeit in 3-Stunden-Fenstern; sonst neutraler Text.
 - Offen/zu der Abschnitte bleibt bei Server-Updates erhalten (`JS.ignore_attributes("open")`), nicht über Reloads.
 - [ ] Pick-Helfer ignoriert die globalen Filter (lädt weiter selbst aus dem Store).
+- Lernkurve (`Insights.LearningCurve`, Reiter „Champions“, `LearningCurveComponents`): Spiele je Champion über die
+  ganze Historie chronologisch nummeriert (ab dem ersten gespeicherten Spiel), Filter wählen nur aus, welche Spiele
+  eingehen. Stufen 1–3/4–6/7–10/11–20/21–35/36–50/51+, gleitende Winrate über 5 Spiele, Gesamtschnitt = Winrate der
+  ganzen Historie. Einschätzung: < 5 Spiele „zu wenige“, < 10 Lernphase, „eingespielt nach ~N“ = erste Stelle mit
+  gleitendem Schnitt ≥ Gesamtschnitt, danach nie > 5 Punkte darunter (≥ 5 Kurvenpunkte), sonst Lernphase bei
+  steigendem Trend (+10 Punkte), Plateau ab 30 Spielen (letzte 20 nicht ≥ 5 Punkte besser). Neu vs. Gewohnheit:
+  Spiel 1–5 vs. ab Spiel 11 (je ≥ 10 Spiele, ±5 Punkte). Kurzfazit-Kachel „Lernkurve“ im Überblick.
+- [ ] Lernkurve: „neue Champions“ zählen ab dem ersten gespeicherten Spiel – bei kurzer Historie sind alte
+  Champions scheinbar neu.
 
 **Champion-Auswahl (`ChampSelect`, `ChampSelect.Core`, `ChampSelectLive`, `ChampSelectComponents`)**
 - Quelle: lokale League-Client-API (LCU), nur `GET /lol-champ-select/v1/session` (404 = keine Auswahl). Port und

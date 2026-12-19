@@ -211,4 +211,79 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
       assert has_element?(view, "#insights-filters option[value=patch][selected]")
     end
   end
+
+  describe "learning curve" do
+    setup do
+      # Yasuo: Spiel 1–10 nur 4 und 8 gewonnen, danach S S S N; Ahri: abwechselnd (Gesamtschnitt).
+      yasuo =
+        Enum.map(1..10, &(&1 in [4, 8])) ++
+          (Stream.cycle([true, true, true, false]) |> Enum.take(20))
+
+      ahri = Stream.cycle([true, false]) |> Enum.take(40)
+
+      MatchStoreMemory.put_games(
+        Enum.map(Enum.with_index(yasuo, 1), fn {win, n} ->
+          player_game(n, champion_name: "Yasuo", win: win, team_position: "TOP")
+        end) ++
+          Enum.map(Enum.with_index(ahri, 1), fn {win, n} -> player_game(100 + n, win: win) end)
+      )
+
+      :ok
+    end
+
+    test "champions tab shows the learning curve per champion", %{conn: conn} do
+      {:ok, view, _html} = live(conn, @path <> "?tab=champions")
+      render_async(view, 2_000)
+
+      assert has_element?(view, "#learning-curve-summary")
+      assert has_element?(view, "#learning-curve-compare")
+      assert has_element?(view, "#learning-curve-yasuo[data-status=settled]")
+      assert has_element?(view, "#learning-curve-ahri")
+
+      assert view |> element("#learning-curve-yasuo-text") |> render() =~
+               "stieg deine Winrate von 20 % (Spiel 1–10) auf 70 % (ab Spiel 21) – eingespielt nach ca. 12 Spielen."
+
+      assert has_element?(view, "#learning-curve-yasuo-chart polyline")
+      table = view |> element("#learning-curve-yasuo-table") |> render()
+      assert table =~ "Spiel 1–3"
+      assert table =~ "Spiel 21–35"
+    end
+
+    test "global filters select the games", %{conn: conn} do
+      {:ok, view, _html} = live(conn, @path <> "?tab=champions&role=TOP")
+      render_async(view, 2_000)
+
+      assert has_element?(view, "#learning-curve-yasuo")
+      refute has_element?(view, "#learning-curve-ahri")
+
+      {:ok, view, _html} = live(conn, @path <> "?tab=champions&champion=Ahri")
+      render_async(view, 2_000)
+
+      refute has_element?(view, "#learning-curve-yasuo")
+      assert has_element?(view, "#learning-curve-ahri")
+    end
+
+    test "overview has a learning curve summary tile", %{conn: conn} do
+      {:ok, view, _html} = live(conn, @path)
+      render_async(view, 2_000)
+
+      tile = view |> element("#summary-learning_curve") |> render()
+      assert tile =~ "Lernkurve"
+      assert tile =~ "Am schnellsten eingespielt: Yasuo (nach ca. 12 Spielen)"
+      assert has_element?(view, ~s|#summary-learning_curve[href="#{@encoded}?tab=champions"]|)
+    end
+  end
+
+  test "learning curve with few games shows neutral texts", %{conn: conn} do
+    MatchStoreMemory.put_games([player_game(1), player_game(2), player_game(3, win: false)])
+
+    {:ok, view, _html} = live(conn, @path <> "?tab=champions")
+    render_async(view, 2_000)
+
+    assert view |> element("#learning-curve-ahri-text") |> render() =~
+             "Zu wenige Spiele mit Ahri für eine Lernkurve"
+
+    assert has_element?(view, "#learning-curve-ahri-chart-empty")
+    assert view |> element("#learning-curve-compare") |> render() =~ "Zu wenige Spiele"
+  end
 end

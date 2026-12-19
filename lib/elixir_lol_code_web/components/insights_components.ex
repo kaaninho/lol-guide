@@ -40,6 +40,7 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
   # Kurzfazit-Kacheln im Überblick: {Bereich, Titel, Reiter}.
   @summary_tiles [
     {:champion_pool, "Champion-Pool", "champions"},
+    {:learning_curve, "Lernkurve", "champions"},
     {:matchups, "Matchups", "matchups"},
     {:lane_phase, "Lane-Phase", "lane"},
     {:team, "Team & Duo", "team"},
