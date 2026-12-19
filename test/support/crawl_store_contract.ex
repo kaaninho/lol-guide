@@ -138,6 +138,36 @@ defmodule ElixirLolCode.CrawlStoreContract do
                  }
         end
 
+        test "prune_finished/1 deletes finished jobs older than the cutoff per status" do
+          4 =
+            @crawl_store.enqueue_matches([
+              crawl_job("DONE"),
+              crawl_job("SKIPPED"),
+              crawl_job("FAILED"),
+              crawl_job("PENDING")
+            ])
+
+          :ok = @crawl_store.finish_match("DONE", :done)
+          :ok = @crawl_store.finish_match("SKIPPED", :skipped)
+          for _ <- 1..3, do: :ok = @crawl_store.finish_match("FAILED", :failed)
+
+          past = DateTime.add(DateTime.utc_now(), -1, :day)
+          future = DateTime.add(DateTime.utc_now(), 1, :day)
+
+          # Stichtag in der Vergangenheit → nichts ist alt genug
+          assert @crawl_store.prune_finished(%{done: past, skipped: past, failed: past}) == 0
+          assert @crawl_store.prune_finished(%{}) == 0
+
+          # nur die genannten Status, offene nie
+          assert @crawl_store.prune_finished(%{done: future, failed: future}) == 2
+
+          assert %{pending: 1, done: 0, skipped: 1, failed: 0} = @crawl_store.counts()
+          assert [%MatchJob{match_id: "PENDING"}] = @crawl_store.next_matches(10)
+
+          # gelöschte IDs lassen sich wieder einreihen, vorhandene nicht
+          assert @crawl_store.enqueue_matches([crawl_job("DONE"), crawl_job("SKIPPED")]) == 1
+        end
+
         test "get_state/1 and put_state/2" do
           assert @crawl_store.get_state("runner") == nil
           :ok = @crawl_store.put_state("runner", %{"paused" => true})

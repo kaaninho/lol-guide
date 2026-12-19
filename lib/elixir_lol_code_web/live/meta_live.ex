@@ -16,7 +16,7 @@ defmodule ElixirLolCodeWeb.MetaLive do
   import ElixirLolCodeWeb.MetaComponents
   import ElixirLolCodeWeb.MetaCrawlComponents, only: [crawl_status: 1]
 
-  alias ElixirLolCode.{MetaBoard, MetaCrawl, PatchDiff}
+  alias ElixirLolCode.{MetaBoard, MetaCrawl, MetaRetention, PatchDiff}
   alias ElixirLolCode.MetaBoard.Core, as: BoardCore
   alias ElixirLolCodeWeb.{DDragon, PatchDiffComponents}
 
@@ -25,12 +25,20 @@ defmodule ElixirLolCodeWeb.MetaLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    if connected?(socket), do: MetaCrawl.subscribe()
+    socket =
+      if connected?(socket) do
+        MetaCrawl.subscribe()
+        MetaRetention.subscribe()
+        start_async(socket, :storage, fn -> MetaRetention.storage() end)
+      else
+        socket
+      end
 
     {:ok,
      socket
      |> assign(:page_title, "Meta")
      |> assign(:crawl, MetaCrawl.status())
+     |> assign(:storage, nil)
      |> assign(:pool, MetaBoard.pool())
      |> assign(:reload_scheduled, false)
      |> assign(:version, DDragon.default_version())}
@@ -127,6 +135,15 @@ defmodule ElixirLolCodeWeb.MetaLive do
     {:noreply, socket |> assign(:reload_scheduled, false) |> load()}
   end
 
+  def handle_info({:meta_retention, storage}, socket),
+    do: {:noreply, assign(socket, :storage, storage)}
+
+  @impl true
+  def handle_async(:storage, {:ok, storage}, socket),
+    do: {:noreply, assign(socket, :storage, socket.assigns.storage || storage)}
+
+  def handle_async(:storage, {:exit, _reason}, socket), do: {:noreply, socket}
+
   defp tier_param(tier) when tier in ["SILVER", "GOLD"], do: tier
   defp tier_param(_), do: ""
 
@@ -178,7 +195,7 @@ defmodule ElixirLolCodeWeb.MetaLive do
         </.link>
       </header>
 
-      <.crawl_status status={@crawl} />
+      <.crawl_status status={@crawl} storage={@storage} />
 
       <nav id="meta-roles" class="flex flex-wrap gap-2">
         <.link

@@ -441,6 +441,7 @@ defmodule ElixirLolCodeWeb.DashboardComponents do
   attr :player, :map, required: true
   attr :sync, :map, required: true
   attr :crawl, CrawlStatus, default: nil
+  attr :storage, ElixirLolCode.MetaRetention.Storage, default: nil
   attr :budget, :map, default: nil
   attr :key_state, :atom, required: true
   attr :now, DateTime, required: true
@@ -541,6 +542,12 @@ defmodule ElixirLolCodeWeb.DashboardComponents do
         >
           {@crawl.last_error}
         </p>
+        <MetaCrawlComponents.storage_line
+          :if={@storage}
+          id="dashboard-storage"
+          storage={@storage}
+          now={@now}
+        />
       </div>
       <p :if={!@crawl} class="mt-4 border-t border-slate-800 pt-3 text-xs text-slate-500">
         Crawler-Status wird geladen …

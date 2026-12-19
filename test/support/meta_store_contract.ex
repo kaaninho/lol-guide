@@ -208,6 +208,54 @@ defmodule ElixirLolCode.MetaStoreContract do
 
           assert length(@meta_store.build_stats(champion: "Yasuo", kind: :core)) == 6
         end
+
+        test "delete_patches/1 removes rows and match ids of the given patches only" do
+          :ok = @meta_store.ingest(meta_increment("EUW1_1", patch: "16.22"))
+          :ok = @meta_store.ingest(meta_increment("EUW1_2", patch: "16.23", tier: "SILVER"))
+          :ok = @meta_store.ingest(meta_increment("EUW1_3", patch: "16.24"))
+          :ok = @meta_store.ingest(meta_increment("EUW1_4", patch: "16.24", tier: "SILVER"))
+
+          assert {:ok, 0} = @meta_store.delete_patches([])
+          assert {:ok, 2} = @meta_store.delete_patches(["16.22", "16.23", "15.1"])
+
+          assert @meta_store.seen_match_ids(["EUW1_1", "EUW1_2", "EUW1_3", "EUW1_4"]) ==
+                   MapSet.new(["EUW1_3", "EUW1_4"])
+
+          assert Enum.map(@meta_store.patch_summary(), & &1.patch) |> Enum.uniq() == ["16.24"]
+
+          for rows <- [
+                @meta_store.champion_stats([]),
+                @meta_store.matchup_stats([]),
+                @meta_store.build_stats([])
+              ] do
+            assert rows != []
+            assert Enum.all?(rows, &(&1.patch == "16.24"))
+          end
+
+          # gelöschte Spiele lassen sich wieder zählen
+          assert :ok = @meta_store.ingest(meta_increment("EUW1_1", patch: "16.22"))
+        end
+
+        test "storage/0 reports the file size and rows per table" do
+          empty = @meta_store.storage()
+          assert is_integer(empty.db_bytes) and empty.db_bytes >= 0
+
+          assert empty.rows == %{
+                   seen_matches: 0,
+                   champion_stats: 0,
+                   matchup_stats: 0,
+                   build_stats: 0
+                 }
+
+          :ok = @meta_store.ingest(meta_increment("EUW1_1"))
+          :ok = @meta_store.ingest(meta_increment("EUW1_2", patch: "16.23"))
+
+          %{rows: rows} = @meta_store.storage()
+          assert rows.seen_matches == 2
+          assert rows.champion_stats == length(@meta_store.champion_stats([]))
+          assert rows.matchup_stats == length(@meta_store.matchup_stats([]))
+          assert rows.build_stats == length(@meta_store.build_stats([]))
+        end
       end
     end
   end

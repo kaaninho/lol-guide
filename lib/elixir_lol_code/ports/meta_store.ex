@@ -36,6 +36,28 @@ defmodule ElixirLolCode.Ports.MetaStore do
   @callback matchup_stats(filter()) :: [MatchupStat.t()]
   @callback build_stats(filter()) :: [BuildStat.t()]
 
+  @doc """
+  Löscht ALLE Daten der genannten Patches: Champion-, Matchup- und Build-Zeilen sowie die
+  gemerkten Match-IDs. Gibt die Zahl der gelöschten Match-IDs zurück. `[]` löscht nichts.
+  (Aufräumen alter Patches, `MetaRetention`.)
+  """
+  @callback delete_patches([String.t()]) :: {:ok, non_neg_integer()} | {:error, term()}
+
+  @doc """
+  Speicherbelegung: `db_bytes` = Größe der Datenbankdatei(en) auf der Platte in Bytes
+  (SQLite: Datei + `-wal` + `-shm`; ohne Datei, z. B. im Speicher, `0`) und die Zeilenzahl
+  je Meta-Tabelle.
+  """
+  @callback storage() :: %{
+              db_bytes: non_neg_integer(),
+              rows: %{
+                seen_matches: non_neg_integer(),
+                champion_stats: non_neg_integer(),
+                matchup_stats: non_neg_integer(),
+                build_stats: non_neg_integer()
+              }
+            }
+
   @doc "Der konfigurierte Adapter."
   @spec impl() :: module()
   def impl, do: Application.fetch_env!(:elixir_lol_code, :meta_store)

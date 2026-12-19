@@ -32,7 +32,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
 | Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC; Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick) |
 
-| Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15), Builds und „Änderung zum Vorpatch“; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen); Filter in der URL |
+| Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15), Builds und „Änderung zum Vorpatch“; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen, Speicherbelegung/Bereinigung); Filter in der URL |
 
 **Navigation:** feste Leiste oben (`Layouts.nav_bar/1`) mit Übersicht, Live, Spiele, Erkenntnisse, Lane, Builds,
 Meta und Suchfeld (Riot-ID + Server). `@nav` setzt der `on_mount`-Hook `ElixirLolCodeWeb.NavHook` (in
@@ -58,7 +58,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `GameData` (Data Dragon) | `DDragonHttp` | `GameDataFake` |
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
 
-- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
+- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
   `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `PatchDiff` (Patch-Vergleich, Core `PatchDiff.Core`), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
@@ -210,6 +210,29 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - `:core` enthält auch Kerne mit 1–2 fertigen Items (Vertrag „bis zu 3“); Leser filtern ggf. auf 3.
 - Ohne ladbaren Item-Katalog (Data Dragon) → `{:error, :no_item_data}`, Spiel wird nicht gezählt.
 - [ ] Größe geschätzt (nicht gemessen): nach ~20.000 Spielen grob 50–100 MB, v. a. `meta_build_stats`.
+
+**Meta-Bereinigung (`MetaRetention`, `.Core`, `.Worker`)**
+- Stündlich (`MetaRetention.Worker` unter `MetaCrawl.Supervisor`, erster Lauf 2 min nach Start;
+  Config `:meta_retention, enabled, keep_patches: 2, finished_jobs_days: 7, interval_ms`, im Test aus):
+  alle Patches außer den 2 numerisch neuesten werden aus allen Meta-Tabellen gelöscht
+  (`MetaStore.delete_patches/1`, je 10.000 Zeilen pro DELETE, Match-IDs zuletzt). `meta_seen_matches`
+  hatte schon eine Patch-Spalte → keine Migration.
+- Warteschlange (`CrawlStore.prune_finished/1`): `:done` nach 7 Tagen (Duplikate fängt danach
+  `meta_seen_matches` über den Planer ab), `:skipped`/`:failed` erst nach 15 Tagen – sie stehen nicht im
+  `MetaStore`, und der Planer sucht Spiele der letzten 14 Tage; früher gelöscht würden sie neu geladen.
+- Letzter Lauf im `CrawlStore` (`"retention"`); PubSub `{:meta_retention, %Storage{}}` (Thema `meta_retention`).
+  Anzeige: Übersicht (Kachel „Daten & Crawler“) und Crawler-Panel auf `/meta` (dort mit Zeilen je Tabelle):
+  „Datenbank 84 MB · Meta 2 Patches · letzte Bereinigung vor 12 Min.“ (`MetaStore.storage/0`: Datei + `-wal` + `-shm`).
+- Kein `VACUUM`: Die DB läuft mit `auto_vacuum = none` (ecto_sqlite3-Default) und WAL. Gelöschte Seiten
+  landen in der Freiliste und werden von neuen Meta-Zeilen wiederverwendet → die Datei wächst nach dem ersten
+  Patchwechsel kaum noch, schrumpft aber nicht. `VACUUM` würde die DB komplett neu schreiben und
+  alle Schreiber (Crawler, Sync) blockieren; `incremental_vacuum` wirkt erst nach Umstellung auf
+  `auto_vacuum = incremental`, und die geht nur mit einem einmaligen `VACUUM`.
+- [ ] Spiele vom Ende des gelöschten Patches können noch im 14-Tage-Fenster des Planers liegen und werden dann
+  ggf. erneut geladen und gezählt (landen im alten Patch und fliegen beim nächsten Lauf wieder raus).
+- [ ] Datei schrumpft nie; wer Platz zurück will: Server stoppen, `sqlite3 elixir_lol_code_dev.db "VACUUM;"`.
+- [ ] `-wal` kann nach einem großen Löschlauf groß bleiben (kein `journal_size_limit` gesetzt).
+- [ ] Anzeige aktualisiert sich nur beim Seitenaufruf und nach jeder Bereinigung (stündlich).
 
 **Feature-Ideen**
 - [ ] Spielervergleich/Duo-Analyse: zwei Profile nebeneinander, gemeinsame Spiele, Champion-Kombis.

@@ -8,10 +8,15 @@ defmodule ElixirLolCodeWeb.MetaCrawlComponents do
   """
   use Phoenix.Component
 
+  alias ElixirLolCode.Dashboard
   alias ElixirLolCode.MetaCrawl.Status
+  alias ElixirLolCode.MetaRetention.Storage
+  alias ElixirLolCodeWeb.MetaComponents
 
   attr :status, Status, required: true
   attr :id, :string, default: "meta-crawl-status"
+  attr :storage, Storage, default: nil, doc: "Speicherbelegung (`MetaRetention.storage/0`)"
+  attr :now, DateTime, default: nil
 
   @doc "Panel mit dem aktuellen Crawler-Zustand."
   def crawl_status(assigns) do
@@ -103,9 +108,75 @@ defmodule ElixirLolCodeWeb.MetaCrawlComponents do
       <p :if={@total > 0} class="mt-2 text-xs text-slate-500">
         Insgesamt {@total} Spiele aus Silber und Gold gezählt.
       </p>
+      <.storage_line
+        :if={@storage}
+        id={"#{@id}-storage"}
+        storage={@storage}
+        now={@now}
+        rows
+      />
     </section>
     """
   end
+
+  attr :id, :string, required: true
+  attr :storage, Storage, required: true
+  attr :now, DateTime, default: nil
+  attr :rows, :boolean, default: false, doc: "Zeilen je Tabelle zusätzlich anzeigen"
+
+  @doc """
+  Eine Zeile zur Speicherbelegung, z. B. „Datenbank 84 MB · Meta 2 Patches · letzte
+  Bereinigung vor 12 Min.“; mit `rows` darunter die Zeilen je Meta-Tabelle.
+  """
+  def storage_line(assigns) do
+    ~H"""
+    <div id={@id} class="mt-3 text-xs text-slate-500">
+      <p>
+        Datenbank
+        <span id={"#{@id}-size"} class="text-slate-300">{format_bytes(@storage.db_bytes)}</span>
+        · Meta
+        <span
+          id={"#{@id}-patches"}
+          class="text-slate-300"
+          title={Enum.join(@storage.patches, ", ")}
+        >
+          {patch_count(length(@storage.patches))}
+        </span>
+        (behalten: {@storage.keep_patches}) · letzte Bereinigung
+        <span id={"#{@id}-last-run"} class="text-slate-300">{last_run(@storage, @now)}</span>
+      </p>
+      <p :if={@rows} id={"#{@id}-rows"} class="mt-1">
+        Zeilen: {MetaComponents.int(Map.get(@storage.rows, :build_stats, 0))} Builds · {MetaComponents.int(
+          Map.get(@storage.rows, :matchup_stats, 0)
+        )} Matchups · {MetaComponents.int(Map.get(@storage.rows, :champion_stats, 0))} Champions · {MetaComponents.int(
+          Map.get(@storage.rows, :seen_matches, 0)
+        )} Spiele · {MetaComponents.int(Map.get(@storage.rows, :crawl_jobs, 0))} Warteschlange
+      </p>
+    </div>
+    """
+  end
+
+  @doc "Bytes als kurzer Text (`\"84 MB\"`, `\"1,2 GB\"`)."
+  def format_bytes(bytes) when is_integer(bytes) and bytes >= 1_073_741_824,
+    do: "#{decimal(bytes / 1_073_741_824)} GB"
+
+  def format_bytes(bytes) when is_integer(bytes) and bytes >= 1_048_576,
+    do: "#{round(bytes / 1_048_576)} MB"
+
+  def format_bytes(bytes) when is_integer(bytes) and bytes > 0,
+    do: "#{max(round(bytes / 1024), 1)} KB"
+
+  def format_bytes(_bytes), do: "–"
+
+  defp decimal(value),
+    do:
+      value |> Float.round(1) |> :erlang.float_to_binary(decimals: 1) |> String.replace(".", ",")
+
+  defp patch_count(1), do: "1 Patch"
+  defp patch_count(n), do: "#{n} Patches"
+
+  defp last_run(%Storage{last_run: nil}, _now), do: "noch nie"
+  defp last_run(%Storage{last_run: run}, now), do: Dashboard.ago(run.at, now)
 
   attr :id, :string, required: true
   attr :label, :string, required: true

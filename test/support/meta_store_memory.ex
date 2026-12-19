@@ -59,6 +59,39 @@ defmodule ElixirLolCode.Adapters.MetaStoreMemory do
   @impl true
   def build_stats(filter), do: read(:build_stats, filter)
 
+  @impl true
+  def delete_patches(patches) do
+    Agent.get_and_update(__MODULE__, fn state ->
+      {gone, kept} = Map.split_with(state.seen, fn {_id, {patch, _tier}} -> patch in patches end)
+      drop = &Map.reject(&1, fn {_key, row} -> row.patch in patches end)
+
+      state = %{
+        state
+        | seen: kept,
+          champion_stats: drop.(state.champion_stats),
+          matchup_stats: drop.(state.matchup_stats),
+          build_stats: drop.(state.build_stats)
+      }
+
+      {{:ok, map_size(gone)}, state}
+    end)
+  end
+
+  @impl true
+  def storage do
+    Agent.get(__MODULE__, fn state ->
+      %{
+        db_bytes: 0,
+        rows: %{
+          seen_matches: map_size(state.seen),
+          champion_stats: map_size(state.champion_stats),
+          matchup_stats: map_size(state.matchup_stats),
+          build_stats: map_size(state.build_stats)
+        }
+      }
+    end)
+  end
+
   # -- intern ---------------------------------------------------------------
 
   defp champion_key(%ChampionStat{} = r), do: {r.patch, r.tier, r.champion, r.role}

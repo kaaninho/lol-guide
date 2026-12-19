@@ -1,7 +1,9 @@
 defmodule ElixirLolCode.MetaCrawl.Supervisor do
   @moduledoc """
   Prozessbaum des Meta-Crawlers: startet `MetaCrawl.Runner` nur bei
-  `config :elixir_lol_code, :meta_crawl, enabled: true` (im Test aus).
+  `config :elixir_lol_code, :meta_crawl, enabled: true` und die stündliche Bereinigung alter
+  Meta-Daten (`MetaRetention.Worker`) nur bei `:meta_retention, enabled: true` (beides im Test aus).
+  Optionen `:enabled` bzw. `:retention` überschreiben die Konfiguration.
   """
   use Supervisor
 
@@ -14,7 +16,17 @@ defmodule ElixirLolCode.MetaCrawl.Supervisor do
         :elixir_lol_code |> Application.get_env(:meta_crawl, []) |> Keyword.get(:enabled, false)
       end)
 
-    children = if enabled, do: [{ElixirLolCode.MetaCrawl.Runner, []}], else: []
+    retention =
+      Keyword.get_lazy(opts, :retention, fn ->
+        :elixir_lol_code
+        |> Application.get_env(:meta_retention, [])
+        |> Keyword.get(:enabled, false)
+      end)
+
+    children =
+      if(enabled, do: [{ElixirLolCode.MetaCrawl.Runner, []}], else: []) ++
+        if retention, do: [{ElixirLolCode.MetaRetention.Worker, []}], else: []
+
     Supervisor.init(children, strategy: :one_for_one)
   end
 end

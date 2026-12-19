@@ -12,7 +12,8 @@ defmodule ElixirLolCode.Adapters.CrawlStoreMemory do
   alias ElixirLolCode.MetaCrawl.{MatchJob, Player}
 
   @max_attempts 3
-  @empty %{players: %{}, jobs: %{}, seq: 0, state: %{}}
+  # `changed`: Zeitpunkt der letzten Änderung je Match-ID (Einreihen/Abschluss).
+  @empty %{players: %{}, jobs: %{}, changed: %{}, seq: 0, state: %{}}
 
   def start_link(_opts \\ []), do: Agent.start_link(fn -> @empty end, name: __MODULE__)
 
@@ -61,7 +62,14 @@ defmodule ElixirLolCode.Adapters.CrawlStoreMemory do
         else
           seq = state.seq + 1
           job = %{job | status: :pending, attempts: 0}
-          {count + 1, %{state | seq: seq, jobs: Map.put(state.jobs, job.match_id, {seq, job})}}
+
+          {count + 1,
+           %{
+             state
+             | seq: seq,
+               jobs: Map.put(state.jobs, job.match_id, {seq, job}),
+               changed: Map.put(state.changed, job.match_id, DateTime.utc_now())
+           }}
         end
       end)
     end)
@@ -81,8 +89,13 @@ defmodule ElixirLolCode.Adapters.CrawlStoreMemory do
   def finish_match(match_id, result) when result in [:done, :skipped, :failed] do
     Agent.update(__MODULE__, fn state ->
       case Map.fetch(state.jobs, match_id) do
-        {:ok, {seq, job}} -> put_in(state, [:jobs, match_id], {seq, finish(job, result)})
-        :error -> state
+        {:ok, {seq, job}} ->
+          state
+          |> put_in([:jobs, match_id], {seq, finish(job, result)})
+          |> put_in([:changed, match_id], DateTime.utc_now())
+
+        :error ->
+          state
       end
     end)
   end
@@ -99,6 +112,26 @@ defmodule ElixirLolCode.Adapters.CrawlStoreMemory do
         skipped: Map.get(by_status, :skipped, 0),
         failed: Map.get(by_status, :failed, 0)
       }
+    end)
+  end
+
+  @impl true
+  def prune_finished(cutoffs) when is_map(cutoffs) do
+    Agent.get_and_update(__MODULE__, fn state ->
+      gone =
+        for {match_id, {_seq, job}} <- state.jobs,
+            cutoff = Map.get(cutoffs, job.status),
+            cutoff != nil,
+            DateTime.before?(Map.fetch!(state.changed, match_id), cutoff),
+            do: match_id
+
+      state = %{
+        state
+        | jobs: Map.drop(state.jobs, gone),
+          changed: Map.drop(state.changed, gone)
+      }
+
+      {length(gone), state}
     end)
   end
 

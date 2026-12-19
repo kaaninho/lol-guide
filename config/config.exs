@@ -91,6 +91,15 @@ config :elixir_lol_code, :meta_crawl,
   tiers: ~w(SILVER GOLD),
   pool_share: 0.5
 
+# Bereinigung der Meta-Daten (stündlich): nur die `keep_patches` neuesten Patches bleiben,
+# erledigte Spiele der Crawler-Warteschlange werden nach `finished_jobs_days` Tagen gelöscht
+# (übersprungene/fehlgeschlagene frühestens nach 15 Tagen, siehe MetaRetention.Core).
+config :elixir_lol_code, :meta_retention,
+  enabled: true,
+  keep_patches: 2,
+  finished_jobs_days: 7,
+  interval_ms: :timer.hours(1)
+
 # Statische Spieldaten (Champion-Namen) aus Data Dragon
 config :elixir_lol_code, :game_data, ElixirLolCode.Adapters.DDragonHttp
 
