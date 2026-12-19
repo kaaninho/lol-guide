@@ -53,11 +53,25 @@ defmodule ElixirLolCode.Adapters.GameDataFake do
     "3089" => {"Rabadons Todeshaube", 3600, 1550, ["1058", "1026"], [], ["SpellDamage"], true},
     "3157" => {"Zhonyas Stundenglas", 3250, 2400, ["1026"], [], ["Armor", "SpellDamage"], true},
     "3363" => {"Weitsicht-Änderung", 0, 0, [], [], ["Trinket", "Vision"], true},
-    "3916" => {"Vergessenheitskugel", 800, 400, ["1052"], [], ["SpellDamage"], true},
+    "3916" => {"Vergessenheitskugel", 800, 400, ["1052"], ["3165"], ["SpellDamage"], true},
+    "3165" =>
+      {"Morellonomicon", 2850, 950, ["3916", "1026"], [], ["SpellDamage", "Health"], true},
     "4645" => {"Schattenflamme", 3200, 1600, ["1058", "1052"], [], ["SpellDamage"], true},
     "6655" =>
       {"Ludens Begleiter", 2750, 1500, ["1026", "1052"], [], ["SpellDamage", "Mana"], true},
     "3870" => {"Traumbringer", 2000, 2000, [], [], ["SpellDamage"], false}
+  }
+
+  # Ausgewählte Werte aus `stats` (item.json).
+  @item_stats %{
+    "1026" => %{"FlatMagicDamageMod" => 45},
+    "1058" => %{"FlatMagicDamageMod" => 60},
+    "3072" => %{"FlatPhysicalDamageMod" => 80, "PercentLifeStealMod" => 0.15},
+    "3089" => %{"FlatMagicDamageMod" => 130},
+    "3157" => %{"FlatMagicDamageMod" => 105, "FlatArmorMod" => 50},
+    "3165" => %{"FlatMagicDamageMod" => 75, "FlatHPPoolMod" => 350},
+    "4645" => %{"FlatMagicDamageMod" => 110},
+    "6655" => %{"FlatMagicDamageMod" => 95}
   }
 
   @impl true
@@ -74,7 +88,8 @@ defmodule ElixirLolCode.Adapters.GameDataFake do
            "tags" => tags,
            "image" => %{"full" => "#{id}.png"},
            "gold" => %{"total" => gold, "base" => base, "purchasable" => purchasable},
-           "maps" => %{"11" => true, "12" => true}
+           "maps" => %{"11" => true, "12" => true},
+           "stats" => Map.get(@item_stats, id, %{})
          }}
       end)
 

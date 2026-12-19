@@ -153,6 +153,10 @@ defmodule ElixirLolCodeWeb.LiveCompanionLiveTest do
       assert has_element?(view, "#screen-stats", "7/2/5")
       assert has_element?(view, "#screen-next-item", "Rabadons Todeshaube")
       assert has_element?(view, "#screen-next-item", "Fehlen noch 1.100 Gold")
+      assert has_element?(view, "#screen-situational", "Situativ empfohlen")
+      assert has_element?(view, "#screen-situational-list-3165", "Schwere Wunden gegen")
+      assert has_element?(view, "#screen-situational-list li", "Zhonyas Stundenglas")
+      assert view |> element("#screen-situational-list") |> render() |> count_li() <= 2
       assert has_element?(view, "#screen-comparison", "Item-Vorteil")
       assert has_element?(view, "#screen-comparison", "Level-Vorteil (13 vs. 12)")
       assert has_element?(view, "#screen-cheat-sheet", "Meta 45,0 % (200 Spiele)")
@@ -199,4 +203,6 @@ defmodule ElixirLolCodeWeb.LiveCompanionLiveTest do
       refute has_element?(view, "#nav-bar")
     end
   end
+
+  defp count_li(html), do: length(String.split(html, "<li")) - 1
 end

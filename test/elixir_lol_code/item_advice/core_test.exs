@@ -4,7 +4,7 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
   alias ElixirLolCode.Adapters.{GameDataFake, LiveClientFake}
   alias ElixirLolCode.Builds.PlayerBuild
   alias ElixirLolCode.EnemyTeam.Core, as: EnemyTeamCore
-  alias ElixirLolCode.ItemAdvice.{Advice, Core, Hint, Purchase}
+  alias ElixirLolCode.ItemAdvice.{Advice, Core, Hint, Purchase, Recommendation}
   alias ElixirLolCode.LiveClient.Core, as: LiveCore
   alias ElixirLolCode.LiveClient.{Player, Snapshot}
   alias ElixirLolCode.Meta.{BuildRow, BuildsView, Source}
@@ -18,6 +18,7 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
   @wand 1026
   @tome 1052
   @orb 3916
+  @morello 3165
 
   setup_all do
     {:ok, raw_items} = GameDataFake.items("16.24.1")
@@ -328,6 +329,15 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
 
       # Wukong und Naafiri mit Blutdürster; Schaden gemischt (Naafiri unbekannt)
       assert [%Hint{kind: :anti_heal, item_id: @orb}] = advice.hints
+
+      # situativ: Morellonomicon gegen die Blutdürster, Zhonya gegen Zeds/Lux' Burst
+      by_item = Map.new(advice.situational, &{&1.item_id, &1})
+      assert %Recommendation{need: :anti_heal, reason: heal} = by_item[@morello]
+      assert heal =~ "Schwere Wunden gegen Naafiri und Wukong (Lebensraub-Items"
+      assert %Recommendation{reason: burst, champions: champions} = by_item[@zhonya]
+      assert burst =~ "Burst von Zed und Lux"
+      assert "Zed" in Enum.map(champions, & &1.champion_id)
+      refute Enum.any?(advice.situational, &(&1.item_id in [@ludens, @shadowflame]))
     end
 
     test "without own games: no recommendation, hints still work", ctx do

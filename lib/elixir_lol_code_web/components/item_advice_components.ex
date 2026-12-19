@@ -65,7 +65,10 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
   attr :version, :string, required: true
 
   defp advice(assigns) do
-    assigns = assign(assigns, :version, assigns.advice.version || assigns.version)
+    assigns =
+      assigns
+      |> assign(:version, assigns.advice.version || assigns.version)
+      |> assign(:hints, uncovered_hints(assigns.advice))
 
     ~H"""
     <div id="item-advice-live" class="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -83,6 +86,9 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
           />
         </div>
 
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          Nächstes Item (Kaufpfad)
+        </h3>
         <div :if={@advice.next_item} id="item-advice-next" class="flex items-center gap-3">
           <.item_icon version={@version} id={@advice.next_item.key} size="h-14 w-14" />
           <div>
@@ -149,14 +155,23 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
 
       <div>
         <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Gegen dieses Gegnerteam
+          Situativ empfohlen
         </h3>
-        <p :if={@advice.hints == []} class="mt-2 text-sm text-slate-500">
+        <p
+          :if={@advice.situational == [] and @hints == []}
+          class="mt-2 text-sm text-slate-500"
+        >
           Keine besonderen Anpassungen nötig.
         </p>
-        <ul id="item-advice-hints" class="mt-2 space-y-2">
+        <.situational
+          :if={@advice.situational != []}
+          recommendations={@advice.situational}
+          version={@version}
+          class="mt-2"
+        />
+        <ul :if={@hints != []} id="item-advice-hints" class="mt-2 space-y-2">
           <li
-            :for={hint <- @advice.hints}
+            :for={hint <- @hints}
             id={"item-hint-#{hint.kind}"}
             class="flex items-start gap-3 rounded-xl bg-slate-950/40 p-3 text-sm"
           >
@@ -173,12 +188,92 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
         </ul>
 
         <p class="mt-3 text-xs text-slate-500">
-          Grundlage: {@advice.champion_games} eigene Spiele mit {@advice.champion_name} mit
-          Kaufreihenfolge. Nur im Spiel sichtbare Infos (Items, Gold).
+          Grundlage Kaufpfad: {@advice.champion_games} eigene Spiele mit {@advice.champion_name} mit Kaufreihenfolge. Situativ: Gegner-Items, Level und K/D/A per Tab – nur im Spiel
+          sichtbare Infos.
         </p>
       </div>
     </div>
     """
+  end
+
+  attr :recommendations, :list, required: true, doc: "`[ItemAdvice.Recommendation]`"
+  attr :version, :string, required: true
+  attr :limit, :integer, default: 3
+  attr :size, :atom, default: :normal, values: [:normal, :compact, :large]
+  attr :id, :string, default: "item-advice-situational"
+  attr :class, :string, default: nil
+
+  @doc """
+  Situative Item-Empfehlungen mit Begründung und den betroffenen Gegnern (Icons).
+  `size`: `:normal` (Live-Seite), `:compact` (Übersicht), `:large` (Zweitbildschirm).
+  """
+  def situational(assigns) do
+    assigns = assign(assigns, :shown, Enum.take(assigns.recommendations, assigns.limit))
+
+    ~H"""
+    <ul id={@id} class={["space-y-2", @class]}>
+      <li
+        :for={rec <- @shown}
+        id={"#{@id}-#{rec.item_id}"}
+        data-need={rec.need}
+        class={[
+          "flex items-start gap-3 rounded-xl",
+          @size == :compact && "text-sm",
+          @size == :normal && "bg-slate-950/40 p-3 text-sm",
+          @size == :large && "bg-slate-950/40 p-3 text-lg"
+        ]}
+      >
+        <.item_icon version={@version} id={rec.item_id} size={icon_size(@size)} />
+        <div class="min-w-0">
+          <p class={["font-semibold text-slate-100", @size == :large && "text-2xl"]}>
+            {rec.name}
+            <span class={["font-normal", cost_class(rec)]}>· {cost_text(rec)}</span>
+          </p>
+          <p class={[
+            "text-slate-400",
+            @size == :normal && "text-xs",
+            @size == :compact && "text-xs"
+          ]}>
+            {rec.reason}
+          </p>
+          <div :if={rec.champions != []} class="mt-1 flex flex-wrap gap-1">
+            <img
+              :for={champion <- rec.champions}
+              src={DDragon.champion_icon_url(@version, champion.champion_id)}
+              alt={champion.champion_name}
+              title={champion.champion_name}
+              class={[champion_size(@size), "rounded-full bg-slate-800"]}
+            />
+          </div>
+        </div>
+      </li>
+    </ul>
+    """
+  end
+
+  defp icon_size(:compact), do: "h-8 w-8"
+  defp icon_size(:large), do: "h-14 w-14"
+  defp icon_size(_size), do: "h-10 w-10"
+
+  defp champion_size(:large), do: "h-8 w-8"
+  defp champion_size(_size), do: "h-5 w-5"
+
+  defp cost_text(%{complete_now?: true}), do: "jetzt kaufbar"
+  defp cost_text(%{cost: cost}), do: "noch #{gold(cost)} Gold"
+
+  defp cost_class(%{complete_now?: true}), do: "text-emerald-300"
+  defp cost_class(_rec), do: "text-slate-400"
+
+  # Pauschale Hinweise ohne Dopplungen: weg, wenn ihr Item schon situativ empfohlen ist
+  # oder sie ohne Item einen Bedarf nennen, den eine Empfehlung deckt.
+  defp uncovered_hints(advice) do
+    items = MapSet.new(advice.situational, & &1.item_id)
+    covered = advice.situational |> Enum.flat_map(&[&1.need | &1.also]) |> MapSet.new()
+
+    Enum.reject(advice.hints, fn hint ->
+      MapSet.member?(items, hint.item_id) or
+        (is_nil(hint.item_id) and MapSet.member?(covered, hint.kind))
+    end)
   end
 
   attr :version, :string, required: true

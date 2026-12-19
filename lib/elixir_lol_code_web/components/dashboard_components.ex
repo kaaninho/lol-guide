@@ -12,7 +12,14 @@ defmodule ElixirLolCodeWeb.DashboardComponents do
   alias ElixirLolCode.Dashboard.Live
   alias ElixirLolCode.MetaCrawl.Status, as: CrawlStatus
   alias ElixirLolCode.RankHistory.Chart
-  alias ElixirLolCodeWeb.{DDragon, MetaComponents, MetaCrawlComponents, RankHistoryComponents}
+
+  alias ElixirLolCodeWeb.{
+    DDragon,
+    ItemAdviceComponents,
+    MetaComponents,
+    MetaCrawlComponents,
+    RankHistoryComponents
+  }
 
   # ---------------------------------------------------------------------------
   # Rahmen
@@ -188,6 +195,21 @@ defmodule ElixirLolCodeWeb.DashboardComponents do
           <% else %>
             <p class="text-slate-500">Noch keine Empfehlung.</p>
           <% end %>
+          <div
+            :if={@live.advice && @live.advice.situational != []}
+            id="dashboard-live-situational"
+            class="mt-3"
+          >
+            <p class="text-xs uppercase tracking-wide text-slate-500">Situativ empfohlen</p>
+            <ItemAdviceComponents.situational
+              id="dashboard-situational"
+              recommendations={@live.advice.situational}
+              version={@live.advice.version || @version}
+              limit={1}
+              size={:compact}
+              class="mt-1"
+            />
+          </div>
         </div>
       </div>
 

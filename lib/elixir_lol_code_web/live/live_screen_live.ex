@@ -3,7 +3,7 @@ defmodule ElixirLolCodeWeb.LiveScreenLive do
   Zweitbildschirm für Handy/Tablet (`/summoners/:platform/:riot_id/live/screen`):
   schlichtes, dunkles Vollbild-Layout (`Layouts.screen`, ohne Navigationsleiste), große
   Schrift, Hochformat. Zeigt im Spiel Spielzeit/Level/K/D/A, nächstes Item (+ fehlendes
-  Gold), Item-Vergleich und Spickzettel-Kurzfassung; sonst „Warte auf Spielstart …“ und
+  Gold), die zwei besten situativen Items mit Begründung, Item-Vergleich und Spickzettel-Kurzfassung; sonst „Warte auf Spielstart …“ und
   schaltet beim nächsten Poll automatisch um.
 
   Polling serverseitig über `ItemAdvicePoller` (mit `:live_puuid`, ohne Spectator – keine
@@ -16,7 +16,16 @@ defmodule ElixirLolCodeWeb.LiveScreenLive do
   use ElixirLolCodeWeb, :live_view
 
   alias ElixirLolCode.LiveCompanion
-  alias ElixirLolCodeWeb.{DDragon, ItemAdvicePoller, Layouts, LiveCompanionLoader, SummonerPath}
+
+  alias ElixirLolCodeWeb.{
+    DDragon,
+    ItemAdviceComponents,
+    ItemAdvicePoller,
+    Layouts,
+    LiveCompanionLoader,
+    SummonerPath
+  }
+
   alias ElixirLolCodeWeb.LiveCompanionComponents, as: Companion
 
   @waiting_poll_ms 5_000
@@ -162,6 +171,22 @@ defmodule ElixirLolCodeWeb.LiveScreenLive do
         <% else %>
           <p class="mt-1 text-xl text-slate-400">Keine Empfehlung – zu wenige Daten.</p>
         <% end %>
+      </section>
+
+      <section
+        :if={@advice.situational != []}
+        id="screen-situational"
+        class="rounded-2xl bg-slate-900 p-4"
+      >
+        <p class="text-sm uppercase tracking-wider text-slate-500">Situativ empfohlen</p>
+        <ItemAdviceComponents.situational
+          id="screen-situational-list"
+          recommendations={@advice.situational}
+          version={@advice.version || DDragon.default_version()}
+          limit={2}
+          size={:large}
+          class="mt-2"
+        />
       </section>
 
       <section id="screen-comparison" class="rounded-2xl bg-slate-900 p-4">

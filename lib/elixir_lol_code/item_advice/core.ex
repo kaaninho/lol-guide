@@ -43,7 +43,14 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   `:ap` (`magic` > `attack`), sonst `:ad`; es wird nur genannt, wenn es im Katalog
   der Version vorkommt.
 
-  ## 3. Jetzt kaufbar
+  ## 3. Situativ empfohlen
+
+  `Advice.situational` = `ItemAdvice.Situational.recommend/2`: bis zu drei Items, die
+  gegen genau dieses Gegnerteam am meisten bringen (Heiler, Tanks, Burst, Kontrolle,
+  Schadensart; gefütterte Gegner zählen mehr), jeweils mit Begründung. Items aus den
+  eigenen Kernpfaden des Champions bekommen einen kleinen Bonus.
+
+  ## 4. Jetzt kaufbar
 
   Der Rezeptbaum (`from`) des empfohlenen Items wird gegen das eigene Inventar
   aufgelöst (vorhandene Komponenten werden verbraucht und angerechnet; Preis eines
@@ -58,7 +65,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   alias ElixirLolCode.EnemyTeam.DamageProfile
   alias ElixirLolCode.Insights.Core, as: InsightsCore
   alias ElixirLolCode.Insights.Row
-  alias ElixirLolCode.ItemAdvice.{Advice, Hint, Purchase}
+  alias ElixirLolCode.ItemAdvice.{Advice, Hint, Purchase, Situational}
   alias ElixirLolCode.LiveClient.{Player, Snapshot}
   alias ElixirLolCode.Meta.{BuildRow, BuildsView}
 
@@ -95,6 +102,10 @@ defmodule ElixirLolCode.ItemAdvice.Core do
           optional(:meta_builds) => BuildsView.t() | nil,
           optional(:version) => String.t()
         }
+
+  @doc "Items mit Wundheilung (Komponenten und fertige Items)."
+  @spec anti_heal_items() :: [pos_integer()]
+  def anti_heal_items, do: @anti_heal_items
 
   @doc "Champions mit starker Heilung im Kit (Data-Dragon-IDs)."
   @spec healing_champions() :: [String.t()]
@@ -154,6 +165,15 @@ defmodule ElixirLolCode.ItemAdvice.Core do
            input.champions,
            Map.get(input, :damage_profiles, %{})
          ),
+       situational:
+         Situational.recommend(%{
+           snapshot: snapshot,
+           items: items,
+           champions: input.champions,
+           damage_profiles: Map.get(input, :damage_profiles, %{}),
+           meta_builds: Map.get(input, :meta_builds),
+           own_items: paths |> Enum.flat_map(&elem(&1, 0)) |> Enum.uniq()
+         }),
        gold: gold,
        target_cost: target_cost,
        complete_now?: complete_now?,
@@ -397,8 +417,12 @@ defmodule ElixirLolCode.ItemAdvice.Core do
     end
   end
 
-  # Echtes Profil (genug gespeicherte Spiele) vor Data-Dragon-Einstufung.
-  defp enemy_damage_kind(enemy, champions, damage_profiles) do
+  @doc """
+  Hauptschaden eines Gegners: `:ad`, `:ap`, `:mixed` oder `nil`. Echtes Profil (Meta bzw.
+  genug gespeicherte Spiele) vor Riots Einstufung in `champion.json`.
+  """
+  @spec enemy_damage_kind(Player.t(), map(), EnemyTeamCore.profiles()) :: :ad | :ap | :mixed | nil
+  def enemy_damage_kind(enemy, champions, damage_profiles) do
     case EnemyTeamCore.damage_profile(enemy.champion_id, damage_profiles, %{}) do
       %DamageProfile{source: source} = profile when source in [:matches, :meta] ->
         case EnemyTeamCore.damage_kind(profile) do

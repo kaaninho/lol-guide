@@ -78,6 +78,25 @@ defmodule ElixirLolCodeWeb.ItemAdviceLiveTest do
 
     assert has_element?(view, "#item-advice-buy-now", "kostet dich noch 2.400 Gold")
     assert has_element?(view, "#item-hint-anti_heal", "Anti-Heilung: Vergessenheitskugel (800)")
+
+    # situativ: Morellonomicon gegen die Lebensraub-Items, mit Begründung und Champion-Icons
+    assert has_element?(view, "#item-advice-live", "Situativ empfohlen")
+    assert has_element?(view, "#item-advice-live", "Nächstes Item (Kaufpfad)")
+    assert has_element?(view, "#item-advice-situational-3165", "Morellonomicon")
+    assert has_element?(view, "#item-advice-situational-3165", "noch 2.600 Gold")
+
+    assert has_element?(
+             view,
+             "#item-advice-situational-3165",
+             "Schwere Wunden gegen Naafiri und Wukong (Lebensraub-Items"
+           )
+
+    assert has_element?(
+             view,
+             ~s|#item-advice-situational-3165 img[src$="/img/champion/MonkeyKing.png"]|
+           )
+
+    assert has_element?(view, "#item-advice-situational-3157", "Burst von Zed")
     assert has_element?(view, "#item-hint-anti_heal", "Wukong und Naafiri (Lebensraub-Items)")
   end
 
