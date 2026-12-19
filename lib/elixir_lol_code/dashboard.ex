@@ -34,6 +34,7 @@ defmodule ElixirLolCode.Dashboard do
           hint: Hint.t() | nil,
           rank: Chart.t(),
           champions: [ChampionRow.t()],
+          names: %{optional(String.t()) => String.t()},
           version: String.t()
         }
 
@@ -87,6 +88,7 @@ defmodule ElixirLolCode.Dashboard do
       hint: games |> InsightsCore.report(champion_names: names) |> Core.top_hint(),
       rank: RankHistory.chart(puuid, :solo_duo),
       champions: Core.put_meta(rows, views),
+      names: names,
       version: version(puuid)
     }
   end
@@ -205,9 +207,13 @@ defmodule ElixirLolCode.Dashboard do
     :ok
   end
 
-  @doc "Zeitabstand als Text relativ zu jetzt (siehe `Dashboard.Core.ago/2`)."
-  @spec ago(DateTime.t() | nil) :: String.t()
-  def ago(at), do: Core.ago(at, DateTime.utc_now())
+  @doc "Zeitabstand als Text relativ zu `now` (Default: jetzt, siehe `Dashboard.Core.ago/2`)."
+  @spec ago(DateTime.t() | nil, DateTime.t() | nil) :: String.t()
+  def ago(at, now \\ nil), do: Core.ago(at, now || DateTime.utc_now())
+
+  @doc "Anzeigetext der Stärke im Patch (siehe `Dashboard.Core.strength_label/1`)."
+  @spec strength_label(atom() | nil) :: String.t()
+  defdelegate strength_label(strength), to: Core
 
   defp key_configured? do
     case Application.get_env(:elixir_lol_code, :riot_api_key) do
