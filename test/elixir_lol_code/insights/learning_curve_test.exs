@@ -201,6 +201,49 @@ defmodule ElixirLolCode.Insights.LearningCurveTest do
       assert played_in <= 16
     end
 
+    test "a hot streak at the end of a long history is not the turning point" do
+      # 100 Spiele mit 40 %, 100 mit 56 %, dann 20 mit 80 %.
+      results =
+        pattern([true, true, false, false, false], 100) ++
+          pattern(
+            [
+              true,
+              false,
+              true,
+              false,
+              true,
+              false,
+              true,
+              false,
+              true,
+              true,
+              true,
+              false,
+              true,
+              false,
+              true,
+              false,
+              true,
+              false,
+              true,
+              false,
+              true,
+              false,
+              true,
+              true,
+              false
+            ],
+            100
+          ) ++
+          pattern([true, true, true, true, false], 20)
+
+      games = series("Yasuo", results) ++ series("Ahri", pattern([true, false], 100), 300)
+      yasuo = LearningCurve.build(games, games) |> champion("Yasuo")
+
+      assert %{status: :settled, played_in: played_in} = yasuo.assessment
+      assert played_in <= 165
+    end
+
     test "no turning point when later games drop back below the average" do
       early = Enum.map(1..10, &(&1 == 5))
       good = pattern([true, true, true, false], 20)

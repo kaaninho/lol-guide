@@ -45,7 +45,8 @@ defmodule ElixirLolCode.Insights.LearningCurve do
   - `:settled` („eingespielt nach ~N Spielen“): Wendepunkt N, an dem sich die Spiele davor
     (mindestens 5, Winrate unter dem Gesamtschnitt) und die Spiele ab N (mindestens 15, Winrate
     ≥ Gesamtschnitt) statistisch am deutlichsten unterscheiden (größter z-Wert des
-    Zwei-Stichproben-Tests, mindestens 1,65). So gewinnt nicht ein kurzer Lauf am Ende. Zusätzlich darf die Winrate ab jeder späteren
+    Zwei-Stichproben-Tests, mindestens 1,65). Nach N muss mindestens ein Viertel aller Spiele
+    liegen – so gewinnt nicht eine kurze Glückssträhne am Ende. Zusätzlich darf die Winrate ab jeder späteren
     Stelle (solange noch mindestens 15 Spiele folgen) nicht mehr als 10 Punkte unter den
     Gesamtschnitt fallen. Gemessen wird die Winrate von N bis heute – der gleitende Schnitt über
     5 Spiele schwankt zu stark (0–100 %) und dient nur dem Diagramm.
@@ -72,6 +73,8 @@ defmodule ElixirLolCode.Insights.LearningCurve do
   @tolerance 10.0
   @min_before 5
   @min_after 15
+  # … und mindestens dieser Anteil aller Spiele muss nach dem Wendepunkt liegen.
+  @min_after_share 0.25
   # Mindest-z-Wert (Zwei-Stichproben-Test der Winraten davor/danach), ~95 % einseitig.
   @min_z 1.65
   @rise 10.0
@@ -383,7 +386,7 @@ defmodule ElixirLolCode.Insights.LearningCurve do
     candidates =
       for {n, pw, pc} <- prefixes,
           pc >= @min_before,
-          total - pc >= @min_after,
+          total - pc >= max(@min_after, ceil(total * @min_after_share)),
           before = pw / pc * 100,
           after_n = suffix_rate.(pw, pc),
           before < baseline,
