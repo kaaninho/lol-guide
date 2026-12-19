@@ -27,7 +27,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Letztes Spiel – Auswertung (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler, Patch-Änderungen; ohne getrackten Spieler Leerseite mit Suche |
 | Spielauswertung | `…/games/:match_id` | Ein gespeichertes Solo/Duo-Spiel: Werte bei 10/15 Min. vs. Meta-Matchup bzw. eigene Historie (mit Herkunft), KDA, Tode vor Min. 15, Build vs. Meta, 1–3 Hinweise; Link „Auswertung“ in der Spieleliste des Profils |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
-| Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer, Kurzfazit-Kacheln), Matchups, Champions, Lane, Tode, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
+| Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer mit Pool-Score eigene+Meta und Meta-Kontern, Kurzfazit-Kacheln), Matchups, Champions, Lane, Tode, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
 | Ziele | `…/goals` | Trainingsziele (CS @10, CS/Min, Tode, Kontrollwards, Vision/Min, Goldvorsprung @15, Kill-Beteiligung, kein Tod vor Min. X), optional je Champion/Rolle; je Ziel ✓/✗-Leiste der letzten 20 Spiele, Quote 10/20, Serie/beste Serie, Trend, Verlauf; anlegen/bearbeiten/archivieren, „rückwirkend“ = Ausgangswert aus den 20 Spielen davor. Dazu „Deine Ziele“ in der Spielauswertung und Kachel „Ziele“ auf der Übersicht |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
@@ -68,7 +68,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `GoalsStore` (Tabelle `goals`) | `GoalsStoreEcto` | `GoalsStoreMemory` |
 | `NotesStore` (Tabelle `matchup_notes`) | `NotesStoreEcto` | `NotesStoreMemory` |
 
-- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `Deaths` (Todes-Analyse, Core `Deaths.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `Goals` (Trainingsziele, Core `Goals.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `Notes` (Matchup-Notizen, Core `Notes.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
+- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `Deaths` (Todes-Analyse, Core `Deaths.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `Goals` (Trainingsziele, Core `Goals.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `Notes` (Matchup-Notizen, Core `Notes.Core`), `PickHelper` (Pick-Helfer, Core `PickHelper.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
   `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `PatchDiff` (Patch-Vergleich, Core `PatchDiff.Core`), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
@@ -106,7 +106,22 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   vorsichtige Winrate, Schwierigster = vorsichtige Niederlagenquote; Tilt = Serie ≥ 1 mit < 50 % und ≥ 5 Punkte
   unter „nach 0 Niederlagen“; Tageszeit in 3-Stunden-Fenstern; sonst neutraler Text.
 - Offen/zu der Abschnitte bleibt bei Server-Updates erhalten (`JS.ignore_attributes("open")`), nicht über Reloads.
-- [ ] Pick-Helfer ignoriert die globalen Filter (lädt weiter selbst aus dem Store).
+- [ ] Pick-Helfer ignoriert die globalen Filter (nutzt alle geladenen Spiele).
+
+**Pick-Helfer (`PickHelper`, `PickHelper.Core`, Überblick der Erkenntnisse)**
+- Gegner-Auswahl: alle Champions (Data Dragon) + eigene Lane-Gegner; Rolle „automatisch“ = häufigste Meta-Rolle
+  des Gegners (`Meta.champion/2`), sonst eigene häufigste Rolle gegen ihn, sonst Hauptrolle; Filter wählbar.
+- Kombinierter Score je eigenem Champion (≥ 1 Spiel in der Rolle, Top 10): Matchup = `(S·100 + 20·Meta) / (N + 20)`
+  (`Meta.Blend.Core`, eigene Bilanz gegen den Gegner in der Rolle; ohne Meta-Duell Rang mit 50 % als Ersatz,
+  Hinweis „nur eigene Spiele“) + Comfort = `clamp(0,5 · ((Sc·100 + 20·b) / (Nc + 20) − b), ±4)` mit b = eigene
+  Rollen-Winrate. `PickHelper.Pick` enthält alle Bestandteile (eigene S/N, Meta-WR/Spiele/Quelle, Gewichte,
+  Comfort, Endwert) für spätere Begründungen.
+- „Starke Konter, die du (fast) nie spielst“: Meta-Duelle gegen den Gegner in der Rolle (`Meta.matchups_against/2`,
+  eine Store-Abfrage) mit ≥ 50 Spielen und ≥ 52 %, eigene Spiele mit dem Champion in der Rolle ≤ 2; sortiert nach
+  `(Siege·100 + 20·50) / (Spiele + 20)`, Top 5.
+- Anzeige: Icon, „≈ 54 %“, darunter „du 3/1 · Meta 52 % (380) · Comfort +1,5 (30 Spiele)“; Tooltip mit Gewichten.
+- [ ] Schwellen (Comfort 0,5/±4, Konter 50 Spiele/52 %) geschätzt, nicht an echten Crawler-Daten geprüft.
+- [ ] Konter-Namen kommen aus dem Meta-Store (match-v5-Schreibweise; „FiddleSticks“ ohne Data-Dragon-Icon).
 - Lernkurve (`Insights.LearningCurve`, Reiter „Champions“, `LearningCurveComponents`): Spiele je Champion über die
   ganze Historie chronologisch nummeriert (ab dem ersten gespeicherten Spiel), Filter wählen nur aus, welche Spiele
   eingehen. Stufen 1–3/4–6/7–10/11–20/21–35/36–50/51+, gleitende Winrate über 5 Spiele, Gesamtschnitt = Winrate der
@@ -157,7 +172,8 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - Rolle: `assignedPosition`, sonst Hauptrolle aus den eigenen Spielen. Lane-Gegner: gleiche Position laut Session,
   sonst der EINZIGE gepickte Gegner, dessen Meta-Hauptrolle (`Meta.champion/2`, Rolle `nil`) die eigene ist.
 - Picks: Top 6 eigene Champions in der Rolle ohne gebannte/gepickte/von Mitspielern gehoverte; Lane-Gegner bekannt →
-  eigene Bilanz gegen ihn + `Meta.matchup/3`, sonst eigene Bilanz in der Rolle + `Meta.champion/2`, gemischt mit
+  eigene Bilanz gegen ihn (in der Rolle) + `Meta.matchup/3`, Rang = Score des Pick-Helfers (`PickHelper.Core.pick/1`,
+  Mischung + Comfort, Begründung nennt den Comfort); sonst eigene Bilanz in der Rolle + `Meta.champion/2`, gemischt mit
   `Meta.Blend.Core` (k = 20). Rang mit 50 % als Meta-Ersatz ohne Meta-Daten.
 - Bans: Lane-Gegner mit ≥ 2 eigenen Duellen in der Rolle (max. 12), eigene Bilanz + Meta-Matchup des eigenen
   (gehoverten) Champions bzw. der Top-3 des Pools (nach Meta-Spielen gewichtet); nur gemischte Winrate < 50 %.
@@ -280,7 +296,8 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Zeiten in UTC.
 
 **Meta-Lesen und Mischen (`Meta`, `Meta.Read.Core`, `Meta.Blend.Core`)**
-- Lese-API für alle Features: `Meta.champion/2` (+ `champion_strength/2`), `matchup/3`, `builds/3`,
+- Lese-API für alle Features: `Meta.champion/2` (+ `champion_strength/2`), `matchup/3`, `matchups_against/2`
+  (alle Duelle gegen einen Champion in einer Rolle), `builds/3`,
   `damage_profiles/0`. Silber+Gold zusammen; Patch-Regel je Objekt (aktueller Patch, darunter
   50/30/30 Spiele für Champion/Matchup/Builds → plus voriger), `source` nennt Patches und Spielzahl.
 - Mischen eigene ↔ Meta: `(eigene_siege + 20 · meta_rate) / (eigene_spiele + 20)` (Ø-Diffs analog).
