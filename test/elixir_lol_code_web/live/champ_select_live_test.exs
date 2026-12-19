@@ -153,6 +153,15 @@ defmodule ElixirLolCodeWeb.ChampSelectLiveTest do
       assert has_element?(view, ~s|#champ-select-picks li[data-champion="Ahri"]|)
       assert has_element?(view, ~s|#champ-select-bans li[data-champion="MonkeyKing"]|)
       assert has_element?(view, ~s|#nav-live[aria-current="page"]|)
+
+      # Rang nach dem kombinierten Score des Pick-Helfers (Mischung + Comfort)
+      assert has_element?(
+               view,
+               ~s|#champ-select-picks li:first-child[data-champion="Lux"]|,
+               "Comfort +2,2"
+             )
+
+      assert has_element?(view, ~s|#champ-select-picks li[data-champion="Ahri"]|, "Comfort -1,5")
     end
 
     test "idle states", %{conn: conn} do

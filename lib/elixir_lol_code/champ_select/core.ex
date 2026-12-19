@@ -22,12 +22,15 @@ defmodule ElixirLolCode.ChampSelect.Core do
   (`Meta.Blend.Core.win_rate/4`, k = 20):
 
   - Lane-Gegner bekannt und eigene Spiele gegen ihn oder Meta-Matchup vorhanden →
-    eigene Bilanz gegen den Gegner gemischt mit der Meta-Winrate des Duells (`:matchup`)
+    eigene Bilanz gegen den Gegner (in der Rolle) gemischt mit der Meta-Winrate des Duells
+    (`:matchup`). Rang-Wert `score` = kombinierter Score des Pick-Helfers
+    (`PickHelper.Core.pick/1`: Mischung + kleiner Comfort-Zuschlag für die eigene Stärke
+    auf dem Champion), damit Erkenntnisse und Champion-Auswahl gleich ranken.
   - sonst eigene Bilanz mit dem Champion in der Rolle gemischt mit seiner Meta-Winrate
-    in der Rolle (`:champion`)
+    in der Rolle (`:champion`); `score` = dieselbe Mischung.
 
-  Rang-Wert `score` = dieselbe Mischung, nur mit 50 % als Meta-Ersatz, wenn Meta-Daten fehlen
-  (sonst wären 2 von 2 Siegen „100 %“). Absteigend; bei Gleichstand mehr eigene Spiele zuerst.
+  Ohne Meta-Daten zählt für den Rang-Wert 50 % als Meta-Ersatz (sonst wären 2 von 2 Siegen
+  „100 %“). Absteigend; bei Gleichstand mehr eigene Spiele zuerst.
 
   ## Bans
 
@@ -43,6 +46,7 @@ defmodule ElixirLolCode.ChampSelect.Core do
   alias ElixirLolCode.Matches.PlayerGame
   alias ElixirLolCode.Meta.{MatchupView, Source}
   alias ElixirLolCode.Meta.Blend.Core, as: Blend
+  alias ElixirLolCode.PickHelper.Core, as: PickScore
 
   @pool_size 6
   @min_ban_games 2
@@ -305,16 +309,19 @@ defmodule ElixirLolCode.ChampSelect.Core do
     meta_champions = Map.get(input, :meta_champions, %{})
     meta_matchups = Map.get(input, :meta_matchups, %{})
     played = playable(games)
+    baseline = PickScore.baseline(played, role)
 
     games
     |> pool(role)
     |> Enum.reject(&MapSet.member?(unavailable, normalize(&1.champion)))
     |> Enum.map(fn entry ->
       matchup = opponent && Map.get(meta_matchups, {entry.champion, opponent})
-      {wins, count} = if opponent, do: versus(played, entry.champion, opponent), else: {0, 0}
+
+      {wins, count} =
+        if opponent, do: versus(played, entry.champion, opponent, role), else: {0, 0}
 
       if opponent && (count > 0 or match?(%MatchupView{}, matchup)) do
-        matchup_pick(entry, opponent, wins, count, matchup, names)
+        matchup_pick(entry, opponent, {wins, count}, matchup, baseline, names)
       else
         champion_pick(entry, Map.get(meta_champions, entry.champion), names)
       end
@@ -322,26 +329,38 @@ defmodule ElixirLolCode.ChampSelect.Core do
     |> Enum.sort_by(&{-&1.score, -&1.pool_games, &1.champion})
   end
 
-  defp matchup_pick(entry, opponent, wins, count, matchup, names) do
-    {rate, meta_games, source} = meta_values(matchup)
-    blended = Blend.win_rate(wins, count, rate, meta_games)
+  defp matchup_pick(entry, opponent, {wins, count}, matchup, baseline, names) do
+    scored =
+      PickScore.pick(%{
+        champion: entry.champion,
+        opponent: opponent,
+        versus: {wins, count},
+        champion_record: {entry.wins, entry.games},
+        baseline: baseline,
+        meta: matchup
+      })
 
     own_text =
       if count > 0,
         do: "Gegen #{name(names, opponent)}: du #{wins} von #{count} gewonnen",
         else: "Gegen #{name(names, opponent)} noch nie gespielt"
 
-    meta_text = if rate, do: "Meta #{pct(rate)}", else: "keine Meta-Daten zum Duell"
+    meta_text =
+      if scored.meta_win_rate,
+        do: "Meta #{pct(scored.meta_win_rate)}",
+        else: "keine Meta-Daten zum Duell"
+
+    comfort_text = if scored.comfort != 0.0, do: " · Comfort #{signed(scored.comfort)}", else: ""
 
     %Suggestion{
       champion: entry.champion,
-      win_rate: blended,
+      win_rate: scored.matchup,
       basis: :matchup,
       opponent: opponent,
-      meta_source: source,
+      meta_source: scored.meta_source,
       pool_games: entry.games,
-      score: score(wins, count, rate, meta_games),
-      reason: "#{own_text} · #{meta_text} · #{entry.games} Spiele in der Rolle"
+      score: scored.score,
+      reason: "#{own_text} · #{meta_text} · #{entry.games} Spiele in der Rolle#{comfort_text}"
     }
   end
 
@@ -445,13 +464,14 @@ defmodule ElixirLolCode.ChampSelect.Core do
   @spec normalize(String.t()) :: String.t()
   def normalize(name), do: name |> String.downcase() |> String.replace(~r/[^a-z0-9]/u, "")
 
-  defp versus(games, champion, opponent) do
+  defp versus(games, champion, opponent, role) do
     {c, o} = {normalize(champion), normalize(opponent)}
 
     games
     |> Enum.filter(
-      &(is_binary(&1.champion_name) and is_binary(&1.opponent_champion_name) and
-          normalize(&1.champion_name) == c and normalize(&1.opponent_champion_name) == o)
+      &(&1.team_position == role and is_binary(&1.champion_name) and
+          is_binary(&1.opponent_champion_name) and normalize(&1.champion_name) == c and
+          normalize(&1.opponent_champion_name) == o)
     )
     |> then(&{Enum.count(&1, fn game -> game.win end), length(&1)})
   end
@@ -468,6 +488,12 @@ defmodule ElixirLolCode.ChampSelect.Core do
   defp playable(games), do: Enum.reject(games, & &1.remake)
 
   defp name(names, id), do: Map.get(names, id, id)
+
+  defp signed(value) when value > 0, do: "+" <> number(value)
+  defp signed(value), do: number(value)
+
+  defp number(value),
+    do: value |> :erlang.float_to_binary(decimals: 1) |> String.replace(".", ",")
 
   defp pct(value) do
     (value * 1.0)
