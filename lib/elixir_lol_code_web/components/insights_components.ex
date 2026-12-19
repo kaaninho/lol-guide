@@ -8,9 +8,11 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
   use Phoenix.Component
 
   alias ElixirLolCode.Insights.{Report, Row}
+  alias ElixirLolCode.PickHelper.Result, as: PickResult
+  alias ElixirLolCodeWeb.{DDragon, MetaComponents}
 
   @roles [
-    {"Alle Rollen", ""},
+    {"Rolle automatisch", ""},
     {"Top", "TOP"},
     {"Jungle", "JUNGLE"},
     {"Mid", "MIDDLE"},
@@ -445,49 +447,156 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
     """
   end
 
-  attr :rows, :list, required: true
-  attr :enemy, :string, default: nil
+  attr :result, :any, default: nil, doc: "`PickHelper.Result` oder `nil` (kein Gegner gewählt)"
+  attr :enemy, :string, default: nil, doc: "Anzeigename des Gegners"
+  attr :names, :map, default: %{}
+  attr :version, :string, required: true
 
-  @doc "Ergebnisliste des Pick-Helfers."
-  def pick_suggestions(assigns) do
+  @doc """
+  Ergebnis des Pick-Helfers: „Aus deinem Pool“ (kombinierter Score eigene Bilanz + Meta +
+  Comfort) und „Starke Konter, die du (fast) nie spielst“ (Meta).
+  """
+  def pick_helper(%{result: nil} = assigns) do
     ~H"""
-    <p :if={@enemy in [nil, ""]} class="text-sm text-slate-500">
-      Wähle den Champion deines Lane-Gegners, um zu sehen, welche deiner Champions gegen ihn am besten liefen.
+    <p class="text-sm text-slate-500">
+      Wähle den Champion deines Lane-Gegners: Vorschläge aus deinem Pool (eigene Spiele gemischt mit der Meta aus Silber/Gold) und starke Konter, die du noch kaum spielst.
     </p>
-    <p :if={@enemy not in [nil, ""] and @rows == []} id="pick-empty" class="text-sm text-slate-500">
-      Keine Spiele gegen {@enemy} (mit dieser Rolle) gespeichert.
-    </p>
-    <ol :if={@rows != []} id="pick-suggestions" class="space-y-2">
-      <li
-        :for={{row, index} <- Enum.with_index(@rows, 1)}
-        class={[
-          "flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-slate-800 bg-slate-950/50 p-3",
-          row.low_sample && "opacity-60"
-        ]}
-        data-low-sample={to_string(row.low_sample)}
-      >
-        <span class="w-6 text-lg font-bold tabular-nums text-slate-500">{index}.</span>
-        <span class="min-w-[7rem] flex-1 font-semibold text-slate-100">
-          {row.label}<.low_sample_badge :if={row.low_sample} />
-        </span>
-        <span class="text-sm text-slate-400">
-          <span class="tabular-nums text-slate-200">{row.games}</span>
-          Spiele · <span class="tabular-nums">{row.wins}S {row.losses}N</span>
-        </span>
-        <span class={["text-sm tabular-nums", win_rate_class(row.win_rate)]}>
-          {pct(row.win_rate)}
-        </span>
-        <span class="text-sm text-slate-400" title={confidence_help()}>
-          vorsichtig <span class="tabular-nums text-slate-200">{pct(row.confidence)}</span>
-        </span>
-        <span class="text-xs text-slate-500">
-          Gold@15 <span class="tabular-nums">{signed(row.metrics[:avg_gold_diff_at_15])}</span>
-          · gesamt <span class="tabular-nums">{pct(row.metrics[:overall_win_rate])}</span>
-        </span>
-      </li>
-    </ol>
     """
   end
+
+  def pick_helper(%{result: %PickResult{role: nil}} = assigns) do
+    ~H"""
+    <p id="pick-empty" class="text-sm text-slate-500">
+      Keine Rolle für {@enemy} bekannt – wähle eine Rolle.
+    </p>
+    """
+  end
+
+  def pick_helper(assigns) do
+    ~H"""
+    <div id="pick-result" class="space-y-4" data-role={@result.role}>
+      <p class="text-xs text-slate-400">
+        Rolle:
+        <span class="font-semibold text-slate-200">{MetaComponents.role_label(@result.role)}</span>
+        {role_source_text(@result.role_source, @enemy)}
+      </p>
+      <p
+        :if={!@result.meta?}
+        id="pick-no-meta"
+        class="rounded-lg border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200"
+      >
+        Keine Meta-Daten zu {@enemy} in dieser Rolle – die Werte stammen nur aus deinen eigenen Spielen.
+      </p>
+
+      <div>
+        <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          Aus deinem Pool
+        </h3>
+        <p :if={@result.picks == []} id="pick-empty" class="text-sm text-slate-500">
+          Keine eigenen Spiele in dieser Rolle gespeichert.
+        </p>
+        <ol :if={@result.picks != []} id="pick-suggestions" class="space-y-2">
+          <li
+            :for={{pick, index} <- Enum.with_index(@result.picks, 1)}
+            data-champion={pick.champion}
+            class="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-3"
+          >
+            <span class="w-6 text-lg font-bold tabular-nums text-slate-500">{index}.</span>
+            <img
+              src={DDragon.champion_icon_url(@version, pick.champion)}
+              alt=""
+              class="h-9 w-9 shrink-0 rounded-lg bg-slate-800"
+            />
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <span class="font-semibold text-slate-100">{name(@names, pick.champion)}</span>
+                <span
+                  class={[
+                    "text-base font-semibold tabular-nums",
+                    MetaComponents.win_rate_class(pick.score)
+                  ]}
+                  title={pick_title(pick)}
+                >
+                  ≈ {round(pick.score)} %
+                </span>
+              </div>
+              <p class="text-xs text-slate-400">{pick_detail(pick)}</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+
+      <div :if={@result.meta?}>
+        <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          Starke Konter, die du (fast) nie spielst
+        </h3>
+        <p :if={@result.counters == []} id="pick-no-counters" class="text-sm text-slate-500">
+          Kein klarer Meta-Konter, den du noch nicht spielst.
+        </p>
+        <ol :if={@result.counters != []} id="pick-counters" class="space-y-2">
+          <li
+            :for={counter <- @result.counters}
+            data-champion={counter.champion}
+            class="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-3"
+          >
+            <img
+              src={DDragon.champion_icon_url(@version, counter.champion)}
+              alt=""
+              class="h-9 w-9 shrink-0 rounded-lg bg-slate-800"
+            />
+            <div class="min-w-0 flex-1 text-sm">
+              <span class="font-semibold text-slate-100">{name(@names, counter.champion)}</span>
+              <span class="text-slate-400">vs. {@enemy}</span>
+              <span class={[
+                "font-semibold tabular-nums",
+                MetaComponents.win_rate_class(counter.meta_win_rate)
+              ]}>
+                {round(counter.meta_win_rate)} %
+              </span>
+              <span class="text-slate-400">({counter.meta_games} Spiele)</span>
+              <span class="text-xs text-slate-500">– du: {own_games_text(counter.own_games)}</span>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </div>
+    """
+  end
+
+  defp role_source_text(:meta, enemy), do: "(häufigste Meta-Rolle von #{enemy})"
+  defp role_source_text(:matchups, enemy), do: "(deine häufigste Rolle gegen #{enemy})"
+  defp role_source_text(:main_role, _enemy), do: "(deine Hauptrolle)"
+  defp role_source_text(_source, _enemy), do: nil
+
+  defp pick_detail(pick) do
+    own =
+      if pick.own_games > 0,
+        do: "du #{pick.own_wins}/#{pick.own_games - pick.own_wins}",
+        else: "du –"
+
+    meta =
+      if pick.meta_win_rate,
+        do: "Meta #{round(pick.meta_win_rate)} % (#{pick.meta_games})",
+        else: "Meta –"
+
+    comfort =
+      if pick.comfort != 0.0,
+        do: " · Comfort #{signed(pick.comfort)} (#{pick.champion_games} Spiele)",
+        else: ""
+
+    "#{own} · #{meta}#{comfort}"
+  end
+
+  defp pick_title(pick) do
+    "Gewicht: eigene Spiele #{round(pick.own_weight * 100)} % · Meta " <>
+      "#{round(pick.meta_weight * 100)} %; Matchup #{pct(pick.matchup.value)}, " <>
+      "Comfort #{signed(pick.comfort)} Punkte"
+  end
+
+  defp own_games_text(1), do: "1 Spiel"
+  defp own_games_text(n), do: "#{n} Spiele"
+
+  defp name(names, id), do: Map.get(names, id, id)
 
   attr :rows, :list, required: true
   attr :hidden, :integer, default: 0

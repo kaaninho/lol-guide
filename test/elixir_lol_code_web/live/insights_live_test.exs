@@ -3,14 +3,19 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
 
   import Phoenix.LiveViewTest
   import ElixirLolCode.InsightsUiFixtures
+  import ElixirLolCode.MetaFixtures
 
-  alias ElixirLolCode.Adapters.MatchStoreMemory
+  alias ElixirLolCode.Adapters.{MatchStoreMemory, MetaStoreMemory}
+  alias ElixirLolCode.Meta
 
   @path "/summoners/euw1/Faker Fan-EUW/insights"
   @encoded "/summoners/euw1/Faker%20Fan-EUW/insights"
 
   setup do
     MatchStoreMemory.reset()
+    MetaStoreMemory.reset()
+    Meta.clear_cache()
+    on_exit(&Meta.clear_cache/0)
     :ok
   end
 
@@ -150,19 +155,57 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
       assert has_element?(view, "#insights-tabs")
     end
 
-    test "pick helper suggests own champions against the enemy", %{conn: conn} do
+    test "pick helper: pool blended with the meta and strong counters", %{conn: conn} do
+      fill_summary(10)
+
+      ingest_rows([
+        champion_stat("Zed", "MIDDLE", 300, 150),
+        matchup_stat("Ahri", "MIDDLE", "Zed", 380, 198),
+        matchup_stat("Galio", "MIDDLE", "Zed", 412, 231)
+      ])
+
       {:ok, view, _html} = live(conn, @path)
       render_async(view, 2_000)
 
       view |> element("#pick-form") |> render_change(%{"enemy" => "Zed", "role" => ""})
       render_async(view, 2_000)
 
-      assert view |> element("#pick-suggestions") |> render() =~ "Ahri"
-      refute view |> element("#pick-suggestions") |> render() =~ "Syndra"
+      assert has_element?(view, "#pick-result[data-role=MIDDLE]")
+      assert render(view) =~ "häufigste Meta-Rolle von Zed"
+      refute has_element?(view, "#pick-no-meta")
+
+      pool = view |> element("#pick-suggestions") |> render()
+      assert pool =~ "Ahri"
+      assert pool =~ "Syndra"
+      assert pool =~ "≈"
+      assert pool =~ "du 2/1 · Meta 52 % (380)"
+      assert has_element?(view, "#pick-suggestions li:first-child[data-champion=Ahri]")
+
+      counters = view |> element("#pick-counters") |> render()
+      assert counters =~ "Galio"
+      assert counters =~ "vs. Zed"
+      assert counters =~ "56 %"
+      assert counters =~ "(412 Spiele)"
+      assert counters =~ "du: 0 Spiele"
+      refute counters =~ "Ahri"
 
       view |> element("#pick-form") |> render_change(%{"enemy" => "Zed", "role" => "TOP"})
       render_async(view, 2_000)
       assert has_element?(view, "#pick-empty")
+      assert has_element?(view, "#pick-no-meta")
+    end
+
+    test "pick helper without meta data uses own games only, with a hint", %{conn: conn} do
+      {:ok, view, _html} = live(conn, @path)
+      render_async(view, 2_000)
+
+      view |> element("#pick-form") |> render_change(%{"enemy" => "Zed", "role" => ""})
+      render_async(view, 2_000)
+
+      assert has_element?(view, "#pick-no-meta")
+      assert has_element?(view, "#pick-result[data-role=MIDDLE]")
+      assert view |> element("#pick-suggestions") |> render() =~ "du 2/1 · Meta –"
+      refute has_element?(view, "#pick-counters")
     end
   end
 

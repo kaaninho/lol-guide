@@ -11,8 +11,8 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   import ElixirLolCodeWeb.InsightsComponents
   import ElixirLolCodeWeb.LearningCurveComponents, only: [learning_curve: 1]
 
-  alias ElixirLolCode.{Champions, Deaths, Insights, Notes}
-  alias ElixirLolCodeWeb.{DeathsComponents, SummonerPath}
+  alias ElixirLolCode.{Champions, Deaths, Insights, Notes, PickHelper}
+  alias ElixirLolCodeWeb.{DDragon, DeathsComponents, SummonerPath}
   alias Phoenix.LiveView.AsyncResult
 
   @tab_values Enum.map(tabs(), &elem(&1, 0))
@@ -46,7 +46,8 @@ defmodule ElixirLolCodeWeb.InsightsLive do
      |> assign(:tables, %{})
      |> assign(:enemy, "")
      |> assign(:role, "")
-     |> assign(:suggestions, AsyncResult.ok([]))
+     |> assign(:suggestions, AsyncResult.ok(nil))
+     |> assign(:version, DDragon.default_version())
      |> assign(:insights, AsyncResult.loading())
      |> assign(:deaths, AsyncResult.loading())
      |> assign(:death_key, nil)
@@ -241,22 +242,25 @@ defmodule ElixirLolCodeWeb.InsightsLive do
     role = Map.get(params, "role", "")
     socket = assign(socket, enemy: enemy, role: role)
 
-    case {enemy, socket.assigns.insights} do
+    case {enemy, socket.assigns.games} do
       {"", _} ->
-        {:noreply, assign(socket, :suggestions, AsyncResult.ok([]))}
+        {:noreply, assign(socket, :suggestions, AsyncResult.ok(nil))}
 
-      {_, %AsyncResult{ok?: true, result: %{player: %{puuid: puuid}}}} ->
-        opts = if role == "", do: [], else: [team_position: role]
-
+      {_, games} when is_list(games) ->
         {:noreply,
          assign_async(socket, :suggestions, fn ->
-           {:ok, %{suggestions: Insights.pick_suggestions(puuid, enemy, opts)}}
+           {:ok, %{suggestions: PickHelper.for_games(games, enemy, role: role)}}
          end)}
 
       _ ->
         {:noreply, socket}
     end
   end
+
+  # Gegner-Auswahl: alle bekannten Champions (Meta-Konter auch gegen nie getroffene Gegner),
+  # dazu die Lane-Gegner aus den eigenen Spielen.
+  defp enemy_options(data),
+    do: Enum.uniq(Map.keys(data.champion_names) ++ data.enemies)
 
   defp insights_path(assigns, tab, filter_params) do
     query = if tab == @default_tab, do: filter_params, else: Map.put(filter_params, "tab", tab)
@@ -340,6 +344,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
               enemy={@enemy}
               role={@role}
               suggestions={@suggestions}
+              version={@version}
               deaths={@deaths}
               death_analysis={@death_analysis}
               notes_path={@notes_path}
@@ -362,7 +367,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
 
       <.section_card id="pick-helper" title="Pick-Helfer" class="lg:col-span-2">
         <:subtitle>
-          Gegen wen spielst du in der Lane? Sortiert nach vorsichtiger Winrate.
+          Gegen wen spielst du in der Lane? Eigene Bilanz gemischt mit der Meta (Silber/Gold): wenige eigene Spiele → die Meta zählt mehr.
         </:subtitle>
         <form id="pick-form" phx-change="pick" class="mb-4 flex flex-col gap-3 sm:flex-row">
           <label class="flex-1">
@@ -373,7 +378,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
             >
               <option value="">Gegner-Champion wählen…</option>
               {Phoenix.HTML.Form.options_for_select(
-                Champions.select_options(@data.champion_names, @data.enemies),
+                Champions.select_options(@data.champion_names, enemy_options(@data)),
                 @enemy
               )}
             </select>
@@ -388,16 +393,18 @@ defmodule ElixirLolCodeWeb.InsightsLive do
             </select>
           </label>
         </form>
-        <.async_result :let={rows} assign={@suggestions}>
+        <.async_result :let={result} assign={@suggestions}>
           <:loading>
             <p class="text-sm text-slate-500">Lade Vorschläge…</p>
           </:loading>
           <:failed>
             <p class="text-sm text-rose-400">Vorschläge konnten nicht geladen werden.</p>
           </:failed>
-          <.pick_suggestions
-            rows={rows}
+          <.pick_helper
+            result={result}
             enemy={Champions.display_name(@data.champion_names, @enemy)}
+            names={@data.champion_names}
+            version={@version}
           />
         </.async_result>
       </.section_card>

@@ -5,6 +5,8 @@ defmodule ElixirLolCodeWeb.InsightsComponentsTest do
   import ElixirLolCode.InsightsUiFixtures
 
   alias ElixirLolCode.Insights.Report
+  alias ElixirLolCode.PickHelper.{Counter, Pick}
+  alias ElixirLolCode.PickHelper.Result, as: PickResult
   alias ElixirLolCodeWeb.InsightsComponents, as: C
 
   test "overview shows games, record and win rate" do
@@ -96,28 +98,79 @@ defmodule ElixirLolCodeWeb.InsightsComponentsTest do
     assert html =~ "text-rose-300"
   end
 
-  test "pick suggestions are ranked and show metrics" do
-    rows = [
-      row("Ahri", "Ahri",
-        games: 6,
-        wins: 5,
-        confidence: 43.6,
-        metrics: %{avg_gold_diff_at_15: -120.0, overall_win_rate: 55.0}
-      ),
-      row("Lux", "Lux", games: 1, wins: 1, low_sample: true)
-    ]
+  test "pick helper shows the pool with combined score and the counters" do
+    blended = %ElixirLolCode.Meta.Blended{value: 51.7, own_weight: 0.13}
 
-    html = render_component(&C.pick_suggestions/1, rows: rows, enemy: "Zed")
+    result = %PickResult{
+      opponent: "Yasuo",
+      role: "TOP",
+      role_source: :meta,
+      meta?: true,
+      picks: [
+        %Pick{
+          champion: "Garen",
+          opponent: "Yasuo",
+          score: 53.6,
+          own_wins: 2,
+          own_games: 3,
+          meta_win_rate: 52.1,
+          meta_games: 380,
+          matchup: blended,
+          own_weight: 0.13,
+          meta_weight: 0.87,
+          champion_games: 30,
+          comfort: 1.9
+        }
+      ],
+      counters: [
+        %Counter{
+          champion: "Malphite",
+          opponent: "Yasuo",
+          role: "TOP",
+          meta_win_rate: 56.1,
+          meta_games: 412,
+          score: 55.8
+        }
+      ]
+    }
+
+    html =
+      render_component(&C.pick_helper/1,
+        result: result,
+        enemy: "Yasuo",
+        names: %{"Garen" => "Garen"},
+        version: "16.24.1"
+      )
+
     doc = LazyHTML.from_fragment(html)
+    [pick] = doc |> LazyHTML.query("#pick-suggestions li") |> Enum.to_list()
+    assert LazyHTML.text(pick) =~ "≈ 54 %"
+    assert LazyHTML.text(pick) =~ "du 2/1 · Meta 52 % (380) · Comfort +1,9 (30 Spiele)"
+    assert html =~ "img/champion/Garen.png"
+    assert html =~ "Gewicht: eigene Spiele 13 % · Meta 87 %"
+    assert html =~ "häufigste Meta-Rolle von Yasuo"
 
-    assert [first, second] = doc |> LazyHTML.query("#pick-suggestions li") |> Enum.to_list()
-    assert LazyHTML.text(first) =~ "Ahri"
-    assert LazyHTML.text(first) =~ "-120,0"
-    assert LazyHTML.text(first) =~ "55,0 %"
-    assert LazyHTML.text(second) =~ "wenige Spiele"
+    [counter] = doc |> LazyHTML.query("#pick-counters li") |> Enum.to_list()
+    text = counter |> LazyHTML.text() |> String.replace(~r/\s+/, " ")
+    assert text =~ "Malphite vs. Yasuo 56 % (412 Spiele) – du: 0 Spiele"
 
-    assert render_component(&C.pick_suggestions/1, rows: [], enemy: "Zed") =~
-             "Keine Spiele gegen Zed"
+    refute html =~ "pick-no-meta"
+  end
+
+  test "pick helper hints at missing meta data and empty pools" do
+    html =
+      render_component(&C.pick_helper/1,
+        result: %PickResult{opponent: "Yasuo", role: "TOP", meta?: false},
+        enemy: "Yasuo",
+        version: "16.24.1"
+      )
+
+    assert html =~ "pick-no-meta"
+    assert html =~ "pick-empty"
+    refute html =~ "pick-counters"
+
+    assert render_component(&C.pick_helper/1, result: nil, version: "16.24.1") =~
+             "Wähle den Champion deines Lane-Gegners"
   end
 
   test "win rate bars render one bar per row with height and tooltip" do
