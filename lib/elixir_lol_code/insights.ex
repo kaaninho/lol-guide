@@ -93,6 +93,14 @@ defmodule ElixirLolCode.Insights do
   @spec visible_rows([Row.t()], Filter.t(), keyword()) :: {[Row.t()], non_neg_integer()}
   defdelegate visible_rows(rows, filter, opts \\ []), to: Filter
 
+  @doc "Teil der Filter, der die Auswertung ändert (Cache-Schlüssel, siehe `Insights.Filter`)."
+  @spec filter_games_key(Filter.t()) :: term()
+  defdelegate filter_games_key(filter), to: Filter, as: :games_key
+
+  @doc "Erlaubte Werte für die Mindestanzahl Spiele."
+  @spec min_games_options() :: [pos_integer()]
+  defdelegate min_games_options(), to: Filter
+
   @doc "Eigene Champions der Spiele (für den Champion-Filter)."
   @spec own_champions(Core.games()) :: [String.t()]
   defdelegate own_champions(games), to: Filter
