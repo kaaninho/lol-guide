@@ -49,10 +49,14 @@ defmodule ElixirLolCodeWeb.Nav do
         {:meta, nil}
 
       ["summoners", platform, slug | rest] ->
-        {@player_sections[rest], %{platform: platform, slug: slug}}
+        {section(rest), %{platform: platform, slug: slug}}
 
       _ ->
         {nil, nil}
     end
   end
+
+  # Spielauswertung (`…/games/:match_id`) gehört zu „Spiele“.
+  defp section(["games" | _]), do: :games
+  defp section(rest), do: @player_sections[rest]
 end
