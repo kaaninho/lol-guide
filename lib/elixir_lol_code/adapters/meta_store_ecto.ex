@@ -9,6 +9,11 @@ defmodule ElixirLolCode.Adapters.MetaStoreEcto do
   zähler = zähler + excluded.zähler` mit allen Zeilen des Spiels. `kind` steht als String
   in der DB und wird beim Lesen wieder zum Atom.
 
+  `delete_patches/1` löscht in Häppchen (`@delete_chunk` Zeilen je Statement, ohne
+  umschließende Transaktion), damit der Crawler zwischendurch schreiben kann; die Match-IDs
+  kommen zuletzt dran (bricht es mittendrin ab, löscht der nächste Lauf den Rest).
+  `storage/0` misst die Dateien aus `Repo.config()[:database]`.
+
   Lese-Filter, die eine Tabelle nicht kennt (`opponent` bei Champion-Zeilen, `kind`
   außerhalb der Build-Zeilen), werden ignoriert.
   """
@@ -30,6 +35,16 @@ defmodule ElixirLolCode.Adapters.MetaStoreEcto do
   @max_params 32_766
   # Für `IN (…)`-Listen beim Lesen.
   @id_chunk 1_000
+
+  # Zeilen je DELETE beim Aufräumen alter Patches.
+  @delete_chunk 10_000
+  # Reihenfolge beim Löschen: Zähler zuerst, die gemerkten Match-IDs zuletzt.
+  @tables [
+    build_stats: "meta_build_stats",
+    matchup_stats: "meta_matchup_stats",
+    champion_stats: "meta_champion_stats",
+    seen_matches: "meta_seen_matches"
+  ]
 
   @kinds Map.new(BuildStat.kinds(), &{Atom.to_string(&1), &1})
 
@@ -223,4 +238,59 @@ defmodule ElixirLolCode.Adapters.MetaStoreEcto do
 
     struct!(struct_module, fields)
   end
+
+  @impl true
+  def delete_patches([]), do: {:ok, 0}
+
+  def delete_patches(patches) when is_list(patches) do
+    patches = Enum.uniq(patches)
+
+    deleted =
+      for {name, table} <- @tables, reduce: 0 do
+        acc ->
+          count = delete_chunked(table, patches, 0)
+          if name == :seen_matches, do: count, else: acc
+      end
+
+    {:ok, deleted}
+  rescue
+    error in [Exqlite.Error, DBConnection.ConnectionError] -> {:error, error}
+  end
+
+  defp delete_chunked(table, patches, total) do
+    placeholders = Enum.map_join(1..length(patches), ", ", fn _ -> "?" end)
+
+    sql =
+      "DELETE FROM #{table} WHERE rowid IN " <>
+        "(SELECT rowid FROM #{table} WHERE patch IN (#{placeholders}) LIMIT ?)"
+
+    %{num_rows: count} = Repo.query!(sql, patches ++ [@delete_chunk])
+
+    if count < @delete_chunk,
+      do: total + count,
+      else: delete_chunked(table, patches, total + count)
+  end
+
+  @impl true
+  def storage do
+    rows =
+      Map.new(@tables, fn {name, table} ->
+        %{rows: [[count]]} = Repo.query!("SELECT count(*) FROM #{table}")
+        {name, count}
+      end)
+
+    %{db_bytes: db_bytes(Repo.config()[:database]), rows: rows}
+  end
+
+  defp db_bytes(path) when is_binary(path) and path != ":memory:" do
+    for suffix <- ["", "-wal", "-shm"], reduce: 0 do
+      acc ->
+        case File.stat(path <> suffix) do
+          {:ok, %File.Stat{size: size}} -> acc + size
+          {:error, _} -> acc
+        end
+    end
+  end
+
+  defp db_bytes(_path), do: 0
 end

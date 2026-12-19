@@ -46,6 +46,15 @@ defmodule ElixirLolCode.Ports.CrawlStore do
   @doc "Zähler: `%{players: n, pending: n, done: n, skipped: n, failed: n}`."
   @callback counts() :: %{atom() => non_neg_integer()}
 
+  @doc """
+  Löscht abgeschlossene Spiele aus der Warteschlange: je Status (`:done`, `:skipped`,
+  `:failed`) alle, deren letzte Änderung (Einreihen bzw. Abschluss) VOR dem Stichtag liegt.
+  Offene (`:pending`) bleiben immer. Gibt die Zahl der gelöschten zurück. Danach sind die
+  Match-IDs wieder einreihbar – die Duplikaterkennung gezählter Spiele liegt beim `MetaStore`.
+  """
+  @callback prune_finished(%{optional(:done | :skipped | :failed) => DateTime.t()}) ::
+              non_neg_integer()
+
   @doc "Zustandswert lesen (JSON-fähige Map mit String-Schlüsseln) oder `nil`."
   @callback get_state(key :: String.t()) :: map() | nil
 

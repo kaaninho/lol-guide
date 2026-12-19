@@ -148,6 +148,21 @@ defmodule ElixirLolCode.Adapters.CrawlStoreEcto do
     }
   end
 
+  @impl true
+  def prune_finished(cutoffs) when is_map(cutoffs) do
+    Enum.reduce(cutoffs, 0, fn {status, %DateTime{} = cutoff}, total
+                               when status in [:done, :skipped, :failed] ->
+      status = Atom.to_string(status)
+      cutoff = to_usec(cutoff)
+
+      {count, _} =
+        from(m in MatchRow, where: m.status == ^status and m.updated_at < ^cutoff)
+        |> Repo.delete_all()
+
+      total + count
+    end)
+  end
+
   # -- Zustand -----------------------------------------------------------------
 
   @impl true
