@@ -1,15 +1,16 @@
 defmodule ElixirLolCodeWeb.GameReviewLive do
   @moduledoc """
   Spielauswertung einer Partie (`/summoners/:platform/:riot_id/games/:match_id`): Kopf,
-  Hinweise, alle Vergleichszeilen mit Herkunft und der Build-Vergleich (`PostGame.review/2`).
+  Hinweise, alle Vergleichszeilen mit Herkunft und der Build-Vergleich (`PostGame.review/2`);
+  dazu „Deine Ziele“ – das Spiel gegen die aktiven Trainingsziele (`Goals.game_results/2`).
 
   Nur gespeicherte Solo/Duo-Spiele getrackter Spieler – keine Riot-Anfrage. Fehlt das Spiel
   noch (Sync läuft), wird nach dem nächsten abgeschlossenen Sync (PubSub) erneut geladen.
   """
   use ElixirLolCodeWeb, :live_view
 
-  alias ElixirLolCode.{PostGame, Sync}
-  alias ElixirLolCodeWeb.{PostGameComponents, SummonerPath}
+  alias ElixirLolCode.{Goals, PostGame, Sync}
+  alias ElixirLolCodeWeb.{GoalsComponents, PostGameComponents, SummonerPath}
   alias Phoenix.LiveView.AsyncResult
 
   @impl true
@@ -26,6 +27,7 @@ defmodule ElixirLolCodeWeb.GameReviewLive do
       |> assign(:riot_id, riot_id)
       |> assign(:match_id, match_id)
       |> assign(:profile_path, ~p"/summoners/#{platform}/#{slug}")
+      |> assign(:goals_path, ~p"/summoners/#{platform}/#{slug}/goals")
       |> assign(:now, DateTime.utc_now())
 
     case PostGame.find_player(riot_id, platform) do
@@ -48,9 +50,16 @@ defmodule ElixirLolCodeWeb.GameReviewLive do
   defp load_review(socket) do
     %{player: %{puuid: puuid}, match_id: match_id} = socket.assigns
 
-    assign_async(socket, :review, fn ->
+    socket
+    |> assign_async(:review, fn ->
       case PostGame.review(puuid, match_id) do
         {:ok, review} -> {:ok, %{review: review}}
+        {:error, reason} -> {:error, reason}
+      end
+    end)
+    |> assign_async(:goal_results, fn ->
+      case Goals.game_results(puuid, match_id) do
+        {:ok, results} -> {:ok, %{goal_results: results}}
         {:error, reason} -> {:error, reason}
       end
     end)
@@ -96,6 +105,12 @@ defmodule ElixirLolCodeWeb.GameReviewLive do
           <PostGameComponents.head review={review} now={@now} large />
           <PostGameComponents.status_note review={review} />
         </section>
+
+        <GoalsComponents.review_section
+          :if={review.status != :remake}
+          result={@goal_results}
+          goals_path={@goals_path}
+        />
 
         <div :if={review.status != :remake} class="grid gap-4 lg:grid-cols-3">
           <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 lg:col-span-1">
