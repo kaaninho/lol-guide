@@ -178,4 +178,86 @@ defmodule ElixirLolCode.MetaFixtures do
   end
 
   defp events(_ts), do: []
+
+  # -- Aggregierte Zeilen für MetaStoreMemory (Lese-API, Mischung) --------------
+
+  alias ElixirLolCode.Meta.{BuildStat, ChampionStat, Increment, MatchupStat}
+  alias ElixirLolCode.Ports.MetaStore
+
+  @doc "Zählt die Zeilen als EIN Increment (Patch/Liga aus der ersten Zeile)."
+  @spec ingest_rows([ChampionStat.t() | MatchupStat.t() | BuildStat.t()]) :: :ok
+  def ingest_rows([first | _] = rows) do
+    :ok =
+      MetaStore.impl().ingest(%Increment{
+        match_id: "META_#{System.unique_integer([:positive])}",
+        patch: first.patch,
+        tier: first.tier,
+        champion_stats: Enum.filter(rows, &match?(%ChampionStat{}, &1)),
+        matchups: Enum.filter(rows, &match?(%MatchupStat{}, &1)),
+        builds: Enum.filter(rows, &match?(%BuildStat{}, &1))
+      })
+  end
+
+  @doc "Legt `n` leere gezählte Spiele an (für `patch_summary/0`, z. B. Pick-Raten)."
+  @spec fill_summary(pos_integer(), String.t(), String.t()) :: :ok
+  def fill_summary(n, patch \\ "16.24", tier \\ "GOLD") do
+    for _ <- 1..n do
+      :ok =
+        MetaStore.impl().ingest(%Increment{
+          match_id: "META_FILL_#{System.unique_integer([:positive])}",
+          patch: patch,
+          tier: tier
+        })
+    end
+
+    :ok
+  end
+
+  @doc "Champion-Zeile; Felder per `opts` überschreibbar."
+  def champion_stat(champion, role, games, wins, opts \\ []) do
+    struct!(
+      %ChampionStat{
+        patch: Keyword.get(opts, :patch, "16.24"),
+        tier: Keyword.get(opts, :tier, "GOLD"),
+        champion: champion,
+        role: role,
+        games: games,
+        wins: wins
+      },
+      Keyword.drop(opts, [:patch, :tier])
+    )
+  end
+
+  @doc "Matchup-Zeile; Felder per `opts` überschreibbar."
+  def matchup_stat(champion, role, opponent, games, wins, opts \\ []) do
+    struct!(
+      %MatchupStat{
+        patch: Keyword.get(opts, :patch, "16.24"),
+        tier: Keyword.get(opts, :tier, "GOLD"),
+        champion: champion,
+        role: role,
+        opponent: opponent,
+        games: games,
+        wins: wins
+      },
+      Keyword.drop(opts, [:patch, :tier])
+    )
+  end
+
+  @doc "Build-Zeile; Felder per `opts` überschreibbar (`opponent:` Default `\"\"`)."
+  def build_stat(champion, role, kind, key, games, wins, opts \\ []) do
+    struct!(
+      %BuildStat{
+        patch: Keyword.get(opts, :patch, "16.24"),
+        tier: Keyword.get(opts, :tier, "GOLD"),
+        champion: champion,
+        role: role,
+        kind: kind,
+        key: key,
+        games: games,
+        wins: wins
+      },
+      Keyword.drop(opts, [:patch, :tier])
+    )
+  end
 end

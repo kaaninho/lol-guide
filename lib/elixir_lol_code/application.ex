@@ -18,6 +18,8 @@ defmodule ElixirLolCode.Application do
       {Finch, name: ElixirLolCode.Finch},
       # App-weiter Rate-Limiter für die Riot-API
       ElixirLolCode.RateLimiter,
+      # Kurzlebiger Lese-Cache der Meta-Daten (ETS)
+      ElixirLolCode.Meta.Cache,
       # Match-Sync: Worker pro Spieler + Auto-Sync-Scheduler
       ElixirLolCode.Sync.Supervisor,
       # Meta-Crawler (nur bei config :meta_crawl, enabled: true)
