@@ -337,12 +337,20 @@ defmodule ElixirLolCode.MetaBoard.Core do
 
   @doc """
   Übersetzt einen Build-Schlüssel des `MetaStore` in das Format der Build-Anzeige:
-  `:core` `"3153-6673"` → `[3153, 6673]`, `:first_item`/`:keystone` → Integer,
+  `:core` `"3153-6673-3031"` → `[3153, 6673, 3031]` (nur vollständige Kerne mit 3 Items;
+  kürzere stammen aus früh beendeten Spielen → `nil`), `:first_item`/`:keystone` → Integer,
   `:spells` `"4-14"` → `[4, 14]`, `:skill_order` `"Q>E>W"` → `["Q", "E", "W"]`.
   Unbrauchbare Schlüssel → `nil`.
   """
   @spec parse_build_key(BuildStat.kind(), String.t()) :: term() | nil
-  def parse_build_key(kind, key) when kind in [:core, :spells] and is_binary(key) do
+  def parse_build_key(:core, key) when is_binary(key) do
+    case key |> String.split("-", trim: true) |> Enum.map(&parse_int/1) do
+      [a, b, c] = ids when is_integer(a) and is_integer(b) and is_integer(c) -> ids
+      _ -> nil
+    end
+  end
+
+  def parse_build_key(:spells, key) when is_binary(key) do
     ids = key |> String.split("-", trim: true) |> Enum.map(&parse_int/1)
     if ids != [] and Enum.all?(ids, &is_integer/1), do: ids
   end

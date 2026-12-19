@@ -294,9 +294,12 @@ defmodule ElixirLolCode.Meta.Read.Core do
   @spec parse_key(BuildStat.kind(), String.t()) :: term() | nil
   def parse_key(kind, key) when kind in [:first_item, :keystone], do: parse_int(key)
 
+  # Nur vollständige Kerne (3 fertige Items); kürzere stammen aus früh beendeten Spielen.
   def parse_key(:core, key) do
-    ids = key |> String.split("-") |> Enum.map(&parse_int/1)
-    if ids != [] and Enum.all?(ids), do: ids
+    case key |> String.split("-") |> Enum.map(&parse_int/1) do
+      [a, b, c] = ids when is_integer(a) and is_integer(b) and is_integer(c) -> ids
+      _ -> nil
+    end
   end
 
   def parse_key(:spells, key) do

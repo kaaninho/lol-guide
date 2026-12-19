@@ -193,6 +193,7 @@ defmodule ElixirLolCode.Meta.Read.CoreTest do
   describe "parse_key/2" do
     test "translates store keys" do
       assert Core.parse_key(:core, "1-2-3") == [1, 2, 3]
+      assert Core.parse_key(:core, "1-2") == nil
       assert Core.parse_key(:first_item, "3153") == 3153
       assert Core.parse_key(:spells, "14-4") == [4, 14]
       assert Core.parse_key(:skill_order, "Q>E>W") == ["Q", "E", "W"]
