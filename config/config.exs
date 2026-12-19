@@ -77,6 +77,7 @@ config :elixir_lol_code, :auto_sync_interval_ms, :timer.minutes(15)
 config :elixir_lol_code, :match_store, ElixirLolCode.Adapters.MatchStoreEcto
 config :elixir_lol_code, :rank_history_store, ElixirLolCode.Adapters.RankHistoryStoreEcto
 config :elixir_lol_code, :lane_store, ElixirLolCode.Adapters.LaneStoreEcto
+config :elixir_lol_code, :death_store, ElixirLolCode.Adapters.DeathStoreEcto
 config :elixir_lol_code, :build_store, ElixirLolCode.Adapters.BuildStoreEcto
 config :elixir_lol_code, :meta_store, ElixirLolCode.Adapters.MetaStoreEcto
 config :elixir_lol_code, :crawl_store, ElixirLolCode.Adapters.CrawlStoreEcto

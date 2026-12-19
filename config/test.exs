@@ -40,6 +40,7 @@ config :elixir_lol_code, :riot_api_inner, ElixirLolCode.Adapters.RiotFake
 config :elixir_lol_code, :match_store, ElixirLolCode.Adapters.MatchStoreMemory
 config :elixir_lol_code, :rank_history_store, ElixirLolCode.Adapters.RankHistoryStoreMemory
 config :elixir_lol_code, :lane_store, ElixirLolCode.Adapters.LaneStoreMemory
+config :elixir_lol_code, :death_store, ElixirLolCode.Adapters.DeathStoreMemory
 config :elixir_lol_code, :build_store, ElixirLolCode.Adapters.BuildStoreMemory
 config :elixir_lol_code, :meta_store, ElixirLolCode.Adapters.MetaStoreMemory
 config :elixir_lol_code, :crawl_store, ElixirLolCode.Adapters.CrawlStoreMemory
