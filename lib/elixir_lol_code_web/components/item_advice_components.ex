@@ -89,11 +89,16 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
         <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">
           Nächstes Item (Kaufpfad)
         </h3>
-        <div :if={@advice.next_item} id="item-advice-next" class="flex items-center gap-3">
+        <div
+          :if={@advice.next_item}
+          id="item-advice-next"
+          class="flex items-start gap-3 rounded-xl bg-slate-950/40 p-3"
+        >
           <.item_icon version={@version} id={@advice.next_item.key} size="h-14 w-14" />
-          <div>
-            <p class="text-lg font-semibold text-slate-100">
+          <div class="min-w-0 space-y-1">
+            <p class="flex flex-wrap items-center gap-2 text-lg font-semibold text-slate-100">
               {@advice.next_item.label}
+              <.tier_badge :if={@advice.next_tier} tier={@advice.next_tier} />
               <.low_sample_badge :if={@advice.next_item.low_sample} />
             </p>
             <p class="text-xs text-slate-400">
@@ -101,7 +106,13 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
                 @advice.next_item.win_rate
               )} Siege · vorsichtig {pct(@advice.next_item.confidence)}
             </p>
-            <p class="text-xs text-slate-500">{basis_text(@advice.basis)}</p>
+            <ul
+              :if={@advice.next_reasons != []}
+              id="item-advice-reasons"
+              class="list-disc space-y-0.5 pl-4 text-sm text-slate-300 marker:text-slate-600"
+            >
+              <li :for={reason <- @advice.next_reasons}>{reason}</li>
+            </ul>
             <p id="item-advice-origin" class="text-xs">
               <.meta_source
                 :if={@advice.meta_source}
@@ -216,8 +227,10 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
         :for={rec <- @shown}
         id={"#{@id}-#{rec.item_id}"}
         data-need={rec.need}
+        data-tier={rec.tier}
         class={[
           "flex items-start gap-3 rounded-xl",
+          @size != :compact && tier_border(rec.tier),
           @size == :compact && "text-sm",
           @size == :normal && "bg-slate-950/40 p-3 text-sm",
           @size == :large && "bg-slate-950/40 p-3 text-lg"
@@ -225,9 +238,13 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
       >
         <.item_icon version={@version} id={rec.item_id} size={icon_size(@size)} />
         <div class="min-w-0">
-          <p class={["font-semibold text-slate-100", @size == :large && "text-2xl"]}>
-            {rec.name}
-            <span class={["font-normal", cost_class(rec)]}>· {cost_text(rec)}</span>
+          <p class={[
+            "flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-slate-100",
+            @size == :large && "text-2xl"
+          ]}>
+            <span>{rec.name}</span>
+            <.tier_badge tier={rec.tier} size={if @size == :large, do: :large, else: :normal} />
+            <span class={["text-sm font-normal", cost_class(rec)]}>{cost_text(rec)}</span>
           </p>
           <p class={[
             "text-slate-400",
@@ -250,6 +267,52 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
     </ul>
     """
   end
+
+  attr :tier, :atom,
+    required: true,
+    doc:
+      "`Recommendation.tier` (`:strong`, `:recommended`, `:optional`) oder `Advice.next_tier` " <>
+        "(`:standard`, `:tentative`)"
+
+  attr :size, :atom, default: :normal, values: [:normal, :large]
+
+  @doc """
+  Stufe einer Empfehlung als farbiges Badge: „Sehr stark empfohlen“ (grün, kräftig),
+  „Empfohlen“ (blau), „Kann man machen“ (grau); für den Kaufpfad „Standard-Kauf“ bzw.
+  „Wenige Daten“.
+  """
+  def tier_badge(assigns) do
+    ~H"""
+    <span
+      data-tier-badge={@tier}
+      class={[
+        "inline-flex items-center whitespace-nowrap rounded-full font-semibold",
+        if(@size == :large, do: "px-3 py-1 text-base", else: "px-2 py-0.5 text-[11px]"),
+        tier_class(@tier)
+      ]}
+    >
+      {tier_label(@tier)}
+    </span>
+    """
+  end
+
+  @doc "Anzeigetext einer Stufe (siehe `tier_badge/1`)."
+  def tier_label(:strong), do: "Sehr stark empfohlen"
+  def tier_label(:recommended), do: "Empfohlen"
+  def tier_label(:optional), do: "Kann man machen"
+  def tier_label(:standard), do: "Standard-Kauf"
+  def tier_label(:tentative), do: "Wenige Daten"
+  def tier_label(_tier), do: ""
+
+  defp tier_class(:strong), do: "bg-emerald-400 text-emerald-950 shadow shadow-emerald-500/30"
+  defp tier_class(:recommended), do: "bg-sky-900/70 text-sky-200"
+  defp tier_class(:standard), do: "bg-emerald-900/60 text-emerald-200"
+  defp tier_class(:tentative), do: "bg-amber-950/60 text-amber-300"
+  defp tier_class(_optional), do: "bg-slate-800 text-slate-400"
+
+  defp tier_border(:strong), do: "border-l-4 border-emerald-400"
+  defp tier_border(:recommended), do: "border-l-4 border-sky-700"
+  defp tier_border(_tier), do: "border-l-4 border-slate-700"
 
   defp icon_size(:compact), do: "h-8 w-8"
   defp icon_size(:large), do: "h-14 w-14"
@@ -294,25 +357,6 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
 
   defp games(1), do: "Spiel"
   defp games(_), do: "Spiele"
-
-  defp basis_text(:win_rate),
-    do: "Beste vorsichtige Winrate deiner Spiele mit denselben fertigen Items als Anfang."
-
-  defp basis_text(:frequency),
-    do: "Wenige Spiele mit diesem Anfang – das häufigste nächste Item."
-
-  defp basis_text(:relaxed),
-    do:
-      "Kein Spiel mit genau diesem Anfang – häufigstes nächstes Item aus Spielen mit diesen Items."
-
-  defp basis_text(:popular),
-    do: "Deine fertigen Items passen zu keinem eigenen Build – dein häufigstes fehlendes Item."
-
-  defp basis_text(:meta),
-    do:
-      "Zu wenige eigene Spiele – häufigster nächster Schritt der Meta-Kernpfade mit diesem Anfang."
-
-  defp basis_text(_), do: ""
 
   @doc false
   def gold(nil), do: "–"

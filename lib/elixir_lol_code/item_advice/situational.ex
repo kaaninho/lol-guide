@@ -53,6 +53,15 @@ defmodule ElixirLolCode.ItemAdvice.Situational do
   Champions sind immer erlaubt (× 1,0). Gezeigt werden höchstens #{3} Items mit
   Score ≥ #{0.3}, je Haupt-Bedarf nur eines.
 
+  **Stufe** (`tier/2`, `Recommendation.tier`) aus dem End-Score und der Stärke des
+  Haupt-Bedarfs (`need_value`):
+
+  | Stufe | Bedingung | Anzeige |
+  |---|---|---|
+  | `:strong` | Score ≥ #{1.0} und Haupt-Bedarf ≥ #{0.75} | „Sehr stark empfohlen“ |
+  | `:recommended` | Score ≥ #{0.55} | „Empfohlen“ |
+  | `:optional` | sonst (Score ≥ #{0.3}) | „Kann man machen“ |
+
   ## 4. Begründung
 
   Konkret und deutsch, mit den betroffenen Champions (gefütterte mit K/D/A), z. B.
@@ -94,6 +103,14 @@ defmodule ElixirLolCode.ItemAdvice.Situational do
   @fed_danger 1.25
   @min_stat 30
   @min_secondary 0.2
+
+  # Stufen (`tier/2`), kalibriert an den Test-Szenarien: gefütterte Heiler ohne eigene
+  # Anti-Heilung ≈ Score 1,1 bei Bedarf 1,0 → `:strong`; ein einzelner klarer, aber
+  # schwächer gedeckter Bedarf (z. B. Kontrolle über Merkurs Krummsäbel) ≈ 0,55–0,85 →
+  # `:recommended`; knapp über `@min_score` → `:optional`.
+  @strong_score 1.0
+  @strong_need 0.75
+  @recommended_score 0.55
 
   @need_weights %{
     anti_heal: 1.0,
@@ -407,11 +424,23 @@ defmodule ElixirLolCode.ItemAdvice.Situational do
       |> Enum.filter(&(&1.score >= @min_score))
       |> Enum.uniq_by(& &1.need)
       |> Enum.take(@max_recommendations)
-      |> Enum.map(&with_reason(&1, profile))
+      |> Enum.map(&%{with_reason(&1, profile) | tier: tier(&1.score, &1.need_value)})
     end
   end
 
   def recommend(_input, _opts), do: []
+
+  @doc """
+  Stufe einer Empfehlung aus End-Score und Stärke des Haupt-Bedarfs (0,0–1,0), siehe
+  Moduldoku: `:strong` (Score ≥ #{@strong_score} und Bedarf ≥ #{@strong_need}),
+  `:recommended` (Score ≥ #{@recommended_score}), sonst `:optional`.
+  """
+  @spec tier(number(), number()) :: Recommendation.tier()
+  def tier(score, need_value) when score >= @strong_score and need_value >= @strong_need,
+    do: :strong
+
+  def tier(score, _need_value) when score >= @recommended_score, do: :recommended
+  def tier(_score, _need_value), do: :optional
 
   defp candidates(me, items, meta) do
     owned = MapSet.new(me.items)
@@ -466,6 +495,7 @@ defmodule ElixirLolCode.ItemAdvice.Situational do
         name: Map.get(item, :name, "Item #{id}"),
         gold: Map.get(item, :gold, 0),
         need: need,
+        need_value: Map.fetch!(profile.needs, need),
         also: also,
         score: base + bonus
       }

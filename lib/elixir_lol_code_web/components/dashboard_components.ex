@@ -186,7 +186,13 @@ defmodule ElixirLolCodeWeb.DashboardComponents do
                 class="h-8 w-8 rounded bg-slate-800"
               />
               <div>
-                <p class="font-semibold text-slate-100">{@live.advice.next_item.label}</p>
+                <p class="flex flex-wrap items-center gap-2 font-semibold text-slate-100">
+                  {@live.advice.next_item.label}
+                  <ItemAdviceComponents.tier_badge
+                    :if={@live.advice.next_tier}
+                    tier={@live.advice.next_tier}
+                  />
+                </p>
                 <p :if={@live.advice.target_cost} class="text-xs text-slate-400">
                   noch {gold(@live.advice.target_cost)} Gold · du hast {gold(@live.advice.gold)}
                 </p>

@@ -176,13 +176,41 @@ defmodule ElixirLolCodeWeb.LiveScreenLive do
       <section id="screen-next-item" class="rounded-2xl bg-slate-900 p-4">
         <p class="text-sm uppercase tracking-wider text-slate-500">Nächstes Item</p>
         <%= if @advice.next_item do %>
-          <p class="mt-1 text-3xl font-bold text-emerald-300">{@advice.next_item.label}</p>
-          <p :if={@advice.complete_now?} class="mt-1 text-2xl font-semibold text-emerald-400">
-            Jetzt kaufbar!
-          </p>
-          <p :if={!@advice.complete_now? and @missing} class="mt-1 text-2xl text-amber-300">
-            Fehlen noch {LiveCompanion.gold(@missing)} Gold
-          </p>
+          <div class="mt-2 flex items-start gap-4">
+            <img
+              src={
+                DDragon.item_icon_url(
+                  @advice.version || DDragon.default_version(),
+                  @advice.next_item.key
+                )
+              }
+              alt={@advice.next_item.label}
+              class="h-20 w-20 shrink-0 rounded-lg bg-slate-800"
+            />
+            <div class="min-w-0 space-y-1">
+              <p class="flex flex-wrap items-center gap-2 text-3xl font-bold text-emerald-300">
+                <span>{@advice.next_item.label}</span>
+                <ItemAdviceComponents.tier_badge
+                  :if={@advice.next_tier}
+                  tier={@advice.next_tier}
+                  size={:large}
+                />
+              </p>
+              <p :if={@advice.complete_now?} class="text-2xl font-semibold text-emerald-400">
+                Jetzt kaufbar!
+              </p>
+              <p :if={!@advice.complete_now? and @missing} class="text-2xl text-amber-300">
+                Fehlen noch {LiveCompanion.gold(@missing)} Gold
+              </p>
+              <p
+                :if={@advice.next_reasons != []}
+                id="screen-next-reason"
+                class="text-lg text-slate-300"
+              >
+                {hd(@advice.next_reasons)}
+              </p>
+            </div>
+          </div>
         <% else %>
           <p class="mt-1 text-xl text-slate-400">Keine Empfehlung – zu wenige Daten.</p>
         <% end %>

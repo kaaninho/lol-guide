@@ -224,6 +224,10 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
       assert has_element?(view, "#dashboard-live-situational", "Situativ empfohlen")
       assert has_element?(view, "#dashboard-situational li[data-need]")
       assert view |> element("#dashboard-situational") |> render() =~ "Schwere Wunden gegen"
+      # Top 1 mit Bild und Stufe
+      assert has_element?(view, "#dashboard-situational li img[src*=\"/img/item/\"]")
+      assert has_element?(view, "#dashboard-situational li [data-tier-badge]")
+      assert view |> element("#dashboard-situational") |> render() |> count_li() == 1
 
       assert has_element?(
                view,
@@ -481,4 +485,6 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
       assert has_element?(view, "#dashboard-winrate", "Letzte 2 Spiele")
     end
   end
+
+  defp count_li(html), do: length(String.split(html, "<li")) - 1
 end

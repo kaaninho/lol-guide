@@ -69,6 +69,26 @@ defmodule ElixirLolCodeWeb.ItemAdviceLiveTest do
     assert has_element?(view, "#item-advice-next", "3 Spiele")
     assert has_element?(view, "#item-advice-origin", "aus deinen Spielen")
     assert has_element?(view, ~s|#item-advice-next img[src$="/img/item/3089.png"]|)
+    assert has_element?(view, ~s|#item-advice-next [data-tier-badge="standard"]|, "Standard-Kauf")
+
+    # Begründung: Anteil/Winrate, Kaufpfad, eigene Komponente
+    assert has_element?(
+             view,
+             "#item-advice-reasons li",
+             "In allen 3 deiner Ahri-Spiele mit diesem Anfang als 3. Item gekauft"
+           )
+
+    assert has_element?(
+             view,
+             "#item-advice-reasons li",
+             "Ludens Begleiter → Schattenflamme → Rabadons Todeshaube"
+           )
+
+    assert has_element?(
+             view,
+             "#item-advice-reasons li",
+             "Du hast schon Unnötig großer Stab – noch 2.400 Gold."
+           )
 
     assert has_element?(
              view,
@@ -97,6 +117,19 @@ defmodule ElixirLolCodeWeb.ItemAdviceLiveTest do
            )
 
     assert has_element?(view, "#item-advice-situational-3157", "Burst von Zed")
+
+    # Stufen-Badge je situativer Empfehlung, Bild links
+    assert has_element?(view, ~s|#item-advice-situational-3165[data-tier] [data-tier-badge]|)
+    assert has_element?(view, ~s|#item-advice-situational-3165 img[src$="/img/item/3165.png"]|)
+
+    for {tier, label} <- [
+          strong: "Sehr stark empfohlen",
+          recommended: "Empfohlen",
+          optional: "Kann man machen"
+        ] do
+      assert ItemAdviceComponents.tier_label(tier) == label
+    end
+
     assert has_element?(view, "#item-hint-anti_heal", "Wukong und Naafiri (Lebensraub-Items)")
   end
 
@@ -112,7 +145,12 @@ defmodule ElixirLolCodeWeb.ItemAdviceLiveTest do
 
     assert has_element?(view, "#item-advice-next", "Rabadons Todeshaube")
     assert has_element?(view, "#item-advice-next", "300 Spiele")
-    assert has_element?(view, "#item-advice-next", "Meta-Kernpfade")
+
+    assert has_element?(
+             view,
+             "#item-advice-reasons li",
+             "Häufigstes 3. Item im Meta (Silber/Gold): 100 % der 300 Spiele mit diesem Anfang"
+           )
 
     assert has_element?(
              view,

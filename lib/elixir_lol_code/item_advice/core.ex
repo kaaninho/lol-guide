@@ -50,7 +50,27 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   Schadensart; gefütterte Gegner zählen mehr), jeweils mit Begründung. Items aus den
   eigenen Kernpfaden des Champions bekommen einen kleinen Bonus.
 
-  ## 4. Jetzt kaufbar
+  ## 4. Begründung des Kaufpfad-Items (`Advice.next_reasons`)
+
+  Deutsche Sätze aus genau den Zahlen, die die Auswahl getroffen haben (wichtigster zuerst):
+
+  1. Herkunft je Basis, z. B. `:win_rate` „In 10 von 14 deiner Ahri-Spiele mit diesem
+     Anfang als 3. Item gekauft – Winrate 70 % (vorsichtig 40 %).“, `:frequency` „Dein
+     häufigstes 3. Item mit Ahri nach diesem Anfang (2 von 3 Spielen, Winrate 50 %) – …“,
+     `:relaxed`/`:popular` mit den eigenen Items, `:meta` „Häufigstes 3. Item im Meta
+     (Silber/Gold, gegen Zed): 75 % der 400 Spiele mit diesem Anfang, Winrate 53 %. Du hast
+     erst 1 eigenes Spiel mit Ahri.“
+  2. Kaufpfad (ab einem eigenen fertigen Item, nur bei Präfix-Treffern): „Nächster Schritt
+     deines Kaufpfads: Ludens Echo → Schattenflamme → Rabadons Todeshaube.“ – Reihenfolge
+     der eigenen Items = häufigste Reihenfolge der passenden Pfade mit diesem nächsten Item.
+  3. Eigene Komponenten: „Du hast schon Unnötig großer Stab – noch 2.400 Gold.“
+  4. Situative Stütze, wenn `Advice.situational` dasselbe Item enthält:
+     „Passt auch zum Gegnerteam: <Begründung der situativen Empfehlung>“.
+
+  `Advice.next_tier`: `:standard` („Standard-Kauf“) bei `:win_rate` bzw. `:meta` ohne
+  `low_sample`, sonst `:tentative`.
+
+  ## 5. Jetzt kaufbar
 
   Der Rezeptbaum (`from`) des empfohlenen Items wird gegen das eigene Inventar
   aufgelöst (vorhandene Komponenten werden verbraucht und angerechnet; Preis eines
@@ -132,7 +152,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
 
     {basis, rows} = next_item_rows(paths, owned_finished, items, min_games)
 
-    {basis, rows, meta_source} =
+    {basis, rows, meta} =
       with_meta(
         {basis, rows},
         length(paths),
@@ -143,9 +163,36 @@ defmodule ElixirLolCode.ItemAdvice.Core do
 
     next_item = List.first(rows)
     gold = snapshot.current_gold
+    damage_profiles = Map.get(input, :damage_profiles, %{})
 
     {target_cost, complete_now?, buy_now} =
       purchase_plan(next_item && next_item.key, me.items, gold, items)
+
+    situational =
+      Situational.recommend(%{
+        snapshot: snapshot,
+        items: items,
+        champions: input.champions,
+        damage_profiles: damage_profiles,
+        meta_builds: Map.get(input, :meta_builds),
+        own_items: paths |> Enum.flat_map(&elem(&1, 0)) |> Enum.uniq()
+      })
+
+    reasons =
+      next_reasons(%{
+        basis: basis,
+        row: next_item,
+        rows: rows,
+        owned: owned_finished,
+        champion: me.champion_name || me.champion_id,
+        champion_games: length(paths),
+        paths: if(basis == :meta, do: meta.paths, else: Enum.map(paths, &elem(&1, 0))),
+        meta: meta,
+        components: owned_components(next_item && next_item.key, me.items, items),
+        target_cost: target_cost,
+        situational: situational,
+        items: items
+      })
 
     {:ok,
      %Advice{
@@ -155,25 +202,12 @@ defmodule ElixirLolCode.ItemAdvice.Core do
        next_item: next_item,
        alternatives: rows |> Enum.drop(1) |> Enum.take(@max_alternatives),
        basis: if(next_item, do: basis, else: :none),
-       meta_source: if(next_item && basis == :meta, do: meta_source),
+       meta_source: if(next_item && basis == :meta, do: meta.source),
+       next_reasons: reasons,
+       next_tier: next_tier(basis, next_item),
        champion_games: length(paths),
-       hints:
-         hints(
-           me,
-           snapshot.enemies,
-           items,
-           input.champions,
-           Map.get(input, :damage_profiles, %{})
-         ),
-       situational:
-         Situational.recommend(%{
-           snapshot: snapshot,
-           items: items,
-           champions: input.champions,
-           damage_profiles: Map.get(input, :damage_profiles, %{}),
-           meta_builds: Map.get(input, :meta_builds),
-           own_items: paths |> Enum.flat_map(&elem(&1, 0)) |> Enum.uniq()
-         }),
+       hints: hints(me, snapshot.enemies, items, input.champions, damage_profiles),
+       situational: situational,
        gold: gold,
        target_cost: target_cost,
        complete_now?: complete_now?,
@@ -255,11 +289,15 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   # Meta-Kerne statt dünner eigener Daten (siehe Moduldoku).
   defp with_meta({basis, rows}, champion_games, %BuildsView{} = view, owned, items)
        when basis != :win_rate or champion_games < @thin_games do
-    {cores, source} = meta_cores(view)
+    {cores, source, opponent} = meta_cores(view)
 
     case meta_rows(cores, owned, items) do
-      [] -> {basis, rows, nil}
-      meta_rows -> {:meta, meta_rows, source}
+      [] ->
+        {basis, rows, nil}
+
+      meta_rows ->
+        {:meta, meta_rows,
+         %{source: source, opponent: opponent, paths: Enum.map(cores, & &1.key)}}
     end
   end
 
@@ -267,9 +305,9 @@ defmodule ElixirLolCode.ItemAdvice.Core do
 
   defp meta_cores(%BuildsView{opponent_source: %{low_sample?: false} = source} = view)
        when is_map_key(view.vs_opponent, :core),
-       do: {view.vs_opponent.core, source}
+       do: {view.vs_opponent.core, source, view.opponent}
 
-  defp meta_cores(view), do: {Map.get(view.rows, :core, []), view.source}
+  defp meta_cores(view), do: {Map.get(view.rows, :core, []), view.source, nil}
 
   defp meta_rows(cores, owned_finished, items) do
     owned = MapSet.new(owned_finished)
@@ -317,6 +355,209 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   end
 
   defp by_frequency(rows), do: Enum.sort_by(rows, &{-&1.games, -&1.confidence, &1.key})
+
+  # ---------------------------------------------------------------------------
+  # Begründung (siehe Moduldoku, Abschnitt 4)
+  # ---------------------------------------------------------------------------
+
+  defp next_tier(basis, %Row{low_sample: false}) when basis in [:win_rate, :meta], do: :standard
+  defp next_tier(_basis, %Row{}), do: :tentative
+  defp next_tier(_basis, nil), do: nil
+
+  defp next_reasons(%{row: nil}), do: []
+
+  defp next_reasons(%{row: row} = ctx) do
+    [
+      origin_reason(ctx.basis, row, ctx),
+      path_reason(ctx),
+      component_reason(ctx.components, ctx.target_cost),
+      situational_reason(ctx.situational, row.key)
+    ]
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp origin_reason(:win_rate, row, ctx) do
+    total = Enum.sum_by(ctx.rows, & &1.games)
+    trusted = Enum.count(ctx.rows, &(not &1.low_sample))
+
+    best =
+      if trusted > 1, do: " Beste vorsichtige Winrate von #{trusted} Möglichkeiten.", else: ""
+
+    "#{share_phrase(row.games, total, ctx)} als #{length(ctx.owned) + 1}. Item gekauft – " <>
+      "Winrate #{pct(row.win_rate)} (vorsichtig #{pct(row.confidence)})." <> best
+  end
+
+  defp origin_reason(:frequency, row, ctx) do
+    total = Enum.sum_by(ctx.rows, & &1.games)
+
+    start = if ctx.owned == [], do: "", else: " nach diesem Anfang"
+
+    "Dein häufigstes #{length(ctx.owned) + 1}. Item mit #{ctx.champion}#{start} " <>
+      "(#{row.games} von #{total} #{games_word(total, :dative)}, Winrate #{pct(row.win_rate)}) – " <>
+      "für eine sichere Winrate noch zu wenige Spiele."
+  end
+
+  defp origin_reason(:relaxed, row, ctx) do
+    "Kein eigenes #{champion_games(ctx.champion)}-Spiel mit genau diesem Anfang – " <>
+      "in #{row.games} #{games_word(row.games, :dative)} mit #{item_names(ctx.owned, ctx.items)} " <>
+      "kam es als nächstes fertiges Item (Winrate #{pct(row.win_rate)})."
+  end
+
+  defp origin_reason(:popular, row, ctx) do
+    "Deine fertigen Items passen zu keinem eigenen Kaufpfad – dein häufigstes noch " <>
+      "fehlendes Item mit #{ctx.champion} (in #{row.games} von #{ctx.champion_games} " <>
+      "#{games_word(ctx.champion_games, :dative)}, Winrate #{pct(row.win_rate)})."
+  end
+
+  defp origin_reason(:meta, row, ctx) do
+    total = Enum.sum_by(ctx.rows, & &1.games)
+    most? = row.games >= Enum.max_by(ctx.rows, & &1.games).games
+    kind = if most?, do: "Häufigstes", else: "Stärkstes"
+    against = if ctx.meta.opponent, do: ", gegen #{ctx.meta.opponent}", else: ""
+    start = if ctx.owned == [], do: "", else: " mit diesem Anfang"
+
+    "#{kind} #{length(ctx.owned) + 1}. Item im Meta (#{tiers(ctx.meta.source)}#{against}): " <>
+      "#{pct(percent(row.games, total))} der #{format_int(total)} Spiele#{start}, " <>
+      "Winrate #{pct(row.win_rate)}." <> thin_own(ctx.champion_games, ctx.champion)
+  end
+
+  defp origin_reason(_basis, _row, _ctx), do: nil
+
+  # „In 3 von 4 deiner Ahri-Spiele mit diesem Anfang“ / „In allen 3 …“ / „In deinem einzigen …“
+  defp share_phrase(games, total, ctx) do
+    start = start_phrase(ctx)
+    champ = champion_games(ctx.champion)
+
+    cond do
+      total == 1 -> "In deinem bisher einzigen #{champ}-Spiel#{start}"
+      games == total -> "In allen #{total} deiner #{champ}-Spiele#{start}"
+      true -> "In #{games} von #{total} deiner #{champ}-Spiele#{start}"
+    end
+  end
+
+  defp start_phrase(%{owned: []}), do: ""
+  defp start_phrase(_ctx), do: " mit diesem Anfang"
+
+  defp thin_own(0, champion), do: " Noch keine eigenen Spiele mit #{champion}."
+  defp thin_own(1, champion), do: " Du hast erst 1 eigenes Spiel mit #{champion}."
+  defp thin_own(n, champion), do: " Du hast erst #{n} eigene Spiele mit #{champion}."
+
+  # Nur bei Präfix-Treffern (Kaufreihenfolge bekannt) und mindestens einem eigenen Item.
+  defp path_reason(%{owned: []}), do: nil
+
+  defp path_reason(%{basis: basis} = ctx) when basis in [:win_rate, :frequency, :meta] do
+    owned = MapSet.new(ctx.owned)
+    k = MapSet.size(owned)
+    item = ctx.row.key
+
+    orders =
+      for path <- ctx.paths,
+          length(path) > k,
+          Enum.at(path, k) == item,
+          prefix = Enum.take(path, k),
+          MapSet.new(prefix) == owned,
+          do: prefix
+
+    case orders do
+      [] ->
+        nil
+
+      orders ->
+        {prefix, _count} =
+          orders |> Enum.frequencies() |> Enum.max_by(fn {p, n} -> {n, Enum.map(p, &(-&1))} end)
+
+        whose = if basis == :meta, do: "des Meta-Kaufpfads", else: "deines Kaufpfads"
+
+        "Nächster Schritt #{whose}: #{Enum.map_join(prefix ++ [item], " → ", &item_name(ctx.items, &1))}."
+    end
+  end
+
+  defp path_reason(_ctx), do: nil
+
+  defp component_reason([], _cost), do: nil
+  defp component_reason(_components, nil), do: nil
+
+  defp component_reason(components, cost) do
+    names = components |> Enum.map(& &1.name) |> join_names()
+    "Du hast schon #{names} – noch #{format_int(cost)} Gold."
+  end
+
+  defp situational_reason(recommendations, item_id) do
+    case Enum.find(recommendations, &(&1.item_id == item_id)) do
+      %{reason: reason} when is_binary(reason) -> "Passt auch zum Gegnerteam: #{reason}"
+      _ -> nil
+    end
+  end
+
+  @doc """
+  Eigene Komponenten aus `inventory`, die im Rezept von `target` aufgehen (gleiche
+  Verrechnung wie `purchase_plan/4`), als `Purchase` mit dem Listenpreis der Komponente.
+  """
+  @spec owned_components(pos_integer() | nil, [pos_integer()], map()) :: [Purchase.t()]
+  def owned_components(nil, _inventory, _items), do: []
+
+  def owned_components(target, inventory, items) do
+    from = items |> Map.get(target, %{}) |> Map.get(:from, [])
+    {owned, _inventory} = collect_owned(from, inventory, items)
+
+    Enum.map(owned, fn id ->
+      %Purchase{
+        item_id: id,
+        name: item_name(items, id),
+        cost: Map.get(items, id, %{})[:gold] || 0
+      }
+    end)
+  end
+
+  defp collect_owned(ids, inventory, items) do
+    Enum.reduce(ids, {[], inventory}, fn id, {acc, inventory} ->
+      if id in inventory do
+        {acc ++ [id], List.delete(inventory, id)}
+      else
+        from = items |> Map.get(id, %{}) |> Map.get(:from, [])
+        {more, inventory} = collect_owned(from, inventory, items)
+        {acc ++ more, inventory}
+      end
+    end)
+  end
+
+  @tier_names %{
+    "IRON" => "Eisen",
+    "BRONZE" => "Bronze",
+    "SILVER" => "Silber",
+    "GOLD" => "Gold",
+    "PLATINUM" => "Platin",
+    "EMERALD" => "Smaragd",
+    "DIAMOND" => "Diamant"
+  }
+
+  defp tiers(%{tiers: [_ | _] = tiers}),
+    do: Enum.map_join(tiers, "/", &Map.get(@tier_names, &1, String.capitalize(&1)))
+
+  defp tiers(_source), do: "Silber/Gold"
+
+  defp champion_games(champion), do: String.replace(champion || "Champion", " ", "-")
+
+  # Dativ: „in 1 Spiel“, „von 3 Spielen“.
+  defp games_word(1, :dative), do: "Spiel"
+  defp games_word(_n, :dative), do: "Spielen"
+
+  defp item_names(ids, items), do: ids |> Enum.map(&item_name(items, &1)) |> join_names()
+
+  defp join_names([single]), do: single
+
+  defp join_names(list),
+    do: Enum.join(Enum.drop(list, -1), ", ") <> " und " <> List.last(list)
+
+  defp pct(value) when is_number(value), do: "#{round(value)} %"
+
+  defp format_int(n) when is_integer(n) do
+    n
+    |> Integer.to_string()
+    |> String.reverse()
+    |> String.replace(~r/(\d{3})(?=\d)/, "\\1.")
+    |> String.reverse()
+  end
 
   # ---------------------------------------------------------------------------
   # 2. Situative Hinweise
@@ -471,7 +712,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   end
 
   # ---------------------------------------------------------------------------
-  # 3. Jetzt kaufbar
+  # 5. Jetzt kaufbar
   # ---------------------------------------------------------------------------
 
   @doc """
