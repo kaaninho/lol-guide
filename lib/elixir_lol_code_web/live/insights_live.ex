@@ -9,6 +9,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   use ElixirLolCodeWeb, :live_view
 
   import ElixirLolCodeWeb.InsightsComponents
+  import ElixirLolCodeWeb.LearningCurveComponents, only: [learning_curve: 1]
 
   alias ElixirLolCode.{Champions, Insights}
   alias ElixirLolCodeWeb.SummonerPath
@@ -39,6 +40,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
      |> assign(:games, nil)
      |> assign(:report_key, nil)
      |> assign(:report, nil)
+     |> assign(:learning_curve, nil)
      |> assign(:summary, %{})
      |> assign(:tables, %{})
      |> assign(:enemy, "")
@@ -128,15 +130,22 @@ defmodule ElixirLolCodeWeb.InsightsLive do
       else
         assign(socket,
           report_key: key,
-          report: Insights.report_for(games, filter, utc_offset_minutes: offset)
+          report: Insights.report_for(games, filter, utc_offset_minutes: offset),
+          learning_curve: Insights.learning_curve(games, filter)
         )
       end
 
-    report = socket.assigns.report
+    %{report: report, learning_curve: curve} = socket.assigns
 
     assign(socket,
-      summary: Insights.summary(report, min_games: max(@summary_min_games, filter.min_games)),
-      tables: tables(report, filter)
+      summary:
+        report
+        |> Insights.summary(min_games: max(@summary_min_games, filter.min_games))
+        |> Map.put(:learning_curve, Insights.learning_curve_summary(curve)),
+      tables:
+        report
+        |> tables(filter)
+        |> Map.put("learning-curve-list", visible_learning_curves(curve, filter))
     )
   end
 
@@ -150,6 +159,11 @@ defmodule ElixirLolCodeWeb.InsightsLive do
       "objectives-table" => visible(report.objectives, filter, keep: [:all]),
       "trend-table" => visible(Enum.reverse(report.trend), filter, search: false)
     }
+  end
+
+  defp visible_learning_curves(curve, filter) do
+    {champions, hidden} = Insights.visible_learning_curves(curve.champions, filter)
+    %{rows: champions, hidden: hidden}
   end
 
   defp visible(rows, filter, opts \\ []) do
@@ -272,6 +286,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
               tab={@tab}
               data={data}
               report={@report}
+              learning_curve={@learning_curve}
               summary={@summary}
               tables={@tables}
               expanded={@expanded}
@@ -355,7 +370,11 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   end
 
   defp tab_panel(%{tab: "champions"} = assigns) do
-    assigns = assign(assigns, :t, table(assigns, "champion-pool-table"))
+    assigns =
+      assign(assigns,
+        t: table(assigns, "champion-pool-table"),
+        lc: table(assigns, "learning-curve-list")
+      )
 
     ~H"""
     <.collapsible id="champion-pool" title="Champion-Pool" summary={@summary.champion_pool}>
@@ -363,6 +382,19 @@ defmodule ElixirLolCodeWeb.InsightsLive do
         rows={@t.rows}
         hidden={@t.hidden}
         expanded={"champion-pool-table" in @expanded}
+      />
+    </.collapsible>
+
+    <.collapsible id="learning-curve" title="Lernkurve" summary={@summary.learning_curve}>
+      <:subtitle>
+        n-tes Spiel auf einem Champion, gezählt ab dem ersten gespeicherten Solo/Duo-Spiel; die
+        Filter wählen nur aus, welche Spiele eingehen. Aufklappen für Diagramm und Stufen.
+      </:subtitle>
+      <.learning_curve
+        curve={@learning_curve}
+        champions={@lc.rows}
+        hidden={@lc.hidden}
+        expanded={"learning-curve-list" in @expanded}
       />
     </.collapsible>
     """
