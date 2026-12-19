@@ -169,7 +169,7 @@ defmodule ElixirLolCode.Insights.LearningCurveTest do
       assert text == "Mit Yasuo noch in der Lernphase – erst 7 Spiele (Einschätzung ab 10)."
     end
 
-    test "settled: moving average stays at or above the overall average" do
+    test "settled: turning point between weak early and strong later games" do
       # Spiel 1–10: nur 4 und 8 gewonnen (20 %), danach Muster S S S N (75 %).
       early = Enum.map(1..10, &(&1 in [4, 8]))
       late = pattern([true, true, true, false], 20)
@@ -180,11 +180,37 @@ defmodule ElixirLolCode.Insights.LearningCurveTest do
       yasuo = champion(curve, "Yasuo")
 
       assert curve.baseline_win_rate == 52.9
-      assert %{status: :settled, played_in: 12, tone: :positive, text: text} = yasuo.assessment
+      assert %{status: :settled, played_in: 8, tone: :positive, text: text} = yasuo.assessment
 
       assert text ==
                "Mit Yasuo stieg deine Winrate von 20 % (Spiel 1–10) auf 70 % (ab Spiel 21) " <>
-                 "– eingespielt nach ca. 12 Spielen."
+                 "– eingespielt nach ca. 8 Spielen."
+    end
+
+    test "settled: a noisy 5-game window does not push the turning point to the end" do
+      # 15 schwache Spiele (20 %), danach 120 Spiele mit 60 % in Fünferblöcken S S N S N –
+      # der gleitende 5er-Schnitt fällt immer wieder auf 40 %, die Winrate ab Spiel 16 bleibt 60 %.
+      early = Enum.map(1..15, &(rem(&1, 5) == 0))
+      late = pattern([true, true, false, true, false], 120)
+      ahri = series("Ahri", pattern([true, false], 100), 200)
+      games = series("Yasuo", early ++ late) ++ ahri
+
+      yasuo = LearningCurve.build(games, games) |> champion("Yasuo")
+
+      assert %{status: :settled, played_in: played_in} = yasuo.assessment
+      assert played_in <= 16
+    end
+
+    test "no turning point when later games drop back below the average" do
+      early = Enum.map(1..10, &(&1 == 5))
+      good = pattern([true, true, true, false], 20)
+      bad = List.duplicate(false, 20)
+      ahri = series("Ahri", pattern([true, false], 60), 100)
+      games = series("Yasuo", early ++ good ++ bad) ++ ahri
+
+      yasuo = LearningCurve.build(games, games) |> champion("Yasuo")
+
+      assert yasuo.assessment.played_in == nil
     end
 
     test "rising trend without a stable level → still learning" do
@@ -264,7 +290,7 @@ defmodule ElixirLolCode.Insights.LearningCurveTest do
 
       assert summary.tone == :negative
       assert summary.text =~ "Deine ersten 5 Spiele auf neuen Champions"
-      assert summary.text =~ "Am schnellsten eingespielt: Yasuo (nach ca. 12 Spielen)"
+      assert summary.text =~ "Am schnellsten eingespielt: Yasuo (nach ca. 8 Spielen)"
     end
 
     test "too few games → neutral" do
