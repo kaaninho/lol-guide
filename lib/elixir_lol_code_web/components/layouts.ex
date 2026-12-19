@@ -101,6 +101,23 @@ defmodule ElixirLolCodeWeb.Layouts do
             <.icon name="hero-magnifying-glass" class="h-4 w-4" />
           </button>
         </form>
+
+        <.link
+          id="nav-settings"
+          navigate={~p"/settings"}
+          aria-current={@nav.active == :settings && "page"}
+          title="Einstellungen"
+          class={[
+            "flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-sm transition",
+            if(@nav.active == :settings,
+              do: "bg-emerald-500/15 font-semibold text-emerald-300",
+              else: "text-slate-300 hover:bg-slate-800/60 hover:text-emerald-300"
+            )
+          ]}
+        >
+          <.icon name="hero-cog-6-tooth" class="h-4 w-4" />
+          <span class="hidden sm:inline">Einstellungen</span>
+        </.link>
       </div>
     </header>
     """

@@ -10,6 +10,7 @@ defmodule ElixirLolCodeWeb.NavTest do
     assert Nav.build("/", @default) == %{active: :overview, player: @default, viewing?: false}
     assert %{active: :search, player: @default} = Nav.build("/search", @default)
     assert %{active: :meta, player: @default} = Nav.build("/meta/Ahri", @default)
+    assert %{active: :settings, player: @default} = Nav.build("/settings", @default)
     assert %{active: nil, player: nil} = Nav.build("/unbekannt", nil)
     assert %{active: nil, player: @default} = Nav.build(nil, @default)
   end

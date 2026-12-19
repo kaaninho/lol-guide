@@ -34,10 +34,11 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Zweitbildschirm | `…/live/screen` | Vollbild ohne Navigationsleiste für Handy/Tablet: Spielzeit/Level/K/D/A, nächstes Item (+ fehlendes Gold), Item-Vergleich, Spickzettel-Kurzfassung; „Warte auf Spielstart …“ mit automatischem Umschalten; Wake-Lock |
 
 | Champion-Auswahl | `…/champ-select` | Während Pick & Ban im League-Client auf diesem PC: Bans/Picks beider Teams (nur Champions), Pick-Vorschläge aus dem eigenen Pool (gegen den Lane-Gegner, sonst allgemein) und Ban-Vorschläge (schlechteste eigene Lane-Duelle), je mit gemischter Winrate eigene/Meta und Herkunft; Navigation: „Live“. Auf der Übersicht ersetzt die Kachel „Champion-Auswahl“ (Top 3 Picks/Bans) dann die Live-Kachel |
+| Einstellungen | `/settings` | Abschnitte: Dein Spieler (Standardspieler aus den getrackten), League-Client (Lockfile-Pfad + „Prüfen“, zeigt nur den Port), Meta-Crawler (läuft/pausiert, Ligen, Anteil gezielter Pool-Spiele, Hintergrundanteil des Riot-Kontingents), Eigener Sync (Intervall), Meta-Bereinigung (behaltene Patches), Nach dem Spiel (Sync an/aus, Wartezeit), Server-Ausgaben (Terminal-Logs je Kategorie, Standard alle aus) |
 | Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15), Builds und „Änderung zum Vorpatch“; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen, Speicherbelegung/Bereinigung); Filter in der URL |
 
 **Navigation:** feste Leiste oben (`Layouts.nav_bar/1`) mit Übersicht, Live, Spiele, Erkenntnisse, Lane, Builds,
-Meta und Suchfeld (Riot-ID + Server). `@nav` setzt der `on_mount`-Hook `ElixirLolCodeWeb.NavHook` (in
+Meta, Suchfeld (Riot-ID + Server) und rechts Zahnrad „Einstellungen“. `@nav` setzt der `on_mount`-Hook `ElixirLolCodeWeb.NavHook` (in
 `use ElixirLolCodeWeb, :live_view`) bei jedem `handle_params` aus dem Pfad (rein: `ElixirLolCodeWeb.Nav`).
 Spieler-Links zeigen auf den angesehenen Spieler, sonst auf den Standardspieler (`Dashboard.default_player/0`,
 derselbe wie auf der Übersicht); ohne Spieler ausgeblendet.
@@ -60,12 +61,13 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `GameData` (Data Dragon) | `DDragonHttp` | `GameDataFake` |
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
 | `ChampSelectClient` (League-Client-API „LCU“, Lockfile) | `ChampSelectHttp` | `ChampSelectFake` |
+| `SettingsStore` (Tabelle `app_settings`, Schlüssel → JSON) | `SettingsStoreEcto` | `SettingsStoreMemory` |
 
 - **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
   `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `PatchDiff` (Patch-Vergleich, Core `PatchDiff.Core`), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
-- **Konfig** (`config/config.exs`, Test-Overrides in `config/test.exs`): Adapter-Schlüssel `:riot_api`,
+- **Konfig** (`config/config.exs`, Test-Overrides in `config/test.exs`; vieles davon ist zur Laufzeit unter `/settings` überschreibbar): Adapter-Schlüssel `:settings_store`, `:riot_api`,
   `:riot_api_inner`, `:match_store`, `:rank_history_store`, `:lane_store`, `:build_store`, `:game_data`, `:live_client`, `:champ_select_client`
   (+ `ChampSelectHttp, lockfile_path:`); `ElixirLolCode.RateLimiter` (`limits`, `background_share: 0.7`); `:auto_sync_interval_ms` (15 min, Test: `nil`);
   `:ddragon_version` (Fallback); `:riot_api_key` aus `RIOT_API_KEY` (`config/runtime.exs`).
@@ -284,6 +286,25 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Datei schrumpft nie; wer Platz zurück will: Server stoppen, `sqlite3 elixir_lol_code_dev.db "VACUUM;"`.
 - [ ] `-wal` kann nach einem großen Löschlauf groß bleiben (kein `journal_size_limit` gesetzt).
 - [ ] Anzeige aktualisiert sich nur beim Seitenaufruf und nach jeder Bereinigung (stündlich).
+
+**Einstellungen (`Settings`, `Settings.AppCore`, `Settings.LogCore`, `Settings.LogFilter`, `SettingsLive`)**
+- Gespeichert im `SettingsStore` (`app_settings`): `"log_categories"` (Schalter) und `"app"` (nur
+  Abweichungen von der Config; die Config bleibt Standard/Fallback, gemerkt beim ersten `Settings.apply/0`).
+  `Settings` ist ein Supervisor-Kind direkt nach den Migrationen und lädt beim Start alles.
+- Wirkweg App-Einstellungen: `Application.put_env` für `:dashboard` (Standardspieler),
+  `ChampSelectHttp, lockfile_path`, `:meta_crawl` (`tiers`, `pool_share`; Planner liest je Aufruf),
+  `:meta_retention` (`keep_patches`), `:post_game` (`enabled`, `sync_delay_ms`); dazu
+  `RateLimiter.set_background_share/2` und `Sync.AutoScheduler.set_interval/2` (laufende Prozesse).
+  Crawler „läuft“ = vorhandener Pause-Zustand (`MetaCrawl.pause/resume`, dauerhaft im `CrawlStore`).
+- Server-Ausgaben: primärer `:logger`-Filter, nur in dev (`config :elixir_lol_code, :log_filter, enabled: true`
+  in `config/dev.exs`; test/prod unverändert). Zuordnung über `mfa`-Modul (ganze Segmente): SQL = `Ecto.*`,
+  `DBConnection.*`, `Exqlite.*`; HTTP = `Phoenix.Logger`, `Phoenix.LiveReloader/CodeReloader/Endpoint`, `Plug.*`,
+  `Bandit.*`; LiveView = `Phoenix.LiveView.*`; Riot = `RiotHttp`, `RiotRateLimited`, `RateLimiter`, `RateLimit.*`,
+  `Req.*`, `Finch.*`, `Mint.*`; Sync & Crawler = `Sync*`, `MetaCrawl*`, `Meta(.*)`, `MetaRetention*`; Rest = Sonstige.
+  `:warning` und schwerer immer. Zustand in `:persistent_term`. `RiotHttp` loggt jede Anfrage auf `:debug`,
+  Req-Wiederholungen auf `:info` (vorher `:warning`).
+- [ ] Auto-Sync-Intervall greift nur, wenn der Scheduler beim Start lief (Config-Intervall nicht `nil`).
+- [ ] Hintergrundanteil wirkt nur im Rate-Limiter; die Anzeige „Anfragen/Stunde“ rechnet mit dem neuen Wert erst ab Änderung.
 
 **Feature-Ideen**
 - [ ] Spielervergleich/Duo-Analyse: zwei Profile nebeneinander, gemeinsame Spiele, Champion-Kombis.

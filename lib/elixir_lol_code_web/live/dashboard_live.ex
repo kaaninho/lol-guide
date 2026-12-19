@@ -251,7 +251,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
 
   # Übergang „im Spiel“ → etwas anderes: nach kurzer Wartezeit EINEN Sync anstoßen.
   defp maybe_sync_after_game(socket, %Live{state: state}) do
-    if PostGame.game_ended?(socket.assigns.live.state, state) do
+    if PostGame.auto_sync?() and PostGame.game_ended?(socket.assigns.live.state, state) do
       Process.send_after(self(), :post_game_sync, PostGame.sync_delay_ms())
       assign(socket, :post_game_pending?, true)
     else

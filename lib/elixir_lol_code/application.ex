@@ -7,11 +7,15 @@ defmodule ElixirLolCode.Application do
 
   @impl true
   def start(_type, _args) do
+    ElixirLolCode.Settings.preinstall_log_filter()
+
     children = [
       ElixirLolCodeWeb.Telemetry,
       ElixirLolCode.Repo,
       {Ecto.Migrator,
        repos: Application.fetch_env!(:elixir_lol_code, :ecto_repos), skip: skip_migrations?()},
+      # Terminal-Ausgaben: gespeicherte Schalter laden, Logger-Filter installieren
+      ElixirLolCode.Settings,
       {DNSCluster, query: Application.get_env(:elixir_lol_code, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: ElixirLolCode.PubSub},
       # Start the Finch HTTP client for sending emails
