@@ -30,7 +30,8 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
-| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC; Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick) |
+| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC; Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick); Item-Vergleich mit dem Lane-Gegner und Matchup-Spickzettel; Link „Zweitbildschirm öffnen“ |
+| Zweitbildschirm | `…/live/screen` | Vollbild ohne Navigationsleiste für Handy/Tablet: Spielzeit/Level/K/D/A, nächstes Item (+ fehlendes Gold), Item-Vergleich, Spickzettel-Kurzfassung; „Warte auf Spielstart …“ mit automatischem Umschalten; Wake-Lock |
 
 | Champion-Auswahl | `…/champ-select` | Während Pick & Ban im League-Client auf diesem PC: Bans/Picks beider Teams (nur Champions), Pick-Vorschläge aus dem eigenen Pool (gegen den Lane-Gegner, sonst allgemein) und Ban-Vorschläge (schlechteste eigene Lane-Duelle), je mit gemischter Winrate eigene/Meta und Herkunft; Navigation: „Live“. Auf der Übersicht ersetzt die Kachel „Champion-Auswahl“ (Top 3 Picks/Bans) dann die Live-Kachel |
 | Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15), Builds und „Änderung zum Vorpatch“; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen, Speicherbelegung/Bereinigung); Filter in der URL |
@@ -60,7 +61,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
 | `ChampSelectClient` (League-Client-API „LCU“, Lockfile) | `ChampSelectHttp` | `ChampSelectFake` |
 
-- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
+- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
   `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `PatchDiff` (Patch-Vergleich, Core `PatchDiff.Core`), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
@@ -133,6 +134,35 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Spielzeit läuft nicht live weiter (optional JS-Hook).
 - [ ] Lane-Gegner nur per Heuristik (Smite bzw. häufigster Gegner aus der Historie) – Spectator liefert keine Positionen.
 - [x] Matchup-Karte (`Matchups`): `meta` = Meta-Werte des Duells (Silber/Gold) + mit den eigenen gemischt, Meta-Tipp.
+
+**Live-Begleiter (`LiveCompanion`, `LiveCompanion.Core`, `LiveCompanionLoader`, `LiveScreenLive`)**
+- Kein eigenes Polling: `LiveCompanionLoader` hängt an `:live_snapshot_updated` des `ItemAdvicePoller`
+  (vor `EnemyTeamLoader`, reicht die Nachricht weiter). Item-Vergleich bei jedem Snapshot (Live-Client +
+  gecachte Data-Dragon-Items), Spickzettel nur bei neuem {Champion, Rolle, Gegner} (`Matchups.card/3`,
+  `Meta.matchup/3`, `Meta.builds/3` – alles lokal, keine Riot-Anfragen).
+- Lane-Gegner: gleiche `position` laut Client, sonst Heuristik des Spectator-Spiels (`Matchups.default_opponent/1`);
+  auf dem Zweitbildschirm (ohne Spectator) nur die Client-Rolle.
+- Item-Vergleich: fertige Items wie `Builds.Core.finished_items/2`, Item-Wert = Summe der Gesamtpreise im Inventar.
+  Vorteil ab +1.000 g Item-Wert oder +1 fertiges Item und +500 g (Nachteil spiegelbildlich); Level-Unterschied
+  plus Hinweis, wenn genau einer Level 6/11/16 erreicht hat. Schwellen in `LiveCompanion.Core`.
+- Spickzettel-Phase: ≥ 30 Meta-Spiele im Duell und ≥ 20 mit Timeline bis @15 (sonst @10); Gold-Diff ±250 und
+  Winrate 52/48 % → früh stark/verliert spät (`:early`), skaliert (`:late`), `:strong`, `:hard`, `:even`, sonst
+  „zu wenige Daten“. Eigene Bilanz ab 3 Spielen aussagekräftig. Build: bester 3er-Kern/Keystone nach Winrate
+  gegen den Gegner (≥ 15 Spiele), sonst allgemein (≥ 30), Herkunft wird angezeigt.
+- Zweitbildschirm: Layout `Layouts.screen` (ohne `nav_bar`, gewählt per `layout:` im `mount`), Spieler muss
+  getrackt sein (PUUID lokal über `find_tracked_player`), Poll 3 s im Spiel / 5 s beim Warten. Wake-Lock-Hook
+  `WakeLock` in `assets/js/app.js` (erneuert bei `visibilitychange`, ohne Unterstützung still).
+- **Handy-Zugriff:** Der Dev-Server lauscht nur auf `127.0.0.1` (`config/dev.exs`, `http: [ip: {127, 0, 0, 1}, port: 4000]`).
+  Fürs Handy im WLAN: dort `ip: {0, 0, 0, 0}` setzen, Server neu starten, in der Windows-Firewall eingehend
+  TCP 4000 nur für „Privat“-Netzwerke erlauben, am Handy `http://<IP-des-PCs>:4000/summoners/…/live/screen`
+  öffnen (`ipconfig` → IPv4). `check_origin: false` steht in dev schon. **Folgen:** die App hat keinen Login –
+  jeder im selben Netz kann alles sehen und auslösen (Syncs/Backfill mit deinem Riot-Key, Crawler pausieren),
+  dazu in dev `/dev/dashboard` (LiveDashboard: Prozesse, Konfiguration) und Fehlerseiten mit Stacktraces.
+  Nur im eigenen Heimnetz, nie in öffentlichen WLANs; danach wieder auf `127.0.0.1` stellen.
+- [ ] Wake-Lock braucht einen sicheren Kontext (HTTPS oder `localhost`) – über `http://<LAN-IP>` greift er
+  nicht; dann Bildschirm-Timeout am Handy hochstellen oder HTTPS (`mix phx.gen.cert` + `https:`-Config).
+- [ ] Noch nie gegen ein echtes Spiel getestet; Item-Wert ignoriert Gold im Beutel des Gegners (nicht sichtbar).
+- [ ] Ohne Client-Rollen bleibt der Zweitbildschirm ohne Lane-Gegner (kein Spectator-Fallback, um Riot-Anfragen zu sparen).
 
 **Nächstes Item (Live Client Data API)**
 - [ ] Noch nie gegen einen echten League-Client getestet (Feldnamen nach Riot-Doku/Brief).

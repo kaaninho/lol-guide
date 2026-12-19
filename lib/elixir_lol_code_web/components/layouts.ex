@@ -9,6 +9,9 @@ defmodule ElixirLolCodeWeb.Layouts do
   `use ElixirLolCodeWeb, :live_view`.
 
   Die App-Leiste (`nav_bar/1`) bekommt `@nav` vom `ElixirLolCodeWeb.NavHook`.
+
+  `screen` ist ein schlichtes Vollbild-Layout OHNE Navigationsleiste (Zweitbildschirm);
+  eine LiveView wählt es mit `{:ok, socket, layout: {ElixirLolCodeWeb.Layouts, :screen}}`.
   """
   use ElixirLolCodeWeb, :html
 

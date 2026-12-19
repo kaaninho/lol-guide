@@ -16,8 +16,11 @@ defmodule ElixirLolCodeWeb.ItemAdvicePoller do
   an die LiveView (z. B. für `ElixirLolCodeWeb.EnemyTeamLoader`) – wer `attach/1` nutzt,
   muss diese Nachricht behandeln.
 
-  Intervalle: #{3}s mit laufendem Spiel des Spielers am PC, sonst #{15}s; solange das
-  Spectator-Spiel noch lädt, 1 s. Nur verbunden (kein Polling beim statischen Render).
+  Statt `:game` kann die LiveView `:live_puuid` (PUUID des Spielers) setzen – dann wird ohne
+  Spectator-Spiel gepollt (Zweitbildschirm, `ElixirLolCodeWeb.LiveScreenLive`).
+
+  Intervalle: #{3}s mit laufendem Spiel des Spielers am PC, sonst #{15}s (Option `slow_ms`);
+  solange das Spectator-Spiel noch lädt, 1 s. Nur verbunden (kein Polling beim statischen Render).
   """
 
   import Phoenix.Component, only: [assign: 3]
@@ -31,9 +34,10 @@ defmodule ElixirLolCodeWeb.ItemAdvicePoller do
   @slow_ms 15_000
   @loading_ms 1_000
 
-  @spec attach(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
-  def attach(socket) do
+  @spec attach(Phoenix.LiveView.Socket.t(), keyword()) :: Phoenix.LiveView.Socket.t()
+  def attach(socket, opts \\ []) do
     socket
+    |> assign(:item_advice_slow_ms, Keyword.get(opts, :slow_ms, @slow_ms))
     |> assign(:item_advice, :waiting)
     |> assign(:item_advice_timer, nil)
     |> assign(:item_advice_prepared, false)
@@ -60,7 +64,7 @@ defmodule ElixirLolCodeWeb.ItemAdvicePoller do
       |> assign(:item_advice, state)
       |> assign(:live_snapshot, snapshot)
       |> assign(:item_advice_prepared, socket.assigns.item_advice_prepared or ok?(state))
-      |> schedule(if ok?(state), do: @fast_ms, else: @slow_ms)
+      |> schedule(if ok?(state), do: @fast_ms, else: socket.assigns.item_advice_slow_ms)
 
     {:halt, socket}
   end
@@ -70,17 +74,32 @@ defmodule ElixirLolCodeWeb.ItemAdvicePoller do
   defp poll(socket) do
     socket = cancel_timer(socket)
 
-    case socket.assigns.game do
-      %AsyncResult{ok?: true, result: %{me: %{puuid: puuid}}} when is_binary(puuid) ->
+    case puuid(socket.assigns) do
+      {:ok, puuid} ->
         riot_id = socket.assigns.riot_id
         prepared? = socket.assigns.item_advice_prepared
         start_async(socket, :item_advice, fn -> fetch(riot_id, puuid, prepared?) end)
 
-      %AsyncResult{loading: loading} when loading != nil ->
+      :loading ->
         schedule(socket, @loading_ms)
 
+      :none ->
+        schedule(socket, socket.assigns.item_advice_slow_ms)
+    end
+  end
+
+  defp puuid(%{live_puuid: puuid}) when is_binary(puuid), do: {:ok, puuid}
+
+  defp puuid(assigns) do
+    case assigns[:game] do
+      %AsyncResult{ok?: true, result: %{me: %{puuid: puuid}}} when is_binary(puuid) ->
+        {:ok, puuid}
+
+      %AsyncResult{loading: loading} when loading != nil ->
+        :loading
+
       _no_game ->
-        schedule(socket, @slow_ms)
+        :none
     end
   end
 

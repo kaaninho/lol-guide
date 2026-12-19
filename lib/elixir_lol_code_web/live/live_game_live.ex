@@ -5,12 +5,14 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
   alias ElixirLolCode.LiveGame
   alias ElixirLolCodeWeb.{DDragon, ItemAdviceComponents, ItemAdvicePoller, SummonerPath}
   alias ElixirLolCodeWeb.{EnemyTeamComponents, EnemyTeamLoader}
+  alias ElixirLolCodeWeb.{LiveCompanionComponents, LiveCompanionLoader}
 
   @ddragon "https://ddragon.leagueoflegends.com"
 
   @impl true
   def mount(%{"platform" => platform, "riot_id" => slug}, _session, socket) do
     riot_id = SummonerPath.from_slug(slug)
+    screen_path = ~p"/summoners/#{platform}/#{slug}/live/screen"
 
     {:ok,
      socket
@@ -18,8 +20,11 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
      |> assign(:riot_id, riot_id)
      |> assign(:platform, platform)
      |> assign(:version, DDragon.default_version())
+     |> assign(:screen_path, screen_path)
+     |> assign(:screen_url, url(~p"/summoners/#{platform}/#{slug}/live/screen"))
      |> load_game()
      |> ItemAdvicePoller.attach()
+     |> LiveCompanionLoader.attach()
      |> EnemyTeamLoader.attach()}
   end
 
@@ -60,6 +65,8 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
           {if @game.loading, do: "Lädt…", else: "Aktualisieren"}
         </button>
       </div>
+
+      <LiveCompanionComponents.screen_link path={@screen_path} url={@screen_url} />
 
       <.async_result :let={game} assign={@game}>
         <:loading>
@@ -121,6 +128,14 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
             version={@version}
           />
           <ItemAdviceComponents.item_advice :if={game.me} state={@item_advice} version={@version} />
+          <div :if={game.me} class="grid gap-6 lg:grid-cols-2">
+            <LiveCompanionComponents.item_comparison
+              comparison={@item_comparison}
+              live?={@live_snapshot != nil}
+              version={@version}
+            />
+            <LiveCompanionComponents.cheat_sheet state={@cheat_sheet} version={@version} />
+          </div>
           <.live_component
             :if={game.me}
             module={ElixirLolCodeWeb.MatchupCardComponent}
