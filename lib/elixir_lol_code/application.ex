@@ -20,6 +20,8 @@ defmodule ElixirLolCode.Application do
       ElixirLolCode.RateLimiter,
       # Match-Sync: Worker pro Spieler + Auto-Sync-Scheduler
       ElixirLolCode.Sync.Supervisor,
+      # Meta-Crawler (nur bei config :meta_crawl, enabled: true)
+      ElixirLolCode.MetaCrawl.Supervisor,
       # Start to serve requests, typically the last entry
       ElixirLolCodeWeb.Endpoint
     ]
