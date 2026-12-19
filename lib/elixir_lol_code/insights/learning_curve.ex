@@ -42,9 +42,12 @@ defmodule ElixirLolCode.Insights.LearningCurve do
   Regeln der Einschätzung (pro Champion, Spiele = ausgewählte Spiele):
   - `:too_few`: weniger als 5 Spiele → neutraler Text.
   - `:learning`: weniger als 10 Spiele.
-  - `:settled` („eingespielt nach ~N Spielen“): erste Stelle, ab der die gleitende Winrate
-    (Fenster 5 Spiele) ≥ Gesamtschnitt liegt und danach nie mehr als 5 Punkte darunter fällt;
-    ab dort müssen noch mindestens 5 Kurvenpunkte folgen. N = Spielnummer dieser Stelle.
+  - `:settled` („eingespielt nach ~N Spielen“): Wendepunkt N, an dem sich die Spiele davor
+    (mindestens 5, Winrate unter dem Gesamtschnitt) und die Spiele ab N (mindestens 15, Winrate
+    ≥ Gesamtschnitt) am stärksten unterscheiden. Zusätzlich darf die Winrate ab jeder späteren
+    Stelle (solange noch mindestens 15 Spiele folgen) nicht mehr als 10 Punkte unter den
+    Gesamtschnitt fallen. Gemessen wird die Winrate von N bis heute – der gleitende Schnitt über
+    5 Spiele schwankt zu stark (0–100 %) und dient nur dem Diagramm.
   - `:learning` (steigender Trend): letzte m Spiele mindestens 10 Punkte besser als die m davor
     (m = min(10, Spiele / 2)).
   - `:plateau`: ab 30 Spielen, wenn die letzten 20 Spiele nicht mindestens 5 Punkte besser sind
@@ -65,8 +68,9 @@ defmodule ElixirLolCode.Insights.LearningCurve do
 
   @min_curve_games 5
   @min_assessment_games 10
-  @tolerance 5.0
-  @min_stable_points 5
+  @tolerance 10.0
+  @min_before 5
+  @min_after 15
   @rise 10.0
   @plateau_games 30
   @plateau_span 20
@@ -358,27 +362,44 @@ defmodule ElixirLolCode.Insights.LearningCurve do
   defp assessment(status, played_in, tone, text),
     do: %{status: status, played_in: played_in, tone: tone, text: text}
 
-  # Erste Spielnummer, ab der die gleitende Winrate ≥ Gesamtschnitt liegt und danach nie mehr
-  # als `@tolerance` darunter fällt (mit mindestens `@min_stable_points` Punkten ab dort).
+  # Wendepunkt N (Spielnummer): Spiele davor unter, Spiele ab N über dem Gesamtschnitt, mit dem
+  # größten Abstand; danach muss die Winrate ab jeder Stelle stabil bleiben (siehe @moduledoc).
   defp played_in(_points, nil), do: nil
 
   defp played_in(points, baseline) do
-    curve = for %{n: n, moving_win_rate: ma} <- points, ma != nil, do: {n, ma}
+    results = Enum.map(points, &{&1.n, if(&1.win, do: 1, else: 0)})
+    total = length(results)
+    wins = results |> Enum.map(&elem(&1, 1)) |> Enum.sum()
 
-    {suffixes, _min} =
-      curve
-      |> Enum.reverse()
-      |> Enum.map_reduce({nil, 0}, fn {n, ma}, {low, count} ->
-        low = if low == nil, do: ma, else: min(low, ma)
-        {{n, ma, low, count + 1}, {low, count + 1}}
-      end)
+    # {n, Siege davor, Spiele davor} je Position
+    {prefixes, _} =
+      Enum.map_reduce(results, {0, 0}, fn {n, w}, {pw, pc} -> {{n, pw, pc}, {pw + w, pc + 1}} end)
 
-    suffixes
-    |> Enum.reverse()
-    |> Enum.find_value(fn {n, ma, low, remaining} ->
-      if ma >= baseline and low >= baseline - @tolerance and remaining >= @min_stable_points,
-        do: n
-    end)
+    suffix_rate = fn pw, pc -> (wins - pw) / (total - pc) * 100 end
+
+    candidates =
+      for {n, pw, pc} <- prefixes,
+          pc >= @min_before,
+          total - pc >= @min_after,
+          before = pw / pc * 100,
+          after_n = suffix_rate.(pw, pc),
+          before < baseline,
+          after_n >= baseline,
+          do: {n, after_n - before, pc}
+
+    case Enum.max_by(candidates, &elem(&1, 1), fn -> nil end) do
+      nil ->
+        nil
+
+      {n, _gap, pc} ->
+        stable? =
+          prefixes
+          |> Enum.drop(pc)
+          |> Enum.filter(fn {_n, _pw, c} -> total - c >= @min_after end)
+          |> Enum.all?(fn {_n, pw, c} -> suffix_rate.(pw, c) >= baseline - @tolerance end)
+
+        if stable?, do: n
+    end
   end
 
   defp recent_split(games) do
