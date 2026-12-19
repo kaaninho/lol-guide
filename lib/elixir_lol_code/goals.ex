@@ -38,6 +38,12 @@ defmodule ElixirLolCode.Goals do
   @doc "Zieltypen (siehe `Goals.Core.kinds/0`)."
   defdelegate kinds(), to: Core
 
+  @doc "Spezifikation eines Zieltyps (siehe `Goals.Core.kind/1`)."
+  defdelegate kind(kind), to: Core
+
+  @doc "Zieltyp aus Formulartext (siehe `Goals.Core.parse_kind/1`)."
+  defdelegate parse_kind(text), to: Core
+
   @doc "Rollen für die Einschränkung."
   defdelegate roles(), to: Core
 

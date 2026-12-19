@@ -22,6 +22,7 @@ defmodule ElixirLolCodeWeb.NavTest do
           {"", :games},
           {"/live", :live},
           {"/insights", :insights},
+          {"/goals", :goals},
           {"/lane", :lane},
           {"/builds", :builds},
           {"/games/EUW1_123", :games}
