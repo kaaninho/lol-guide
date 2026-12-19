@@ -77,6 +77,34 @@ defmodule ElixirLolCode.CrawlStoreContract do
           assert Enum.map(@crawl_store.due_players(now, 1), & &1.puuid) == ["HIGH_NEW"]
         end
 
+        test "due_players_in/3 only returns due players within the priority range" do
+          now = ~U[2026-12-19 12:00:00.000000Z]
+
+          :ok =
+            @crawl_store.upsert_players([
+              crawl_player("T1", priority: 90),
+              crawl_player("T2", priority: 60),
+              crawl_player("B1", priority: 59),
+              crawl_player("B2", priority: 10),
+              crawl_player("LATER",
+                priority: 50,
+                next_crawl_at: ~U[2026-12-19 13:00:00.000000Z]
+              )
+            ])
+
+          assert Enum.map(@crawl_store.due_players_in(now, 60..100, 10), & &1.puuid) == [
+                   "T1",
+                   "T2"
+                 ]
+
+          assert Enum.map(@crawl_store.due_players_in(now, 0..59, 10), & &1.puuid) == [
+                   "B1",
+                   "B2"
+                 ]
+
+          assert Enum.map(@crawl_store.due_players_in(now, 0..59, 1), & &1.puuid) == ["B1"]
+        end
+
         test "enqueue_matches/1 ignores known ids and next_matches/1 orders by priority, then insertion" do
           assert @crawl_store.enqueue_matches([
                    crawl_job("M1", priority: 50),

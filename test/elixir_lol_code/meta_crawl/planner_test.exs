@@ -99,6 +99,20 @@ defmodule ElixirLolCode.MetaCrawl.PlannerTest do
       assert Enum.count(1..6, &crawled?("P#{&1}")) == 4
     end
 
+    test "many targeted players do not crowd out the broad ones" do
+      put_players(
+        for(i <- 1..250, do: player("T#{i}", priority: 70)) ++
+          for(i <- 1..6, do: player("B#{i}", priority: 50))
+      )
+
+      # Gezielte liegen weit vorn → die breite Klasse ist dran.
+      CrawlStoreMemory.put_state("mix", %{"targeted" => 100, "broad" => 0})
+
+      assert {:ok, _} = Planner.plan(@now)
+      assert Enum.any?(1..6, &crawled?("B#{&1}"))
+      assert CrawlStoreMemory.get_state("ladder") == nil
+    end
+
     test "with a ladder request only 4 more requests (5 in total)" do
       put_players([
         player("T1", priority: 90) | for(i <- 1..6, do: player("T#{i + 1}", priority: 80))

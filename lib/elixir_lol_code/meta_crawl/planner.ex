@@ -47,16 +47,26 @@ defmodule ElixirLolCode.MetaCrawl.Planner do
   @spec plan(now :: DateTime.t()) :: {:ok, non_neg_integer()} | {:error, term()}
   def plan(%DateTime{} = now) do
     config = config()
-    due = CrawlStore.impl().due_players(now, @due_limit)
+    due = due_players(now)
 
     case refill_ladder(due, config) do
       {:error, :rate_limited} = error ->
         error
 
       {:ok, requests, refreshed?} ->
-        due = if refreshed?, do: CrawlStore.impl().due_players(now, @due_limit), else: due
+        due = if refreshed?, do: due_players(now), else: due
         crawl_players(due, min(@max_players, @max_requests - requests), now, config)
     end
+  end
+
+  # Fällige Spieler beider Klassen getrennt holen: Sonst füllen die (durch die Lobby-Aufnahme
+  # sehr vielen) gezielten Spieler das Limit allein, und breite kämen nie mehr dran.
+  defp due_players(now) do
+    store = CrawlStore.impl()
+    per_class = div(@due_limit, 2)
+
+    store.due_players_in(now, Core.targeted_priorities(), per_class) ++
+      store.due_players_in(now, Core.broad_priorities(), per_class)
   end
 
   @doc "Lernt aus einem ausgewerteten Spiel (Teilnehmer mit Rolle und Champion)."

@@ -73,6 +73,20 @@ defmodule ElixirLolCode.Adapters.CrawlStoreEcto do
     |> Enum.map(&to_player/1)
   end
 
+  @impl true
+  def due_players_in(%DateTime{} = now, first..last//1, limit) do
+    now = to_usec(now)
+
+    from(p in PlayerRow,
+      where: is_nil(p.next_crawl_at) or p.next_crawl_at <= ^now,
+      where: p.priority >= ^first and p.priority <= ^last,
+      order_by: [desc: p.priority, asc: p.next_crawl_at, asc: p.puuid],
+      limit: ^limit
+    )
+    |> Repo.all()
+    |> Enum.map(&to_player/1)
+  end
+
   # -- Warteschlange -----------------------------------------------------------
 
   @impl true

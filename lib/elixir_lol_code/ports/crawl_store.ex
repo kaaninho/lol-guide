@@ -29,6 +29,16 @@ defmodule ElixirLolCode.Ports.CrawlStore do
   @callback due_players(now :: DateTime.t(), limit :: pos_integer()) :: [Player.t()]
 
   @doc """
+  Wie `due_players/2`, aber nur Spieler mit `priority` in `priorities` (z. B. `60..100`) –
+  damit eine große Klasse die andere nicht aus dem Limit verdrängt.
+  """
+  @callback due_players_in(
+              now :: DateTime.t(),
+              priorities :: Range.t(),
+              limit :: pos_integer()
+            ) :: [Player.t()]
+
+  @doc """
   Reiht Spiele ein. Bereits bekannte `match_id`s (egal welcher Status) werden ignoriert.
   Gibt die Zahl der NEU eingereihten zurück.
   """

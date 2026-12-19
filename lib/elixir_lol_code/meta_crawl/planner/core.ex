@@ -188,6 +188,14 @@ defmodule ElixirLolCode.MetaCrawl.Planner.Core do
 
   # -- Klassen & Auswahl ------------------------------------------------------
 
+  @doc "Prioritäten der gezielten Spieler (für `CrawlStore.due_players_in/3`)."
+  @spec targeted_priorities() :: Range.t()
+  def targeted_priorities, do: @targeted_priority..100
+
+  @doc "Prioritäten der breiten Spieler (für `CrawlStore.due_players_in/3`)."
+  @spec broad_priorities() :: Range.t()
+  def broad_priorities, do: 0..(@targeted_priority - 1)
+
   @doc "Gezielt (Mid/Top bzw. Pool-Champion gesehen) oder breit?"
   @spec class(Player.t()) :: class()
   def class(%Player{priority: priority}) when priority >= @targeted_priority, do: :targeted
