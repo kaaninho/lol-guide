@@ -131,6 +131,15 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - „Dein Pool“ = Champions mit ≥ 3 Mid/Top-Spielen der getrackten Spieler mit Auto-Sync (sonst der mit den meisten Spielen).
 - [ ] Tabellen laden bei neuen Crawler-Daten höchstens alle 30 s neu; Pool nur beim Seitenaufruf.
 
+**Meta-Auswertung (Ingest)**
+- `Meta.Ingest.ingest/3` → `Meta.Extract.Core` (nutzt `Matches.Core`, `Builds.Core`, `EnemyTeam.Core.damage_profiles/1`)
+  → `MetaStore` (`MetaStoreEcto`: eine Transaktion, Upsert `zähler = zähler + excluded.zähler`).
+  Je Spiel 10 Champion-, 10 Matchup- und ~70 Build-Zeilen; Core ~7 ms (p95 ~20 ms), Ecto ~8–13 ms je Spiel.
+- Lane-Duell nur, wenn beidseitig eindeutig (doppelt besetzte Position → kein Duell, keine Gegner-Builds).
+- `:core` enthält auch Kerne mit 1–2 fertigen Items (Vertrag „bis zu 3“); Leser filtern ggf. auf 3.
+- Ohne ladbaren Item-Katalog (Data Dragon) → `{:error, :no_item_data}`, Spiel wird nicht gezählt.
+- [ ] Größe geschätzt (nicht gemessen): nach ~20.000 Spielen grob 50–100 MB, v. a. `meta_build_stats`.
+
 **Feature-Ideen**
 - [ ] Spielervergleich/Duo-Analyse: zwei Profile nebeneinander, gemeinsame Spiele, Champion-Kombis.
 
