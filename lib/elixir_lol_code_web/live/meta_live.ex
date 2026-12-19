@@ -16,9 +16,9 @@ defmodule ElixirLolCodeWeb.MetaLive do
   import ElixirLolCodeWeb.MetaComponents
   import ElixirLolCodeWeb.MetaCrawlComponents, only: [crawl_status: 1]
 
-  alias ElixirLolCode.{MetaBoard, MetaCrawl}
+  alias ElixirLolCode.{MetaBoard, MetaCrawl, PatchDiff}
   alias ElixirLolCode.MetaBoard.Core, as: BoardCore
-  alias ElixirLolCodeWeb.DDragon
+  alias ElixirLolCodeWeb.{DDragon, PatchDiffComponents}
 
   # Neue Crawler-Daten lösen höchstens so oft ein Neuladen der Tabellen aus.
   @reload_after_ms 30_000
@@ -70,6 +70,7 @@ defmodule ElixirLolCodeWeb.MetaLive do
     |> assign(:total_games, total)
     |> assign(:tier_list, if(champion, do: nil, else: MetaBoard.tier_list(opts)))
     |> assign(:detail, if(champion, do: MetaBoard.champion(champion, opts)))
+    |> assign(:patch_diff, if(champion, do: PatchDiff.detail(champion, filters.role)))
     |> assign(:page_title, if(champion, do: "Meta · #{champion}", else: "Meta"))
   end
 
@@ -274,6 +275,14 @@ defmodule ElixirLolCodeWeb.MetaLive do
       />
 
       <.detail_view :if={@total_games > 0 && @detail} detail={@detail} />
+
+      <PatchDiffComponents.patch_section
+        :if={@total_games > 0 && @detail && @patch_diff}
+        diff={@patch_diff.diff}
+        new_patch?={@patch_diff.new_patch?}
+        static={@detail.static}
+        label={@detail.label}
+      />
     </div>
     """
   end
