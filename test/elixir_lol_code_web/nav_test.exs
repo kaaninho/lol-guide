@@ -25,6 +25,7 @@ defmodule ElixirLolCodeWeb.NavTest do
           {"/goals", :goals},
           {"/lane", :lane},
           {"/builds", :builds},
+          {"/notes", :notes},
           {"/games/EUW1_123", :games}
         ] do
       assert Nav.build("/summoners/na1/Faker%20Fan-EUW" <> suffix, @default) ==

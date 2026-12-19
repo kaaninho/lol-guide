@@ -27,6 +27,7 @@ defmodule ElixirLolCodeWeb.Router do
     live "/summoners/:platform/:riot_id/champ-select", ChampSelectLive
     live "/summoners/:platform/:riot_id/live/screen", LiveScreenLive
     live "/summoners/:platform/:riot_id/builds", BuildsLive
+    live "/summoners/:platform/:riot_id/notes", NotesLive
     live "/summoners/:platform/:riot_id/games/:match_id", GameReviewLive
     live "/meta", MetaLive, :index
     live "/meta/:champion", MetaLive, :champion

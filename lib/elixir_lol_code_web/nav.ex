@@ -1,7 +1,7 @@
 defmodule ElixirLolCodeWeb.Nav do
   @moduledoc """
   Zustand der Navigationsleiste (rein): aktiver Bereich und der Spieler, auf den die
-  Spieler-Links (Live, Spiele, Erkenntnisse, Ziele, Lane, Builds) zeigen.
+  Spieler-Links (Live, Spiele, Erkenntnisse, Ziele, Lane, Builds, Notizen) zeigen.
 
   Auf einer `/summoners/:platform/:riot_id…`-Seite ist das der angesehene Spieler,
   sonst der Standardspieler (`ElixirLolCode.Dashboard.default_player/0`); ohne beide `nil`.
@@ -18,6 +18,7 @@ defmodule ElixirLolCodeWeb.Nav do
           | :goals
           | :lane
           | :builds
+          | :notes
           | :meta
           | :settings
   @type player :: %{platform: String.t(), slug: String.t()}
@@ -30,7 +31,8 @@ defmodule ElixirLolCodeWeb.Nav do
     ["insights"] => :insights,
     ["goals"] => :goals,
     ["lane"] => :lane,
-    ["builds"] => :builds
+    ["builds"] => :builds,
+    ["notes"] => :notes
   }
 
   @doc "Nav-Zustand für einen URL-Pfad (`nil` = noch unbekannt) und den Standardspieler."

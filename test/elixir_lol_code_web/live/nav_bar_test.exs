@@ -7,7 +7,7 @@ defmodule ElixirLolCodeWeb.NavBarTest do
   alias ElixirLolCode.Adapters.MatchStoreMemory
   alias ElixirLolCode.Matches.TrackedPlayer
 
-  @player_links ~w(nav-live nav-games nav-insights nav-goals nav-lane nav-builds)
+  @player_links ~w(nav-live nav-games nav-insights nav-goals nav-lane nav-builds nav-notes)
 
   setup do
     MatchStoreMemory.reset()
@@ -46,7 +46,8 @@ defmodule ElixirLolCodeWeb.NavBarTest do
           {"nav-insights", "/insights"},
           {"nav-goals", "/goals"},
           {"nav-lane", "/lane"},
-          {"nav-builds", "/builds"}
+          {"nav-builds", "/builds"},
+          {"nav-notes", "/notes"}
         ] do
       assert has_element?(view, ~s|##{id}[href="/summoners/euw1/Kaaninho-EUW#{suffix}"]|)
     end
