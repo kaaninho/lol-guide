@@ -14,7 +14,7 @@ defmodule ElixirLolCode.StaticData do
 
   @retry_after_ms 600_000
 
-  @doc "Items der Version (`%{id => %{name, image, gold, base, finished, from, into, tags}}`)."
+  @doc "Items der Version (`%{id => %{name, image, gold, base, finished, from, into, tags, stats}}`)."
   @spec items(String.t()) :: Core.items()
   def items(version), do: cached(:items, version, &Core.items_from_item_json/1)
 

@@ -23,7 +23,8 @@ defmodule ElixirLolCode.StaticData.Core do
   @typedoc """
   Ein Item. `gold` = Gesamtpreis, `base` = Kombinationspreis (Gesamtpreis minus
   Komponenten), `from`/`into` = Rezeptbaum (Item-IDs), `tags` = Data-Dragon-Tags
-  (z. B. "Armor", "SpellBlock", "LifeSteal").
+  (z. B. "Armor", "SpellBlock", "LifeSteal"), `stats` = numerische Data-Dragon-Werte
+  (z. B. `"FlatArmorMod" => 40`, `"FlatHPPoolMod" => 350`; fehlt → `%{}`).
   """
   @type item :: %{
           name: String.t(),
@@ -33,7 +34,8 @@ defmodule ElixirLolCode.StaticData.Core do
           finished: boolean(),
           from: [non_neg_integer()],
           into: [non_neg_integer()],
-          tags: [String.t()]
+          tags: [String.t()],
+          stats: %{optional(String.t()) => number()}
         }
   @type items :: %{optional(non_neg_integer()) => item()}
   @type rune :: %{name: String.t(), icon: String.t() | nil}
@@ -45,7 +47,7 @@ defmodule ElixirLolCode.StaticData.Core do
   @spec finished_min_gold() :: pos_integer()
   def finished_min_gold, do: @finished_min_gold
 
-  @doc "Rohes `item.json` → `%{item_id => %{name, image, gold, base, finished, from, into, tags}}`."
+  @doc "Rohes `item.json` → `%{item_id => %{name, image, gold, base, finished, from, into, tags, stats}}`."
   @spec items_from_item_json(term()) :: items()
   def items_from_item_json(%{"data" => data}) when is_map(data) do
     for {raw_id, %{"name" => name} = raw} <- data,
@@ -61,12 +63,24 @@ defmodule ElixirLolCode.StaticData.Core do
          finished: finished_item?(raw),
          from: id_list(raw["from"]),
          into: id_list(raw["into"]),
-         tags: Enum.filter(List.wrap(raw["tags"]), &is_binary/1)
+         tags: Enum.filter(List.wrap(raw["tags"]), &is_binary/1),
+         stats: stats(raw["stats"])
        }}
     end
   end
 
   def items_from_item_json(_raw), do: %{}
+
+  defp stats(stats) when is_map(stats) do
+    for {key, value} <- stats,
+        is_binary(key),
+        is_number(value),
+        value != 0,
+        into: %{},
+        do: {key, value}
+  end
+
+  defp stats(_stats), do: %{}
 
   @doc "Ist der rohe `item.json`-Eintrag ein fertiges Item? (Definition siehe Moduldoku.)"
   @spec finished_item?(map()) :: boolean()

@@ -63,12 +63,19 @@ defmodule ElixirLolCode.StaticData.CoreTest do
     assert items[1058].into == [3089, 4645]
     assert items[1058].from == []
     assert "LifeSteal" in items[3072].tags
+    assert items[3157].stats == %{"FlatMagicDamageMod" => 105, "FlatArmorMod" => 50}
+    assert items[1052].stats == %{}
 
     # ohne gold.base: Kombinationspreis = Gesamtpreis; kaputte IDs werden ignoriert
-    assert %{1 => %{base: 300, from: [5], into: [], tags: []}} =
+    assert %{1 => %{base: 300, from: [5], into: [], tags: [], stats: %{"FlatArmorMod" => 15}}} =
              Core.items_from_item_json(%{
                "data" => %{
-                 "1" => %{"name" => "X", "gold" => %{"total" => 300}, "from" => ["5", "x"]}
+                 "1" => %{
+                   "name" => "X",
+                   "gold" => %{"total" => 300},
+                   "from" => ["5", "x"],
+                   "stats" => %{"FlatArmorMod" => 15, "FlatCritChanceMod" => 0, "x" => "y"}
+                 }
                }
              })
   end
