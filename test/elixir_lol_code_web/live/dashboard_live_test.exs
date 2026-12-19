@@ -187,6 +187,9 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
       assert has_element?(view, "#dashboard-live-winrate", "75,0 % (4 Spiele)")
       assert has_element?(view, "#dashboard-live-meta", "Meta: 45")
       assert has_element?(view, "#dashboard-live-item")
+      assert has_element?(view, "#dashboard-live-situational", "Situativ empfohlen")
+      assert has_element?(view, "#dashboard-situational li[data-need]")
+      assert view |> element("#dashboard-situational") |> render() =~ "Schwere Wunden gegen"
 
       assert has_element?(
                view,
