@@ -18,7 +18,7 @@ defmodule ElixirLolCode.GoalsTest do
   end
 
   # Spiel mit Timeline (CS 8/Min, Tod um 5:00) und Roh-Match (3 Kontrollwards).
-  defp store_game(id, attrs \\ []) do
+  defp store_game(id, attrs) do
     game = lane_player_game([match_id: id, deaths: 1, kills: 2, assists: 3, cs: 200] ++ attrs)
 
     frames =
