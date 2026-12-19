@@ -241,7 +241,7 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
       assert has_element?(view, "#learning-curve-ahri")
 
       assert view |> element("#learning-curve-yasuo-text") |> render() =~
-               "stieg deine Winrate von 20 % (Spiel 1–10) auf 70 % (ab Spiel 21) – eingespielt nach ca. 8 Spielen."
+               "stieg deine Winrate von 20 % (Spiel 1–10) auf 70 % (ab Spiel 21) – eingespielt nach ca. 11 Spielen."
 
       assert has_element?(view, "#learning-curve-yasuo-chart polyline")
       table = view |> element("#learning-curve-yasuo-table") |> render()
@@ -269,7 +269,7 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
 
       tile = view |> element("#summary-learning_curve") |> render()
       assert tile =~ "Lernkurve"
-      assert tile =~ "Am schnellsten eingespielt: Yasuo (nach ca. 8 Spielen)"
+      assert tile =~ "Am schnellsten eingespielt: Yasuo (nach ca. 11 Spielen)"
       assert has_element?(view, ~s|#summary-learning_curve[href="#{@encoded}?tab=champions"]|)
     end
   end

@@ -180,11 +180,11 @@ defmodule ElixirLolCode.Insights.LearningCurveTest do
       yasuo = champion(curve, "Yasuo")
 
       assert curve.baseline_win_rate == 52.9
-      assert %{status: :settled, played_in: 8, tone: :positive, text: text} = yasuo.assessment
+      assert %{status: :settled, played_in: 11, tone: :positive, text: text} = yasuo.assessment
 
       assert text ==
                "Mit Yasuo stieg deine Winrate von 20 % (Spiel 1–10) auf 70 % (ab Spiel 21) " <>
-                 "– eingespielt nach ca. 8 Spielen."
+                 "– eingespielt nach ca. 11 Spielen."
     end
 
     test "settled: a noisy 5-game window does not push the turning point to the end" do
@@ -225,7 +225,7 @@ defmodule ElixirLolCode.Insights.LearningCurveTest do
 
       assert %{status: :learning, played_in: nil, text: text} = yasuo.assessment
       assert text =~ "stieg deine Winrate von 10 % (Spiel 1–10) auf 70 % (ab Spiel 11)"
-      assert text =~ "die Winrate steigt (letzte 10 Spiele: 70 %)"
+      assert text =~ "zuletzt im Aufwind (letzte 10 Spiele: 70 %, davor 10 %)"
     end
 
     test "plateau: no rise over the last 20 games" do
@@ -290,7 +290,7 @@ defmodule ElixirLolCode.Insights.LearningCurveTest do
 
       assert summary.tone == :negative
       assert summary.text =~ "Deine ersten 5 Spiele auf neuen Champions"
-      assert summary.text =~ "Am schnellsten eingespielt: Yasuo (nach ca. 8 Spielen)"
+      assert summary.text =~ "Am schnellsten eingespielt: Yasuo (nach ca. 11 Spielen)"
     end
 
     test "too few games → neutral" do

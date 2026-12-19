@@ -44,7 +44,8 @@ defmodule ElixirLolCode.Insights.LearningCurve do
   - `:learning`: weniger als 10 Spiele.
   - `:settled` („eingespielt nach ~N Spielen“): Wendepunkt N, an dem sich die Spiele davor
     (mindestens 5, Winrate unter dem Gesamtschnitt) und die Spiele ab N (mindestens 15, Winrate
-    ≥ Gesamtschnitt) am stärksten unterscheiden. Zusätzlich darf die Winrate ab jeder späteren
+    ≥ Gesamtschnitt) statistisch am deutlichsten unterscheiden (größter z-Wert des
+    Zwei-Stichproben-Tests, mindestens 1,65). So gewinnt nicht ein kurzer Lauf am Ende. Zusätzlich darf die Winrate ab jeder späteren
     Stelle (solange noch mindestens 15 Spiele folgen) nicht mehr als 10 Punkte unter den
     Gesamtschnitt fallen. Gemessen wird die Winrate von N bis heute – der gleitende Schnitt über
     5 Spiele schwankt zu stark (0–100 %) und dient nur dem Diagramm.
@@ -71,6 +72,8 @@ defmodule ElixirLolCode.Insights.LearningCurve do
   @tolerance 10.0
   @min_before 5
   @min_after 15
+  # Mindest-z-Wert (Zwei-Stichproben-Test der Winraten davor/danach), ~95 % einseitig.
+  @min_z 1.65
   @rise 10.0
   @plateau_games 30
   @plateau_span 20
@@ -323,8 +326,8 @@ defmodule ElixirLolCode.Insights.LearningCurve do
           :learning,
           nil,
           :neutral,
-          "noch in der Lernphase, die Winrate steigt (letzte #{length(recent)} Spiele: " <>
-            "#{percent(rate(recent))})"
+          "noch in der Lernphase, zuletzt im Aufwind (letzte #{length(recent)} Spiele: " <>
+            "#{percent(rate(recent))}, davor #{percent(rate(previous))})"
         )
 
       plateau?(games) ->
@@ -385,7 +388,9 @@ defmodule ElixirLolCode.Insights.LearningCurve do
           after_n = suffix_rate.(pw, pc),
           before < baseline,
           after_n >= baseline,
-          do: {n, after_n - before, pc}
+          z = z_score(pw, pc, wins - pw, total - pc),
+          z >= @min_z,
+          do: {n, z, pc}
 
     case Enum.max_by(candidates, &elem(&1, 1), fn -> nil end) do
       nil ->
@@ -400,6 +405,14 @@ defmodule ElixirLolCode.Insights.LearningCurve do
 
         if stable?, do: n
     end
+  end
+
+  # z-Wert für „Winrate danach > Winrate davor“ (gepoolte Varianz); größer = deutlicher.
+  defp z_score(wins_a, count_a, wins_b, count_b) do
+    pooled = (wins_a + wins_b) / (count_a + count_b)
+    variance = pooled * (1 - pooled) * (1 / count_a + 1 / count_b)
+
+    if variance > 0, do: (wins_b / count_b - wins_a / count_a) / :math.sqrt(variance), else: 0.0
   end
 
   defp recent_split(games) do
