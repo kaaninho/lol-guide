@@ -1,0 +1,181 @@
+defmodule ElixirLolCodeWeb.ChampSelectLiveTest do
+  # Globale Fakes (ChampSelectFake, LiveClientFake, Memory-Stores, Caches) → nicht async.
+  use ElixirLolCodeWeb.ConnCase, async: false
+
+  import Phoenix.LiveViewTest
+  import ExUnit.CaptureLog
+  import ElixirLolCode.InsightsFactory
+  import ElixirLolCode.MetaFixtures
+
+  alias ElixirLolCode.Adapters.{
+    BuildStoreMemory,
+    ChampSelectFake,
+    LaneStoreMemory,
+    LiveClientFake,
+    MatchStoreMemory,
+    MetaStoreMemory,
+    RankHistoryStoreMemory
+  }
+
+  alias ElixirLolCode.{Meta, StaticData}
+  alias ElixirLolCode.Matches.TrackedPlayer
+
+  @puuid "PUUID-ME"
+  @page "/summoners/euw1/Faker%20Fan-EUW/champ-select"
+
+  setup do
+    MatchStoreMemory.reset()
+    BuildStoreMemory.reset()
+    LaneStoreMemory.reset()
+    RankHistoryStoreMemory.reset()
+    MetaStoreMemory.reset()
+    ChampSelectFake.reset()
+    LiveClientFake.put_response({:error, :not_in_game})
+    Meta.clear_cache()
+    StaticData.clear_cache()
+
+    on_exit(fn ->
+      ChampSelectFake.reset()
+      LiveClientFake.reset()
+      Meta.clear_cache()
+      StaticData.clear_cache()
+    end)
+  end
+
+  defp track_me do
+    {:ok, _} =
+      MatchStoreMemory.upsert_tracked_player(%TrackedPlayer{
+        puuid: @puuid,
+        game_name: "Faker Fan",
+        tag_line: "EUW",
+        platform: "euw1",
+        last_synced_at: DateTime.utc_now()
+      })
+
+    games =
+      for {champion, n, wins, opponent} <- [
+            {"Ahri", 10, 6, nil},
+            {"Lux", 6, 4, nil},
+            {"Ahri", 4, 1, "Zed"},
+            {"Ahri", 3, 0, "MonkeyKing"}
+          ],
+          i <- 1..n do
+        game(
+          puuid: @puuid,
+          champion_name: champion,
+          win: i <= wins,
+          opponent_champion_name: opponent
+        )
+      end
+
+    MatchStoreMemory.put_games(games)
+    fill_summary(30)
+
+    ingest_rows([
+      champion_stat("Zed", "MIDDLE", 300, 150),
+      champion_stat("Jinx", "BOTTOM", 300, 150),
+      matchup_stat("Lux", "MIDDLE", "Zed", 120, 66)
+    ])
+  end
+
+  defp settle(view) do
+    with_log(fn ->
+      for _ <- 1..3, do: render_async(view, 2_000)
+    end)
+
+    view
+  end
+
+  describe "overview tile" do
+    test "shows picks and bans during champ select", %{conn: conn} do
+      track_me()
+      ChampSelectFake.put_response({:ok, ChampSelectFake.fixture()})
+
+      {:ok, view, _html} = live(conn, ~p"/")
+      settle(view)
+
+      assert has_element?(view, ~s|#dashboard-live[data-state="champ_select"]|)
+      assert has_element?(view, "#champ-select-turn", "Du wählst gerade")
+      assert has_element?(view, "#champ-select-role", "Rolle: Mid")
+      assert has_element?(view, "#champ-select-opponent", "Zed")
+      assert has_element?(view, "#champ-select-picks", "Picks gegen Zed")
+      assert has_element?(view, ~s|#champ-select-picks li[data-champion="Lux"]|, "55,0 %")
+      assert has_element?(view, ~s|#champ-select-bans li[data-champion="MonkeyKing"]|, "Wukong")
+      refute has_element?(view, ~s|#champ-select-bans li[data-champion="Zed"]|)
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-link[href="/summoners/euw1/Faker%20Fan-EUW/champ-select"]|
+             )
+    end
+
+    test "regular live tile when not in champ select or the client is off", %{conn: conn} do
+      track_me()
+
+      {:ok, view, _html} = live(conn, ~p"/")
+      settle(view)
+      assert has_element?(view, ~s|#dashboard-live[data-state="not_in_game"]|)
+      refute has_element?(view, "#champ-select-picks")
+
+      ChampSelectFake.put_response({:error, :not_in_champ_select})
+      {:ok, view, _html} = live(conn, ~p"/")
+      settle(view)
+      assert has_element?(view, ~s|#dashboard-live[data-state="not_in_game"]|)
+    end
+
+    test "the tile switches back when champ select ends", %{conn: conn} do
+      track_me()
+      ChampSelectFake.put_response({:ok, ChampSelectFake.fixture()})
+
+      {:ok, view, _html} = live(conn, ~p"/")
+      settle(view)
+      assert has_element?(view, ~s|#dashboard-live[data-state="champ_select"]|)
+
+      ChampSelectFake.put_response({:error, :not_in_champ_select})
+      send(view.pid, :dashboard_poll)
+      settle(view)
+      assert has_element?(view, ~s|#dashboard-live[data-state="not_in_game"]|)
+    end
+  end
+
+  describe "champ select page" do
+    test "board, picks and bans", %{conn: conn} do
+      track_me()
+      ChampSelectFake.put_response({:ok, ChampSelectFake.fixture()})
+
+      {:ok, view, _html} = live(conn, @page)
+      settle(view)
+
+      assert has_element?(view, "#champ-select-board")
+      assert has_element?(view, ~s|#champ-select-enemies img[alt="Zed"]|)
+      assert has_element?(view, ~s|#champ-select-banned img[alt="Garen"]|)
+      assert has_element?(view, ~s|#champ-select-picks li[data-champion="Lux"]|)
+      assert has_element?(view, ~s|#champ-select-picks li[data-champion="Ahri"]|)
+      assert has_element?(view, ~s|#champ-select-bans li[data-champion="MonkeyKing"]|)
+      assert has_element?(view, ~s|#nav-live[aria-current="page"]|)
+    end
+
+    test "idle states", %{conn: conn} do
+      track_me()
+
+      {:ok, view, _html} = live(conn, @page)
+      settle(view)
+      assert has_element?(view, ~s|#champ-select-idle[data-state="client_not_running"]|)
+
+      ChampSelectFake.put_response({:error, :not_in_champ_select})
+      send(view.pid, :champ_select_poll)
+      settle(view)
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-idle[data-state="not_in_champ_select"]|,
+               "Gerade keine Champion-Auswahl"
+             )
+    end
+
+    test "untracked player", %{conn: conn} do
+      {:ok, view, _html} = live(conn, @page)
+      assert has_element?(view, "#champ-select-error", "nicht getrackt")
+    end
+  end
+end

@@ -107,6 +107,13 @@ config :elixir_lol_code, :game_data, ElixirLolCode.Adapters.DDragonHttp
 config :elixir_lol_code, :live_client, ElixirLolCode.Adapters.LiveClientHttp
 config :elixir_lol_code, ElixirLolCode.Adapters.LiveClientHttp, base_url: "https://127.0.0.1:2999"
 
+# Champion-Auswahl über die lokale League-Client-API (nur lesend). Port und Passwort stehen
+# im Lockfile des League-Installationsordners (bei jedem Client-Start neu).
+config :elixir_lol_code, :champ_select_client, ElixirLolCode.Adapters.ChampSelectHttp
+
+config :elixir_lol_code, ElixirLolCode.Adapters.ChampSelectHttp,
+  lockfile_path: "C:/Riot Games/League of Legends/lockfile"
+
 # Übersichtsseite (/): bevorzugter Standardspieler. Ist er nicht getrackt, nimmt die Seite
 # den Auto-Sync-Spieler mit den meisten gespeicherten Spielen.
 config :elixir_lol_code, :dashboard, default_player: "kaaninho#EUW", default_platform: "euw1"

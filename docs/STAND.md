@@ -32,6 +32,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
 | Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC; Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick) |
 
+| Champion-Auswahl | `…/champ-select` | Während Pick & Ban im League-Client auf diesem PC: Bans/Picks beider Teams (nur Champions), Pick-Vorschläge aus dem eigenen Pool (gegen den Lane-Gegner, sonst allgemein) und Ban-Vorschläge (schlechteste eigene Lane-Duelle), je mit gemischter Winrate eigene/Meta und Herkunft; Navigation: „Live“. Auf der Übersicht ersetzt die Kachel „Champion-Auswahl“ (Top 3 Picks/Bans) dann die Live-Kachel |
 | Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15), Builds und „Änderung zum Vorpatch“; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen, Speicherbelegung/Bereinigung); Filter in der URL |
 
 **Navigation:** feste Leiste oben (`Layouts.nav_bar/1`) mit Übersicht, Live, Spiele, Erkenntnisse, Lane, Builds,
@@ -57,14 +58,15 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `BuildStore` | `BuildStoreEcto` | `BuildStoreMemory` |
 | `GameData` (Data Dragon) | `DDragonHttp` | `GameDataFake` |
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
+| `ChampSelectClient` (League-Client-API „LCU“, Lockfile) | `ChampSelectHttp` | `ChampSelectFake` |
 
 - **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
   `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `PatchDiff` (Patch-Vergleich, Core `PatchDiff.Core`), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
 - **Konfig** (`config/config.exs`, Test-Overrides in `config/test.exs`): Adapter-Schlüssel `:riot_api`,
-  `:riot_api_inner`, `:match_store`, `:rank_history_store`, `:lane_store`, `:build_store`, `:game_data`, `:live_client`;
-  `ElixirLolCode.RateLimiter` (`limits`, `background_share: 0.7`); `:auto_sync_interval_ms` (15 min, Test: `nil`);
+  `:riot_api_inner`, `:match_store`, `:rank_history_store`, `:lane_store`, `:build_store`, `:game_data`, `:live_client`, `:champ_select_client`
+  (+ `ChampSelectHttp, lockfile_path:`); `ElixirLolCode.RateLimiter` (`limits`, `background_share: 0.7`); `:auto_sync_interval_ms` (15 min, Test: `nil`);
   `:ddragon_version` (Fallback); `:riot_api_key` aus `RIOT_API_KEY` (`config/runtime.exs`).
 
 ## 4. Offene Punkte / Ideen
@@ -86,6 +88,25 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   Sync bzw. „API-Key“ in `last_error` des Crawlers.
 - [ ] Noch nie gegen ein echtes laufendes Spiel getestet; Spielzeit läuft nur im 5-s-Takt weiter.
 - [ ] Key-Zustand „abgelaufen“ erst sichtbar, nachdem Sync oder Crawler einen Fehler gemeldet haben.
+
+**Champion-Auswahl (`ChampSelect`, `ChampSelect.Core`, `ChampSelectLive`, `ChampSelectComponents`)**
+- Quelle: lokale League-Client-API (LCU), nur `GET /lol-champ-select/v1/session` (404 = keine Auswahl). Port und
+  Passwort aus dem Lockfile (`config :elixir_lol_code, ElixirLolCode.Adapters.ChampSelectHttp, lockfile_path:`,
+  Default `C:/Riot Games/League of Legends/lockfile`), bei jedem Aufruf frisch gelesen, nie geloggt/gespeichert;
+  Basic-Auth `riot:<passwort>`, selbstsigniertes Zertifikat → `verify: :verify_none` nur für `127.0.0.1`.
+  Nur lesend – nichts wird gepickt/gebannt; Namen von Mit-/Gegenspielern werden nicht übernommen.
+- Rolle: `assignedPosition`, sonst Hauptrolle aus den eigenen Spielen. Lane-Gegner: gleiche Position laut Session,
+  sonst der EINZIGE gepickte Gegner, dessen Meta-Hauptrolle (`Meta.champion/2`, Rolle `nil`) die eigene ist.
+- Picks: Top 6 eigene Champions in der Rolle ohne gebannte/gepickte/von Mitspielern gehoverte; Lane-Gegner bekannt →
+  eigene Bilanz gegen ihn + `Meta.matchup/3`, sonst eigene Bilanz in der Rolle + `Meta.champion/2`, gemischt mit
+  `Meta.Blend.Core` (k = 20). Rang mit 50 % als Meta-Ersatz ohne Meta-Daten.
+- Bans: Lane-Gegner mit ≥ 2 eigenen Duellen in der Rolle (max. 12), eigene Bilanz + Meta-Matchup des eigenen
+  (gehoverten) Champions bzw. der Top-3 des Pools (nach Meta-Spielen gewichtet); nur gemischte Winrate < 50 %.
+- Polling: Übersicht im 5-s-Takt der Live-Kachel (nicht im Spiel), Seite alle 3 s; Vorschläge nur neu, wenn sich
+  `ChampSelect.key/1` ändert (Rolle, Hover, Picks, Bans). Keine Riot-Anfragen.
+- [ ] Noch nie gegen einen echten League-Client getestet (Feldnamen nach LCU-Doku/Community; Lockfile-Pfad ggf. anpassen).
+- [ ] Lane-Gegner nur per Meta-Rolle geraten (Flex-Picks → „unbekannt“); keine Vorschläge außerhalb des eigenen Pools.
+- [ ] Bans kennen nur Gegner, gegen die schon gespielt wurde (keine reinen Meta-Counter).
 
 **Spielauswertung (`PostGame`, `PostGame.Core`, `GameReviewLive`, `PostGameComponents`)**
 - `PostGame.latest_review/1` (jüngstes Spiel ohne Remake) und `review/2`; lädt nur lokal (Spiele, Timeline,

@@ -14,6 +14,10 @@ defmodule ElixirLolCodeWeb.DashboardLive do
       `PostGame.sync_delay_ms/0` genau EIN Sync angestoßen (`PostGame.request_sync/1`, läuft wie
       jeder Sync über den Rate-Limiter), damit das Spiel und seine Auswertung ohne Warten erscheinen
 
+  Champion-Auswahl: außerhalb eines Spiels fragt derselbe Poll die lokale League-Client-API
+  (`ChampSelect.session/0`); läuft eine Auswahl, zeigt die Live-Kachel stattdessen Top-3-Picks
+  und -Bans (`ChampSelectState`, `ChampSelectComponents.tile/1`).
+
   Teures (Spiele, Meta, Crawler-Zähler, Matchup) läuft asynchron.
   """
   use ElixirLolCodeWeb, :live_view
@@ -23,6 +27,8 @@ defmodule ElixirLolCodeWeb.DashboardLive do
   alias ElixirLolCode.Profiles.Core, as: ProfilesCore
 
   alias ElixirLolCodeWeb.{
+    ChampSelectComponents,
+    ChampSelectState,
     DashboardComponents,
     PatchDiffComponents,
     PostGameComponents,
@@ -74,6 +80,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
       |> assign(:key_configured?, data.key_configured?)
       |> assign(:review, nil)
       |> assign(:post_game_pending?, false)
+      |> ChampSelectState.init()
       |> load_overview()
       |> load_review()
 
@@ -152,6 +159,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
       |> assign(:now, DateTime.utc_now())
       |> assign(:budget, Dashboard.budget(player.puuid))
       |> start_async(:live, fn -> Dashboard.live(player, prepare: not prepared?) end)
+      |> poll_champ_select()
 
     {:noreply, socket}
   end
@@ -211,6 +219,10 @@ defmodule ElixirLolCodeWeb.DashboardLive do
     {:noreply, socket}
   end
 
+  def handle_async(name, result, socket) when name in [:champ_select, :champ_advice],
+    do:
+      {:noreply, ChampSelectState.handle_async(name, result, socket, socket.assigns.player.puuid)}
+
   def handle_async(:matchup, {:ok, {key, matchup}}, socket) do
     if key == socket.assigns.matchup_key,
       do: {:noreply, assign(socket, :matchup, matchup)},
@@ -264,6 +276,12 @@ defmodule ElixirLolCodeWeb.DashboardLive do
 
   defp maybe_load_matchup(socket, _live), do: assign(socket, matchup_key: nil, matchup: nil)
 
+  # Im Spiel gibt es keine Champion-Auswahl – dann den Client nicht zusätzlich fragen.
+  defp poll_champ_select(%{assigns: %{live: %Live{state: :in_game}}} = socket),
+    do: ChampSelectState.init(socket)
+
+  defp poll_champ_select(socket), do: ChampSelectState.poll(socket)
+
   defp schedule(socket) do
     socket = cancel_timer(socket)
     assign(socket, :live_timer, Process.send_after(self(), @poll, @poll_ms))
@@ -299,11 +317,12 @@ defmodule ElixirLolCodeWeb.DashboardLive do
 
   def render(assigns) do
     assigns =
-      assign(
-        assigns,
+      assigns
+      |> assign(
         :key_state,
         Dashboard.api_key_state(assigns.key_configured?, assigns.crawl, assigns.sync)
       )
+      |> assign(:champ_session, ChampSelectState.session(assigns))
 
     ~H"""
     <div id="dashboard" class="space-y-4">
@@ -321,12 +340,21 @@ defmodule ElixirLolCodeWeb.DashboardLive do
         </div>
       </div>
 
-      <DashboardComponents.live_tile
-        live={@live}
-        matchup={@matchup}
-        version={version(@overview)}
-        live_path={@profile_path <> "/live"}
-      />
+      <%= if @live.state != :in_game and @champ_session do %>
+        <ChampSelectComponents.tile
+          session={@champ_session}
+          advice={@champ_advice}
+          version={version(@overview)}
+          path={@profile_path <> "/champ-select"}
+        />
+      <% else %>
+        <DashboardComponents.live_tile
+          live={@live}
+          matchup={@matchup}
+          version={version(@overview)}
+          live_path={@profile_path <> "/live"}
+        />
+      <% end %>
 
       <PostGameComponents.review_tile
         result={@review}
