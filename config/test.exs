@@ -41,6 +41,17 @@ config :elixir_lol_code, :match_store, ElixirLolCode.Adapters.MatchStoreMemory
 config :elixir_lol_code, :rank_history_store, ElixirLolCode.Adapters.RankHistoryStoreMemory
 config :elixir_lol_code, :lane_store, ElixirLolCode.Adapters.LaneStoreMemory
 config :elixir_lol_code, :build_store, ElixirLolCode.Adapters.BuildStoreMemory
+config :elixir_lol_code, :meta_store, ElixirLolCode.Adapters.MetaStoreMemory
+config :elixir_lol_code, :crawl_store, ElixirLolCode.Adapters.CrawlStoreMemory
+
+# Kein Meta-Crawler im Hintergrund während der Tests
+config :elixir_lol_code, :meta_crawl,
+  enabled: false,
+  platform: "euw1",
+  region: "europe",
+  tiers: ~w(SILVER GOLD),
+  pool_share: 0.5
+
 config :elixir_lol_code, :game_data, ElixirLolCode.Adapters.GameDataFake
 config :elixir_lol_code, :live_client, ElixirLolCode.Adapters.LiveClientFake
 
