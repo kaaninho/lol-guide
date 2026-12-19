@@ -27,7 +27,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Letztes Spiel – Auswertung (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler, Patch-Änderungen; ohne getrackten Spieler Leerseite mit Suche |
 | Spielauswertung | `…/games/:match_id` | Ein gespeichertes Solo/Duo-Spiel: Werte bei 10/15 Min. vs. Meta-Matchup bzw. eigene Historie (mit Herkunft), KDA, Tode vor Min. 15, Build vs. Meta, 1–3 Hinweise; Link „Auswertung“ in der Spieleliste des Profils |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
-| Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer mit Pool-Score eigene+Meta und Meta-Kontern, Kurzfazit-Kacheln), Matchups, Champions, Lane, Tode, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
+| Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer mit Pool-Score eigene+Meta und Meta-Kontern, je mit Begründung und aufklappbarer Matchup-Karte, Kurzfazit-Kacheln), Matchups, Champions, Lane, Tode, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
 | Ziele | `…/goals` | Trainingsziele (CS @10, CS/Min, Tode, Kontrollwards, Vision/Min, Goldvorsprung @15, Kill-Beteiligung, kein Tod vor Min. X), optional je Champion/Rolle; je Ziel ✓/✗-Leiste der letzten 20 Spiele, Quote 10/20, Serie/beste Serie, Trend, Verlauf; anlegen/bearbeiten/archivieren, „rückwirkend“ = Ausgangswert aus den 20 Spielen davor. Dazu „Deine Ziele“ in der Spielauswertung und Kachel „Ziele“ auf der Übersicht |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
@@ -120,6 +120,23 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   eine Store-Abfrage) mit ≥ 50 Spielen und ≥ 52 %, eigene Spiele mit dem Champion in der Rolle ≤ 2; sortiert nach
   `(Siege·100 + 20·50) / (Spiele + 20)`, Top 5.
 - Anzeige: Icon, „≈ 54 %“, darunter „du 3/1 · Meta 52 % (380) · Comfort +1,5 (30 Spiele)“; Tooltip mit Gewichten.
+- Begründung je Vorschlag (`PickHelper.Reasons`, pur; Feld `reasons` in `Pick`/`Counter`): 1–3 Sätze nach
+  Gewicht sortiert – Matchup (immer; Gewicht |Matchup − 50|: „Deine Bilanz gegen Veigar: 3/1 (75 %) – plus Meta
+  54 % aus 380 Spielen.“, unter 3 Spielen „(nur 1 Spiel) – zählt kaum“, „Nur Meta-Daten: …“, „keine Meta-Daten“),
+  Comfort ab ±1 Punkt („Comfort-Pick: 61 % in 30 Spielen auf der Mid-Lane.“ / „läuft insgesamt schwächer“, unter
+  3 Spielen „Wenig Erfahrung“), Lane-Phase ab 2 eigenen Spielen mit Gold @15 im Matchup (±250 → „stark“/„schwierig“,
+  sonst „ausgeglichen“, Gewicht |Gold|/100). Konter: „Meta-Konter: 56 % aus 412 Spielen gegen Veigar – du hast ihn
+  noch nie gespielt; lohnt sich zum Üben im Normal Game.“
+- Matchup-Karte (`PickHelper.matchup_card/5` → `PickHelper.Card.build/1` → `PickHelper.MatchupCard`, Web:
+  `PickCardComponent`): Klick auf einen Vorschlag klappt sie auf, Daten per `assign_async` erst beim ersten
+  Öffnen. Inhalt: Begründung (Konter: Konter-Satz), Notiz (`Notes.for_matchup/3`) mit Link „Notiz bearbeiten/
+  anlegen“ (`…/notes?champion=&opponent=`), Kern-Build als Item-Icons (eigener bewährter Kern gegen den Gegner →
+  eigener in der Rolle, je ≥ 3 Spiele und beste vorsichtige Winrate → Meta-Kern gegen den Gegner, wenn nicht dünn
+  → Meta-Kern allgemein), Lane-Werte Gold @15/CS @10 du vs. Meta, letzte 5 Spiele im Matchup mit Link zur
+  Spielauswertung, Todes-Muster gegen den Gegner (alle eigenen Champions in der Rolle, `Deaths.Core.analyze/3`,
+  ab 10 Toden). Liest nur lokal (keine Ableitung, keine Riot-Anfragen).
+- [ ] Karte nutzt nur schon abgeleitete Builds/Tode (Build-Seite bzw. Erkenntnisse vorher einmal geöffnet).
+- [ ] Begründungs-Schwellen (Comfort-Satz ±1, Lane ±250 Gold, „wenig“ < 3 Spiele) geschätzt.
 - [ ] Schwellen (Comfort 0,5/±4, Konter 50 Spiele/52 %) geschätzt, nicht an echten Crawler-Daten geprüft.
 - [ ] Konter-Namen kommen aus dem Meta-Store (match-v5-Schreibweise; „FiddleSticks“ ohne Data-Dragon-Icon).
 - Lernkurve (`Insights.LearningCurve`, Reiter „Champions“, `LearningCurveComponents`): Spiele je Champion über die
@@ -173,7 +190,8 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   sonst der EINZIGE gepickte Gegner, dessen Meta-Hauptrolle (`Meta.champion/2`, Rolle `nil`) die eigene ist.
 - Picks: Top 6 eigene Champions in der Rolle ohne gebannte/gepickte/von Mitspielern gehoverte; Lane-Gegner bekannt →
   eigene Bilanz gegen ihn (in der Rolle) + `Meta.matchup/3`, Rang = Score des Pick-Helfers (`PickHelper.Core.pick/1`,
-  Mischung + Comfort, Begründung nennt den Comfort); sonst eigene Bilanz in der Rolle + `Meta.champion/2`, gemischt mit
+  Mischung + Comfort, Begründung = erste 2 Sätze von `PickHelper.Reasons`, Klick öffnet die Matchup-Karte des
+  Pick-Helfers); sonst eigene Bilanz in der Rolle + `Meta.champion/2`, gemischt mit
   `Meta.Blend.Core` (k = 20). Rang mit 50 % als Meta-Ersatz ohne Meta-Daten.
 - Bans: Lane-Gegner mit ≥ 2 eigenen Duellen in der Rolle (max. 12), eigene Bilanz + Meta-Matchup des eigenen
   (gehoverten) Champions bzw. der Top-3 des Pools (nach Meta-Spielen gewichtet); nur gemischte Winrate < 50 %.
