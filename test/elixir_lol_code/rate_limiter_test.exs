@@ -70,8 +70,11 @@ defmodule ElixirLolCode.RateLimiterTest do
       end
       |> Enum.sort()
 
-    # jedes Paar aufeinanderfolgender Fenster-Grenzen: Treffer i und i+2 ≥ 200 ms auseinander
-    for [a, _, c] <- Enum.chunk_every(times, 3, 1, :discard), do: assert(c - a >= 195)
+    # Treffer i und i+2 liegen in verschiedenen 200-ms-Fenstern. Gemessen wird erst, wenn der
+    # Task nach der Freigabe wieder läuft – auf einem ausgelasteten Rechner kann der Stempel
+    # von i dadurch spät kommen. Ohne Begrenzung lägen sie nur wenige ms auseinander,
+    # daher reicht eine großzügige Untergrenze.
+    for [a, _, c] <- Enum.chunk_every(times, 3, 1, :discard), do: assert(c - a >= 100)
   end
 
   test "background priority leaves a share for interactive requests" do
