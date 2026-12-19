@@ -17,7 +17,7 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
     RankHistoryStoreMemory
   }
 
-  alias ElixirLolCode.{Meta, MetaCrawl, StaticData}
+  alias ElixirLolCode.{Meta, MetaCrawl, StaticData, Sync}
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.MetaCrawl.{Runner, Status}
   alias ElixirLolCode.RankHistory.Snapshot
@@ -133,7 +133,8 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
     assert has_element?(view, "#dashboard-winrate", "83,3 %")
     assert has_element?(view, "#dashboard-winrate", "Letzte 6 Spiele")
     assert has_element?(view, "#dashboard-streak", "1 Niederlage")
-    assert has_element?(view, "#dashboard-last-game", "Niederlage")
+    assert has_element?(view, "#dashboard-review", "Niederlage")
+    refute has_element?(view, "#dashboard-last-game")
 
     assert has_element?(
              view,
@@ -218,6 +219,120 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
 
       assert has_element?(view, "#dashboard-live[data-state=other_player]")
       assert has_element?(view, "#dashboard-live-text", "Enemy Mid#EUW")
+    end
+  end
+
+  describe "last game review tile" do
+    setup do
+      track_me()
+      LiveClientFake.put_response({:error, :not_in_game})
+      :ok
+    end
+
+    test "shows the review of the newest game with hints and a link to the details", %{
+      conn: conn
+    } do
+      store_games(3, cs_diff_at_10: -8, gold_diff_at_10: 150, gold_diff_at_15: 300)
+      fill_summary(30)
+
+      ingest_rows([
+        matchup_stat("Ahri", "MIDDLE", "Zed", 100, 50,
+          timeline_games_10: 100,
+          cs_diff_10: 400,
+          gold_diff_10: 15_000
+        )
+      ])
+
+      [newest | _] = MatchStoreMemory.player_games(@puuid, [])
+      view = open(conn)
+
+      assert has_element?(view, "#dashboard-review", "Niederlage")
+      assert has_element?(view, "#dashboard-review", "vs. Zed")
+
+      assert has_element?(
+               view,
+               "#dashboard-review-hints li[data-kind=improve]",
+               "CS-Vorsprung bei 10 Min.: -8 – 12 unter dem Meta-Schnitt in diesem Matchup"
+             )
+
+      assert has_element?(view, "#dashboard-review-rows-cs_diff_10[data-verdict=bad]")
+
+      assert has_element?(
+               view,
+               ~s|#dashboard-review-link[href="/summoners/euw1/Faker%20Fan-EUW/games/#{newest.match_id}"]|
+             )
+    end
+
+    test "without games: honest empty state, refreshed after a sync brought a game", %{
+      conn: conn
+    } do
+      view = open(conn)
+      assert has_element?(view, "#dashboard-review-empty")
+
+      topic = "sync:" <> @puuid
+      running = %SyncStatus{puuid: @puuid, state: :syncing}
+      Phoenix.PubSub.broadcast(ElixirLolCode.PubSub, topic, {:sync_status, running})
+      render(view)
+
+      store_games(1, win: true, opponent_champion_name: "Lux")
+      idle = %SyncStatus{puuid: @puuid, state: :idle, stored_total: 1}
+      Phoenix.PubSub.broadcast(ElixirLolCode.PubSub, topic, {:sync_status, idle})
+      render(view)
+      with_log(fn -> render_async(view, 2_000) end)
+
+      refute has_element?(view, "#dashboard-review-empty")
+      assert has_element?(view, "#dashboard-review", "vs. Lux")
+      assert has_element?(view, "#review-note", "Zu wenige Vergleichsdaten")
+    end
+
+    test "after the game ends exactly one sync is requested", %{conn: conn} do
+      on_exit(&ElixirLolCode.SyncTestHelpers.reset_sync!/0)
+      LiveClientFake.reset()
+      view = open(conn)
+      with_log(fn -> render_async(view, 2_000) end)
+      assert has_element?(view, "#dashboard-live[data-state=in_game]")
+      refute has_element?(view, "#dashboard-review-pending")
+
+      :ok = Sync.subscribe(@puuid)
+      LiveClientFake.put_response({:error, :not_in_game})
+      send(view.pid, :dashboard_poll)
+      with_log(fn -> render_async(view, 2_000) end)
+
+      assert has_element?(view, "#dashboard-live[data-state=not_in_game]")
+      assert_receive {:sync_status, %SyncStatus{state: :syncing}}, 2_000
+
+      # Weitere Polls außerhalb des Spiels stoßen keinen zweiten Sync an.
+      send(view.pid, :dashboard_poll)
+      with_log(fn -> render_async(view, 2_000) end)
+
+      await_sync_end()
+      refute_receive {:sync_status, %SyncStatus{state: :syncing}}, 300
+    end
+
+    # Verbraucht alle Statusmeldungen bis zum Ende des Sync-Laufs.
+    defp await_sync_end do
+      receive do
+        {:sync_status, %SyncStatus{state: state}} when state in [:idle, :error] -> :ok
+        {:sync_status, _running} -> await_sync_end()
+      after
+        2_000 -> flunk("sync did not finish")
+      end
+    end
+
+    test "shows a notice while waiting for the post-game sync", %{conn: conn} do
+      config = Application.get_env(:elixir_lol_code, :post_game)
+      Application.put_env(:elixir_lol_code, :post_game, sync_delay_ms: 60_000)
+      on_exit(fn -> Application.put_env(:elixir_lol_code, :post_game, config) end)
+
+      LiveClientFake.reset()
+      view = open(conn)
+      with_log(fn -> render_async(view, 2_000) end)
+
+      LiveClientFake.put_response({:error, :not_in_game})
+      send(view.pid, :dashboard_poll)
+      with_log(fn -> render_async(view, 2_000) end)
+
+      assert has_element?(view, "#dashboard-review-pending", "Spiel beendet")
     end
   end
 

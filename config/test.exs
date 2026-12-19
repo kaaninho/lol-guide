@@ -68,3 +68,6 @@ config :elixir_lol_code, ElixirLolCode.Adapters.RiotHttp,
 
 # Kein periodischer Auto-Sync im Test (Scheduler startet nicht)
 config :elixir_lol_code, :auto_sync_interval_ms, nil
+
+# Sync nach Spielende (Übersicht) im Test ohne Wartezeit
+config :elixir_lol_code, :post_game, sync_delay_ms: 0
