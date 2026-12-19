@@ -62,6 +62,24 @@ defmodule ElixirLolCode.InsightsTest do
       assert [] = Insights.pick_suggestions("PUUID-ME", "Zed", team_position: "TOP")
     end
 
+    test "report_for/3 evaluates loaded games with global filters" do
+      games = Insights.player_games("PUUID-ME")
+      assert length(games) == 3
+
+      assert %Report{games: 3} = Insights.report_for(games, Insights.parse_filter(%{}))
+
+      assert %Report{games: 1, champion_pool: [%Row{key: "Syndra"}]} =
+               Insights.report_for(games, Insights.parse_filter(%{"champion" => "Syndra"}))
+
+      assert %Report{games: 0} =
+               Insights.report_for(games, Insights.parse_filter(%{"role" => "TOP"}))
+    end
+
+    test "summary/2 builds a line per section" do
+      summary = "PUUID-ME" |> Insights.report() |> Insights.summary()
+      assert %{tone: :neutral, text: "Zu wenige Spiele" <> _} = summary.matchups
+    end
+
     test "enemy_champions/1 lists unique lane opponents sorted" do
       assert Insights.enemy_champions("PUUID-ME") == ["Akali", "Zed"]
     end
