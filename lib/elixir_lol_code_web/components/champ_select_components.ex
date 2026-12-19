@@ -118,7 +118,16 @@ defmodule ElixirLolCodeWeb.ChampSelectComponents do
   attr :empty, :string, required: true
   attr :id, :string, default: nil
 
-  @doc "Liste von `Suggestion`s mit Icon, gemischter Winrate, Begründung und Meta-Herkunft."
+  attr :card, :map,
+    default: nil,
+    doc:
+      "`%{puuid, role, notes_path, games_path}` → Matchup-Vorschläge klappen die Matchup-Karte " <>
+        "des Pick-Helfers auf (`PickCardComponent`); `nil` = nur Liste"
+
+  @doc """
+  Liste von `Suggestion`s mit Icon, gemischter Winrate, Begründung und Meta-Herkunft.
+  Mit `card` sind Vorschläge gegen einen Lane-Gegner aufklappbar.
+  """
   def suggestions(assigns) do
     ~H"""
     <p :if={@suggestions == []} class="text-sm text-slate-500">{@empty}</p>
@@ -126,35 +135,78 @@ defmodule ElixirLolCodeWeb.ChampSelectComponents do
       <li
         :for={suggestion <- @suggestions}
         data-champion={suggestion.champion}
-        class="flex items-start gap-3 rounded-lg bg-slate-950/60 px-3 py-2"
+        class="rounded-lg bg-slate-950/60 px-3 py-2"
       >
-        <img
-          src={DDragon.champion_icon_url(@version, suggestion.champion)}
-          alt=""
-          class="h-9 w-9 shrink-0 rounded-lg bg-slate-800"
-        />
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <span class="font-semibold text-slate-100">{name(@names, suggestion.champion)}</span>
-            <span
-              class={[
-                "text-sm font-semibold tabular-nums",
-                MetaComponents.win_rate_class(suggestion.win_rate.value)
-              ]}
-              title={rate_title(suggestion)}
-            >
-              {pct(suggestion.win_rate.value)}
-            </span>
-          </div>
-          <p class="text-xs text-slate-400">{suggestion.reason}</p>
-          <MetaComponents.meta_source
-            :if={suggestion.meta_source}
-            source={suggestion.meta_source}
-            class="text-[11px] text-slate-500"
-          />
-        </div>
+        <.card_toggle card={@card} suggestion={suggestion} names={@names}>
+          <.suggestion_row suggestion={suggestion} names={@names} version={@version} />
+        </.card_toggle>
       </li>
     </ol>
+    """
+  end
+
+  attr :card, :map, default: nil
+  attr :suggestion, Suggestion, required: true
+  attr :names, :map, required: true
+  slot :inner_block, required: true
+
+  defp card_toggle(
+         %{card: card, suggestion: %Suggestion{basis: :matchup, opponent: opponent}} = assigns
+       )
+       when is_map(card) and is_binary(opponent) do
+    ~H"""
+    <.live_component
+      module={ElixirLolCodeWeb.PickCardComponent}
+      id={"champ-select-card-#{@suggestion.champion}"}
+      puuid={@card.puuid}
+      champion={@suggestion.champion}
+      opponent={@suggestion.opponent}
+      role={@card.role}
+      kind={:pick}
+      names={@names}
+      notes_path={@card.notes_path}
+      games_path={@card.games_path}
+    >
+      {render_slot(@inner_block)}
+    </.live_component>
+    """
+  end
+
+  defp card_toggle(assigns), do: ~H"{render_slot(@inner_block)}"
+
+  attr :suggestion, Suggestion, required: true
+  attr :names, :map, required: true
+  attr :version, :string, required: true
+
+  defp suggestion_row(assigns) do
+    ~H"""
+    <div class="flex items-start gap-3">
+      <img
+        src={DDragon.champion_icon_url(@version, @suggestion.champion)}
+        alt=""
+        class="h-9 w-9 shrink-0 rounded-lg bg-slate-800"
+      />
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <span class="font-semibold text-slate-100">{name(@names, @suggestion.champion)}</span>
+          <span
+            class={[
+              "text-sm font-semibold tabular-nums",
+              MetaComponents.win_rate_class(@suggestion.win_rate.value)
+            ]}
+            title={rate_title(@suggestion)}
+          >
+            {pct(@suggestion.win_rate.value)}
+          </span>
+        </div>
+        <p class="text-xs text-slate-400">{@suggestion.reason}</p>
+        <MetaComponents.meta_source
+          :if={@suggestion.meta_source}
+          source={@suggestion.meta_source}
+          class="text-[11px] text-slate-500"
+        />
+      </div>
+    </div>
     """
   end
 

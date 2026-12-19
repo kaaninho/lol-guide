@@ -452,9 +452,15 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
   attr :names, :map, default: %{}
   attr :version, :string, required: true
 
+  attr :card, :map,
+    default: nil,
+    doc:
+      "`%{puuid, notes_path, games_path}` → Vorschläge klappen eine Matchup-Karte auf " <>
+        "(`PickCardComponent`); `nil` = nur Liste"
+
   @doc """
   Ergebnis des Pick-Helfers: „Aus deinem Pool“ (kombinierter Score eigene Bilanz + Meta +
-  Comfort) und „Starke Konter, die du (fast) nie spielst“ (Meta).
+  Comfort) und „Starke Konter, die du (fast) nie spielst“ (Meta), je mit Begründung.
   """
   def pick_helper(%{result: nil} = assigns) do
     ~H"""
@@ -499,29 +505,42 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
           <li
             :for={{pick, index} <- Enum.with_index(@result.picks, 1)}
             data-champion={pick.champion}
-            class="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-3"
+            class="rounded-xl border border-slate-800 bg-slate-950/50 p-3"
           >
-            <span class="w-6 text-lg font-bold tabular-nums text-slate-500">{index}.</span>
-            <img
-              src={DDragon.champion_icon_url(@version, pick.champion)}
-              alt=""
-              class="h-9 w-9 shrink-0 rounded-lg bg-slate-800"
-            />
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <span class="font-semibold text-slate-100">{name(@names, pick.champion)}</span>
-                <span
-                  class={[
-                    "text-base font-semibold tabular-nums",
-                    MetaComponents.win_rate_class(pick.score)
-                  ]}
-                  title={pick_title(pick)}
-                >
-                  ≈ {round(pick.score)} %
-                </span>
+            <.pick_card
+              card={@card}
+              id={"pick-card-pool-#{pick.champion}"}
+              champion={pick.champion}
+              opponent={@result.opponent}
+              role={@result.role}
+              kind={:pick}
+              names={@names}
+            >
+              <div class="flex items-center gap-3">
+                <span class="w-6 text-lg font-bold tabular-nums text-slate-500">{index}.</span>
+                <img
+                  src={DDragon.champion_icon_url(@version, pick.champion)}
+                  alt=""
+                  class="h-9 w-9 shrink-0 rounded-lg bg-slate-800"
+                />
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-baseline justify-between gap-2">
+                    <span class="font-semibold text-slate-100">{name(@names, pick.champion)}</span>
+                    <span
+                      class={[
+                        "text-base font-semibold tabular-nums",
+                        MetaComponents.win_rate_class(pick.score)
+                      ]}
+                      title={pick_title(pick)}
+                    >
+                      ≈ {round(pick.score)} %
+                    </span>
+                  </div>
+                  <p class="text-xs text-slate-400">{pick_detail(pick)}</p>
+                  <.reasons reasons={pick.reasons} />
+                </div>
               </div>
-              <p class="text-xs text-slate-400">{pick_detail(pick)}</p>
-            </div>
+            </.pick_card>
           </li>
         </ol>
       </div>
@@ -537,29 +556,84 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
           <li
             :for={counter <- @result.counters}
             data-champion={counter.champion}
-            class="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-3"
+            class="rounded-xl border border-slate-800 bg-slate-950/50 p-3"
           >
-            <img
-              src={DDragon.champion_icon_url(@version, counter.champion)}
-              alt=""
-              class="h-9 w-9 shrink-0 rounded-lg bg-slate-800"
-            />
-            <div class="min-w-0 flex-1 text-sm">
-              <span class="font-semibold text-slate-100">{name(@names, counter.champion)}</span>
-              <span class="text-slate-400">vs. {@enemy}</span>
-              <span class={[
-                "font-semibold tabular-nums",
-                MetaComponents.win_rate_class(counter.meta_win_rate)
-              ]}>
-                {round(counter.meta_win_rate)} %
-              </span>
-              <span class="text-slate-400">({counter.meta_games} Spiele)</span>
-              <span class="text-xs text-slate-500">– du: {own_games_text(counter.own_games)}</span>
-            </div>
+            <.pick_card
+              card={@card}
+              id={"pick-card-counter-#{counter.champion}"}
+              champion={counter.champion}
+              opponent={@result.opponent}
+              role={@result.role}
+              kind={:counter}
+              names={@names}
+            >
+              <div class="flex items-center gap-3">
+                <img
+                  src={DDragon.champion_icon_url(@version, counter.champion)}
+                  alt=""
+                  class="h-9 w-9 shrink-0 rounded-lg bg-slate-800"
+                />
+                <div class="min-w-0 flex-1 text-sm">
+                  <span class="font-semibold text-slate-100">{name(@names, counter.champion)}</span>
+                  <span class="text-slate-400">vs. {@enemy}</span>
+                  <span class={[
+                    "font-semibold tabular-nums",
+                    MetaComponents.win_rate_class(counter.meta_win_rate)
+                  ]}>
+                    {round(counter.meta_win_rate)} %
+                  </span>
+                  <span class="text-slate-400">({counter.meta_games} Spiele)</span>
+                  <span class="text-xs text-slate-500">– du: {own_games_text(counter.own_games)}</span>
+                  <.reasons reasons={counter.reasons} />
+                </div>
+              </div>
+            </.pick_card>
           </li>
         </ol>
       </div>
     </div>
+    """
+  end
+
+  attr :reasons, :list, required: true
+
+  defp reasons(assigns) do
+    ~H"""
+    <ul :if={@reasons != []} class="pick-reasons mt-1 space-y-0.5 text-xs text-slate-300">
+      <li :for={reason <- @reasons}>{reason}</li>
+    </ul>
+    """
+  end
+
+  attr :card, :map, default: nil
+  attr :id, :string, required: true
+  attr :champion, :string, required: true
+  attr :opponent, :string, required: true
+  attr :role, :string, default: nil
+  attr :kind, :atom, required: true
+  attr :names, :map, default: %{}
+  attr :version, :string, default: nil
+  slot :inner_block, required: true
+
+  # Ohne `card` nur die Zeile, sonst aufklappbar mit Matchup-Karte.
+  defp pick_card(%{card: nil} = assigns), do: ~H"{render_slot(@inner_block)}"
+
+  defp pick_card(assigns) do
+    ~H"""
+    <.live_component
+      module={ElixirLolCodeWeb.PickCardComponent}
+      id={@id}
+      puuid={@card.puuid}
+      champion={@champion}
+      opponent={@opponent}
+      role={@role}
+      kind={@kind}
+      names={@names}
+      notes_path={@card.notes_path}
+      games_path={@card.games_path}
+    >
+      {render_slot(@inner_block)}
+    </.live_component>
     """
   end
 

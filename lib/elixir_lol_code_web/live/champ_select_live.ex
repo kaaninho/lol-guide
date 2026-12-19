@@ -8,7 +8,8 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
   Rolle, Picks oder Bans. Nur lesend – RiftLedger pickt oder bannt nie selbst.
 
   Eigene Notizen (`MatchupNotesComponent`) zum gewählten/gehoverten Champion und – sobald
-  bekannt – zum Lane-Gegner.
+  bekannt – zum Lane-Gegner. Pick-Vorschläge gegen den Lane-Gegner klappen per Klick die
+  Matchup-Karte des Pick-Helfers auf (`PickCardComponent`).
   """
   use ElixirLolCodeWeb, :live_view
 
@@ -35,6 +36,7 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
       |> assign(:riot_id, riot_id)
       |> assign(:live_path, ~p"/summoners/#{platform}/#{slug}/live")
       |> assign(:notes_path, ~p"/summoners/#{platform}/#{slug}/notes")
+      |> assign(:games_path, ~p"/summoners/#{platform}/#{slug}" <> "/games")
       |> assign(:version, DDragon.default_version())
       |> ChampSelectState.init()
 
@@ -127,7 +129,18 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
               names={@champ_advice.names}
               version={@version}
               empty="Keine eigenen Spiele in dieser Rolle – noch kein Pool."
+              card={
+                %{
+                  puuid: @player.puuid,
+                  role: @champ_advice.role,
+                  notes_path: @notes_path,
+                  games_path: @games_path
+                }
+              }
             />
+            <p :if={@champ_advice.opponent} class="mt-2 text-[11px] text-slate-500">
+              Klick auf einen Vorschlag: Matchup-Karte mit Notiz, Kern-Build, Lane-Werten und letzten Spielen.
+            </p>
           </section>
           <section
             id="champ-select-bans"

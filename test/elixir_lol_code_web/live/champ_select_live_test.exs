@@ -14,6 +14,7 @@ defmodule ElixirLolCodeWeb.ChampSelectLiveTest do
     LiveClientFake,
     MatchStoreMemory,
     MetaStoreMemory,
+    NotesStoreMemory,
     RankHistoryStoreMemory
   }
 
@@ -158,10 +159,56 @@ defmodule ElixirLolCodeWeb.ChampSelectLiveTest do
       assert has_element?(
                view,
                ~s|#champ-select-picks li:first-child[data-champion="Lux"]|,
-               "Comfort +2,2"
+               "Comfort-Pick"
              )
 
-      assert has_element?(view, ~s|#champ-select-picks li[data-champion="Ahri"]|, "Comfort -1,5")
+      assert has_element?(
+               view,
+               ~s|#champ-select-picks li[data-champion="Ahri"]|,
+               "läuft es insgesamt schwächer"
+             )
+    end
+
+    test "a pick against the lane opponent opens the pick helper's matchup card", %{conn: conn} do
+      NotesStoreMemory.reset()
+      track_me()
+      ChampSelectFake.put_response({:ok, ChampSelectFake.fixture()})
+
+      {:ok, view, _html} = live(conn, @page)
+      settle(view)
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-picks li[data-champion="Ahri"]|,
+               "Deine Bilanz gegen Zed: 1/3 (25 %)"
+             )
+
+      refute has_element?(view, "#champ-select-bans [role=button]")
+      refute has_element?(view, "#champ-select-card-Ahri-card")
+
+      view |> element("#champ-select-card-Ahri [role=button]") |> render_click()
+      settle(view)
+
+      card = view |> element("#champ-select-card-Ahri-card") |> render()
+      assert card =~ "Ahri vs. Zed – warum?"
+      assert card =~ "Deine Bilanz gegen Zed: 1/3 (25 %)"
+      assert card =~ "Noch keine Notiz zu diesem Matchup."
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-card-Ahri-card-note a[href="/summoners/euw1/Faker%20Fan-EUW/notes?champion=Ahri&opponent=Zed"]|,
+               "Notiz anlegen"
+             )
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-card-Ahri-card-games a[href^="/summoners/euw1/Faker%20Fan-EUW/games/"]|
+             )
+
+      # Polling rendert neu – die Karte bleibt offen.
+      send(view.pid, :champ_select_poll)
+      settle(view)
+      assert has_element?(view, "#champ-select-card-Ahri-card")
     end
 
     test "idle states", %{conn: conn} do

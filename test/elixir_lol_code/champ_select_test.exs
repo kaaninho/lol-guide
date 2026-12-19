@@ -92,7 +92,7 @@ defmodule ElixirLolCode.ChampSelectTest do
       assert lux.win_rate.meta == 55.0
       assert lux.meta_source.games == 120
       assert ahri.win_rate.own_games == 4
-      assert ahri.reason =~ "Gegen Zed: du 1 von 4 gewonnen"
+      assert ahri.reason =~ "Deine Bilanz gegen Zed: 1/3 (25 %)"
 
       # Zed ist schon gepickt → kein Ban-Vorschlag; Wukong 0 von 3.
       assert [%Suggestion{champion: "MonkeyKing"} = ban] = advice.bans

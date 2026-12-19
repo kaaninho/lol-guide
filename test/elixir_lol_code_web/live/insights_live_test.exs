@@ -5,8 +5,9 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
   import ElixirLolCode.InsightsUiFixtures
   import ElixirLolCode.MetaFixtures
 
-  alias ElixirLolCode.Adapters.{MatchStoreMemory, MetaStoreMemory}
+  alias ElixirLolCode.Adapters.{MatchStoreMemory, MetaStoreMemory, NotesStoreMemory}
   alias ElixirLolCode.Meta
+  alias ElixirLolCode.Notes.Note
 
   @path "/summoners/euw1/Faker Fan-EUW/insights"
   @encoded "/summoners/euw1/Faker%20Fan-EUW/insights"
@@ -193,6 +194,68 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
       render_async(view, 2_000)
       assert has_element?(view, "#pick-empty")
       assert has_element?(view, "#pick-no-meta")
+    end
+
+    test "pick helper: reasons per suggestion and an expandable matchup card", %{conn: conn} do
+      NotesStoreMemory.reset()
+
+      {:ok, _} =
+        NotesStoreMemory.put_note(%Note{
+          puuid: "PUUID-ME",
+          champion: "Ahri",
+          opponent: "Zed",
+          text: "Nach Zeds W ausweichen"
+        })
+
+      fill_summary(10)
+
+      ingest_rows([
+        champion_stat("Zed", "MIDDLE", 300, 150),
+        matchup_stat("Ahri", "MIDDLE", "Zed", 380, 198),
+        matchup_stat("Galio", "MIDDLE", "Zed", 412, 231)
+      ])
+
+      {:ok, view, _html} = live(conn, @path)
+      render_async(view, 2_000)
+      view |> element("#pick-form") |> render_change(%{"enemy" => "Zed", "role" => ""})
+      render_async(view, 2_000)
+
+      assert view |> element("#pick-suggestions li[data-champion=Ahri] .pick-reasons") |> render() =~
+               "Deine Bilanz gegen Zed: 2/1 (67 %) – plus Meta 52 % aus 380 Spielen."
+
+      assert view |> element("#pick-counters li[data-champion=Galio] .pick-reasons") |> render() =~
+               "Meta-Konter: 56 % aus 412 Spielen gegen Zed – du hast ihn noch nie gespielt"
+
+      refute has_element?(view, "#pick-card-pool-Ahri-card")
+      view |> element("#pick-card-pool-Ahri [role=button]") |> render_click()
+      render_async(view, 2_000)
+
+      assert has_element?(view, "#pick-card-pool-Ahri[data-open=true]")
+      card = view |> element("#pick-card-pool-Ahri-card") |> render()
+      assert card =~ "Ahri vs. Zed – warum?"
+      assert card =~ "Nach Zeds W ausweichen"
+      assert card =~ "Letzte Spiele im Matchup"
+
+      assert has_element?(
+               view,
+               ~s|#pick-card-pool-Ahri-card-note a[href="/summoners/euw1/Faker%20Fan-EUW/notes?champion=Ahri&opponent=Zed"]|,
+               "Notiz bearbeiten"
+             )
+
+      assert has_element?(
+               view,
+               ~s|#pick-card-pool-Ahri-card-games a[href="/summoners/euw1/Faker%20Fan-EUW/games/EUW1_3"]|
+             )
+
+      view |> element("#pick-card-counter-Galio [role=button]") |> render_click()
+      render_async(view, 2_000)
+      counter_card = view |> element("#pick-card-counter-Galio-card") |> render()
+      assert counter_card =~ "Meta-Konter"
+      assert counter_card =~ "Noch kein Spiel in diesem Matchup."
+      assert counter_card =~ "Notiz anlegen"
+
+      view |> element("#pick-card-pool-Ahri [role=button]") |> render_click()
+      refute has_element?(view, "#pick-card-pool-Ahri-card")
     end
 
     test "pick helper without meta data uses own games only, with a hint", %{conn: conn} do

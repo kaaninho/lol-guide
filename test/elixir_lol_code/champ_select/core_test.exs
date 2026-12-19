@@ -206,14 +206,15 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
       assert lux.win_rate.value == 55.0
 
       # Rollen-Schnitt 10/18 = 55,6 %; Lux 4/8 → Comfort (400 + 20 · 55,6) / 28 − 55,6 = −1,6 · 0,5
+      # Comfort −0,8 bleibt unter der Satz-Schwelle → nur der Matchup-Satz.
       assert lux.reason ==
-               "Gegen Zed noch nie gespielt · Meta 55,0 % · 8 Spiele in der Rolle · Comfort -0,8"
+               "Nur Meta-Daten: Lux gewinnt 55 % gegen Zed aus 500 Spielen – du hast das Duell noch nie gespielt."
 
       assert lux.score == 54.2
       # (4 · 100 + 20 · 47) / 26 = 51,5; Comfort Ahri 6/10 → +0,7
       assert ahri.win_rate.value == 51.5
       assert ahri.score == 52.2
-      assert ahri.reason =~ "Gegen Zed: du 4 von 6 gewonnen · Meta 47,0 %"
+      assert ahri.reason =~ "Deine Bilanz gegen Zed: 4/2 (67 %) – plus Meta 47 %"
     end
 
     test "with a lane opponent the score is the pick helper's combined score" do
