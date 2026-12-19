@@ -112,15 +112,17 @@ defmodule ElixirLolCode.RateLimiterTest do
   end
 
   test "skips waiters that died while queued" do
-    limiter = start_limiter(limits: [{1, 200}])
+    # Ein Fenster von 1 s: übersprungen → ~1 s Wartezeit, nicht übersprungen → ~2 s.
+    # Die Grenze dazwischen lässt auch auf einem ausgelasteten Rechner genug Luft.
+    limiter = start_limiter(limits: [{1, 1_000}])
     :ok = RateLimiter.acquire("k", server: limiter)
 
     dead = spawn(fn -> RateLimiter.acquire("k", server: limiter) end)
-    Process.sleep(20)
+    Process.sleep(50)
     Process.exit(dead, :kill)
 
     {ms, :ok} = timed(fn -> RateLimiter.acquire("k", server: limiter) end)
-    assert ms < 400
+    assert ms < 1_500
   end
 
   test "budget/2 reports the snapshot without consuming requests" do
