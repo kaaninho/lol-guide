@@ -253,6 +253,46 @@ defmodule ElixirLolCode.MetaCrawl.PlannerCoreTest do
     end
   end
 
+  describe "lobby_players/5" do
+    test "Mid/Top teammates and opponents become targeted players of the job's tier" do
+      job = %MatchJob{match_id: "M1", region: "europe", tier: "SILVER", source_puuid: "SRC"}
+      source = %Player{puuid: "SRC", platform: "euw1", tier: "SILVER", division: "II"}
+
+      participants = [
+        %{puuid: "SRC", role: "MIDDLE", champion: "Ahri"},
+        %{puuid: "MID2", role: "MIDDLE", champion: "Yasuo"},
+        %{puuid: "TOP1", role: "TOP", champion: "Garen"},
+        %{puuid: "TOP1", role: "TOP", champion: "Garen"},
+        %{puuid: "SUP", role: "UTILITY", champion: "Yasuo"},
+        %{puuid: "NOROLE", role: nil, champion: "Yasuo"},
+        %{puuid: "", role: "TOP", champion: "Darius"}
+      ]
+
+      assert [
+               %Player{
+                 puuid: "MID2",
+                 platform: "euw1",
+                 tier: "SILVER",
+                 division: "II",
+                 main_role: "MIDDLE",
+                 priority: 70,
+                 next_crawl_at: nil
+               },
+               %Player{puuid: "TOP1", main_role: "TOP", priority: 60}
+             ] = Core.lobby_players(job, source, participants, ["Yasuo"], "euw1")
+    end
+
+    test "without source player the division stays unknown, without tier nobody is added" do
+      job = %MatchJob{match_id: "M1", region: "europe", tier: "GOLD", source_puuid: "SRC"}
+      mid = [%{puuid: "MID2", role: "MIDDLE", champion: "Zed"}]
+
+      assert [%Player{tier: "GOLD", division: nil}] =
+               Core.lobby_players(job, nil, mid, [], "euw1")
+
+      assert Core.lobby_players(%{job | tier: nil}, nil, mid, [], "euw1") == []
+    end
+  end
+
   describe "simulation: share of targeted games over processed games" do
     # Spielt Planer und Runner nach: Spieler sind gezielt oder breit, jeder Abruf liefert
     # 0..20 neue Spiele, der Runner arbeitet die Warteschlange strikt nach Priorität und
