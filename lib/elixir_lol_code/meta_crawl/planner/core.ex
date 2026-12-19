@@ -315,6 +315,33 @@ defmodule ElixirLolCode.MetaCrawl.Planner.Core do
     reschedule(learned, class(player) != class(learned))
   end
 
+  @doc """
+  Mid/Top-Mitspieler eines ausgewerteten Spiels als neue gezielte Spieler: Liga des Jobs,
+  Division des Quell-Spielers (Matchmaking hält die Lobby eng beieinander), Priorität
+  #{@targeted_priority} (+#{@pool_bonus} für einen Pool-Champion), sofort fällig. Ohne
+  Liga im Job → keine.
+  """
+  @spec lobby_players(MatchJob.t(), Player.t() | nil, [map()], [String.t()], String.t()) ::
+          [Player.t()]
+  def lobby_players(%MatchJob{tier: tier} = job, source, participants, pool, platform)
+      when is_binary(tier) do
+    for %{puuid: puuid} = participant <- participants,
+        is_binary(puuid) and puuid != "" and puuid != job.source_puuid,
+        Map.get(participant, :role) in @targeted_roles do
+      %Player{
+        puuid: puuid,
+        platform: platform,
+        tier: tier,
+        division: source && source.division,
+        main_role: participant.role,
+        priority: @targeted_priority + bonus(Map.get(participant, :champion) in pool, @pool_bonus)
+      }
+    end
+    |> Enum.uniq_by(& &1.puuid)
+  end
+
+  def lobby_players(_job, _source, _participants, _pool, _platform), do: []
+
   defp bonus(true, value), do: value
   defp bonus(false, _value), do: 0
 

@@ -223,6 +223,28 @@ defmodule ElixirLolCode.MetaCrawl.PlannerTest do
       assert %Player{priority: 50, main_role: "UTILITY"} = CrawlStoreMemory.get_player("SRC")
     end
 
+    test "unknown Mid/Top players of the lobby are added as targeted and due at once" do
+      put_players([player("SRC"), player("KNOWN", tier: "SILVER", division: "I")])
+
+      participants = [
+        %{puuid: "SRC", role: "BOTTOM", champion: "Jinx"},
+        %{puuid: "NEWMID", role: "MIDDLE", champion: "Zed"},
+        %{puuid: "KNOWN", role: "TOP", champion: "Garen"},
+        %{puuid: "NEWSUP", role: "UTILITY", champion: "Lulu"}
+      ]
+
+      assert :ok = Planner.feedback(job("SRC"), participants, @now)
+
+      assert %Player{tier: "GOLD", division: "III", main_role: "MIDDLE", priority: 60} =
+               CrawlStoreMemory.get_player("NEWMID")
+
+      assert %Player{tier: "SILVER", division: "I", priority: 50} =
+               CrawlStoreMemory.get_player("KNOWN")
+
+      assert CrawlStoreMemory.get_player("NEWSUP") == nil
+      assert "NEWMID" in Enum.map(CrawlStoreMemory.due_players(@now, 10), & &1.puuid)
+    end
+
     test "the pool is cached for an hour" do
       CrawlStoreMemory.put_state("pool", %{
         "computed_at" => DateTime.to_unix(@now) - 60,
@@ -239,10 +261,10 @@ defmodule ElixirLolCode.MetaCrawl.PlannerTest do
       assert CrawlStoreMemory.get_state("pool")["champions"] == []
     end
 
-    test "unknown source players and missing participants change nothing" do
-      assert :ok = Planner.feedback(job(nil), participants("MIDDLE", "Ahri"), @now)
+    test "unknown source players are not added, missing participants change nothing" do
       assert :ok = Planner.feedback(job("SRC"), participants("MIDDLE", "Ahri"), @now)
       assert CrawlStoreMemory.get_player("SRC") == nil
+      assert :ok = Planner.feedback(job(nil), [], @now)
 
       put_players([player("SRC")])
       assert :ok = Planner.feedback(job("SRC"), [], @now)

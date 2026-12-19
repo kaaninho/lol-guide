@@ -12,7 +12,8 @@ defmodule ElixirLolCode.MetaCrawl.Planner do
        entscheidet das Kontingent gezielt/breit (`pool_share`, siehe Core).
     Einzelne Fehler werden protokolliert; `{:error, :rate_limited}` beendet die Runde sofort.
   - `feedback/3` lernt aus einem ausgewerteten Spiel (Rolle/Champion des Quell-Spielers)
-    und passt dessen Priorität (und ggf. `next_crawl_at`) an.
+    und passt dessen Priorität (und ggf. `next_crawl_at`) an. Unbekannte Mid/Top-Mitspieler
+    der Lobby nimmt es sofort als gezielte Spieler auf (Liga des Quell-Spielers, sofort fällig).
 
   Zustand im `CrawlStore`: `"ladder"` (Ranglisten-Cursor), `"mix"` (eingereihte Spiele je
   Klasse), `"pool"` (Champion-Pool des Nutzers, 1 h gecacht).
@@ -60,17 +61,36 @@ defmodule ElixirLolCode.MetaCrawl.Planner do
 
   @doc "Lernt aus einem ausgewerteten Spiel (Teilnehmer mit Rolle und Champion)."
   @spec feedback(MatchJob.t(), [participant()], now :: DateTime.t()) :: :ok
-  def feedback(%MatchJob{source_puuid: puuid}, participants, %DateTime{} = now)
+  def feedback(%MatchJob{source_puuid: puuid} = job, participants, %DateTime{} = now)
       when is_list(participants) do
     store = CrawlStore.impl()
+    pool = pool(now)
+    source = if is_binary(puuid), do: store.get_player(puuid)
 
-    with true <- is_binary(puuid),
-         %{} = participant <- Enum.find(participants, &(Map.get(&1, :puuid) == puuid)),
-         %Player{} = player <- store.get_player(puuid) do
-      store.update_player(Core.learn(player, participant, pool(now)))
+    with %Player{} = player <- source,
+         %{} = participant <- Enum.find(participants, &(Map.get(&1, :puuid) == puuid)) do
+      store.update_player(Core.learn(player, participant, pool))
     end
 
+    add_lobby_players(job, source, participants, pool)
     :ok
+  end
+
+  # Mid/Top-Mitspieler aus derselben Lobby sofort als gezielte Spieler aufnehmen – sonst
+  # entstünden gezielte Spieler nur durch `learn/3` und wären erst nach 24 h wieder dran.
+  # Bekannte Spieler bleiben unverändert (ihre Liga stammt aus der Rangliste).
+  defp add_lobby_players(job, source, participants, pool) do
+    store = CrawlStore.impl()
+
+    new =
+      job
+      |> Core.lobby_players(source, participants, pool, config().platform)
+      |> Enum.reject(&store.get_player(&1.puuid))
+
+    if new != [] do
+      store.upsert_players(new)
+      Enum.each(new, &store.update_player/1)
+    end
   end
 
   # -- Rangliste ---------------------------------------------------------------
