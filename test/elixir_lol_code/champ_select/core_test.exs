@@ -1,0 +1,326 @@
+defmodule ElixirLolCode.ChampSelect.CoreTest do
+  use ExUnit.Case, async: true
+
+  import ElixirLolCode.InsightsFactory
+
+  alias ElixirLolCode.ChampSelect.{Core, Session, Suggestion}
+  alias ElixirLolCode.Meta.{ChampionView, MatchupView, Source}
+
+  @fixture Path.expand("../../support/fixtures/champ_select/session.json", __DIR__)
+  @ids %{
+    "103" => "Ahri",
+    "136" => "AurelionSol",
+    "31" => "Chogath",
+    "62" => "MonkeyKing",
+    "99" => "Lux",
+    "86" => "Garen",
+    "64" => "LeeSin",
+    "222" => "Jinx",
+    "412" => "Thresh",
+    "238" => "Zed"
+  }
+
+  defp raw, do: @fixture |> File.read!() |> Jason.decode!()
+
+  defp source(games),
+    do: %Source{patches: ["16.24"], tiers: ["SILVER", "GOLD"], games: games, min_games: 30}
+
+  defp matchup(champion, opponent, win_rate, games \\ 500) do
+    %MatchupView{
+      champion: champion,
+      role: "MIDDLE",
+      opponent: opponent,
+      source: source(games),
+      win_rate: win_rate,
+      games: games
+    }
+  end
+
+  defp champion_view(champion, win_rate, games \\ 1000) do
+    %ChampionView{
+      champion: champion,
+      role: "MIDDLE",
+      source: source(games),
+      win_rate: win_rate,
+      games: games
+    }
+  end
+
+  defp games(champion, n, wins, attrs \\ []) do
+    for i <- 1..n do
+      game(Keyword.merge([champion_name: champion, win: i <= wins], attrs))
+    end
+  end
+
+  describe "session/2" do
+    test "parses a realistic session from the local player's view" do
+      assert {:ok, %Session{} = session} = Core.session(raw(), @ids)
+
+      assert session.phase == :ban_pick
+      assert session.role == "MIDDLE"
+      assert session.my_champion == "Ahri"
+      refute session.locked?
+      assert session.my_action == :pick
+      assert Enum.sort(session.bans) == ["AurelionSol", "Garen", "Thresh"]
+      assert session.enemies == [%{champion: "Zed", role: nil}, %{champion: "Jinx", role: nil}]
+
+      assert %{champion: nil, intent: "Chogath", role: "TOP"} in session.allies
+      assert %{champion: "LeeSin", intent: nil, role: "JUNGLE"} in session.allies
+      assert length(session.allies) == 4
+    end
+
+    test "no player names end up in the session" do
+      {:ok, session} = Core.session(raw(), @ids)
+      refute inspect(session) =~ "Faker"
+    end
+
+    test "unknown champion ids are dropped, locked pick and finalization are read" do
+      raw =
+        raw()
+        |> put_in(["timer", "phase"], "FINALIZATION")
+        |> Map.update!("actions", fn actions ->
+          List.update_at(actions, 4, fn [mine | rest] ->
+            [%{mine | "completed" => true, "isInProgress" => false} | rest]
+          end)
+        end)
+        |> Map.put("bans", %{"myTeamBans" => [999_999], "theirTeamBans" => []})
+
+      assert {:ok, session} = Core.session(raw, @ids)
+      assert session.phase == :finalization
+      assert session.locked?
+      assert session.my_action == nil
+      refute 999_999 in session.bans
+    end
+
+    test "missing role (blind pick) and empty actions" do
+      raw =
+        raw()
+        |> Map.put("actions", [])
+        |> Map.put("bans", %{})
+        |> Map.update!("myTeam", fn team ->
+          Enum.map(team, &Map.put(&1, "assignedPosition", ""))
+        end)
+
+      assert {:ok, %Session{role: nil, bans: [], my_action: nil}} = Core.session(raw, @ids)
+    end
+
+    test "invalid input" do
+      assert Core.session(%{}, @ids) == {:error, :invalid_session}
+      assert Core.session(nil, @ids) == {:error, :invalid_session}
+
+      assert Core.session(%{"localPlayerCellId" => 7, "myTeam" => []}, @ids) ==
+               {:error, :invalid_session}
+    end
+  end
+
+  describe "role/2 and main_role/1" do
+    test "assigned position wins, otherwise the most played role" do
+      games = games("Ahri", 3, 1, team_position: "TOP") ++ games("Zed", 1, 1)
+      assert Core.role(%Session{role: "UTILITY"}, games) == {"UTILITY", :assigned}
+      assert Core.role(%Session{}, games) == {"TOP", :main_role}
+      assert Core.role(%Session{}, []) == {nil, nil}
+    end
+
+    test "remakes and empty positions do not count" do
+      games =
+        games("Ahri", 3, 1, team_position: "TOP", remake: true) ++
+          games("Ahri", 1, 1, team_position: "") ++ games("Ahri", 1, 1)
+
+      assert Core.main_role(games) == "MIDDLE"
+    end
+  end
+
+  describe "lane_opponent/3" do
+    test "same position from the session, else the only enemy whose meta role matches" do
+      session = %Session{enemies: [%{champion: "Zed", role: nil}, %{champion: "Jinx", role: nil}]}
+      roles = %{"Zed" => "MIDDLE", "Jinx" => "BOTTOM"}
+
+      assert Core.lane_opponent(session, "MIDDLE", roles) == {"Zed", :meta_role}
+      assert Core.lane_opponent(session, "TOP", roles) == {nil, nil}
+      assert Core.lane_opponent(session, nil, roles) == {nil, nil}
+
+      positioned = %{session | enemies: [%{champion: "Lux", role: "MIDDLE"} | session.enemies]}
+      assert Core.lane_opponent(positioned, "MIDDLE", roles) == {"Lux", :position}
+    end
+
+    test "two candidates are ambiguous" do
+      session = %Session{enemies: [%{champion: "Zed", role: nil}, %{champion: "Lux", role: nil}]}
+
+      assert Core.lane_opponent(session, "MIDDLE", %{"Zed" => "MIDDLE", "Lux" => "MIDDLE"}) ==
+               {nil, nil}
+    end
+  end
+
+  describe "picks/1" do
+    test "without a lane opponent: own pool in the role blended with the champion meta" do
+      games =
+        games("Ahri", 10, 6) ++
+          games("Lux", 4, 4) ++ games("Garen", 5, 5, team_position: "TOP")
+
+      picks =
+        Core.picks(%{
+          session: %Session{},
+          games: games,
+          role: "MIDDLE",
+          meta_champions: %{"Ahri" => champion_view("Ahri", 52.0)},
+          names: %{"Ahri" => "Ahri"}
+        })
+
+      assert [%Suggestion{champion: "Lux"}, %Suggestion{champion: "Ahri"} = ahri] = picks
+      assert ahri.basis == :champion
+      # (6 · 100 + 20 · 52) / (10 + 20) = 54,7
+      assert ahri.win_rate.value == 54.7
+      assert ahri.win_rate.own_games == 10
+      assert ahri.meta_source.games == 1000
+      assert ahri.pool_games == 10
+      assert ahri.reason == "Ahri: 10 Spiele in der Rolle, du 60,0 % · Meta 52,0 %"
+
+      # Lux ohne Meta: angezeigt 100 %, gerankt mit 50 % als Ersatz: (400 + 1000) / 24 = 58,3
+      [lux | _] = picks
+      assert lux.win_rate.value == 100.0
+      assert lux.score == 58.3
+      assert lux.meta_source == nil
+      assert lux.reason =~ "keine Meta-Daten"
+    end
+
+    test "with a lane opponent: own record against him blended with the meta matchup" do
+      games =
+        games("Ahri", 6, 4, opponent_champion_name: "Zed") ++
+          games("Ahri", 4, 2) ++ games("Lux", 8, 4)
+
+      picks =
+        Core.picks(%{
+          session: %Session{},
+          games: games,
+          role: "MIDDLE",
+          opponent: "Zed",
+          meta_matchups: %{
+            {"Ahri", "Zed"} => matchup("Ahri", "Zed", 47.0),
+            {"Lux", "Zed"} => matchup("Lux", "Zed", 55.0)
+          },
+          names: %{"Zed" => "Zed"}
+        })
+
+      assert [%Suggestion{champion: "Lux"} = lux, %Suggestion{champion: "Ahri"} = ahri] = picks
+      assert lux.basis == :matchup and lux.opponent == "Zed"
+      assert lux.win_rate.value == 55.0
+      assert lux.reason == "Gegen Zed noch nie gespielt · Meta 55,0 % · 8 Spiele in der Rolle"
+      # (4 · 100 + 20 · 47) / 26 = 51,5
+      assert ahri.win_rate.value == 51.5
+      assert ahri.reason =~ "Gegen Zed: du 4 von 6 gewonnen · Meta 47,0 %"
+    end
+
+    test "falls back to the champion basis when there is nothing on the matchup" do
+      [pick] =
+        Core.picks(%{
+          session: %Session{},
+          games: games("Ahri", 3, 2),
+          role: "MIDDLE",
+          opponent: "Zed"
+        })
+
+      assert pick.basis == :champion
+      assert pick.opponent == nil
+    end
+
+    test "banned and picked champions and teammates' hovers are excluded, the own hover is not" do
+      games = Enum.flat_map(~w(Ahri Zed Lux Garen Chogath), &games(&1, 3, 2))
+
+      session = %Session{
+        my_champion: "Ahri",
+        bans: ["Garen"],
+        enemies: [%{champion: "Zed", role: nil}],
+        allies: [%{champion: nil, intent: "Chogath", role: "TOP"}]
+      }
+
+      picks = Core.picks(%{session: session, games: games, role: "MIDDLE"})
+      assert picks |> Enum.map(& &1.champion) |> Enum.sort() == ["Ahri", "Lux"]
+    end
+
+    test "no role or no games → no picks" do
+      assert Core.picks(%{session: %Session{}, games: games("Ahri", 3, 2), role: nil}) == []
+      assert Core.picks(%{session: %Session{}, games: [], role: "MIDDLE"}) == []
+    end
+  end
+
+  describe "bans/1" do
+    test "worst lane opponents first, blended with the meta for the own champion" do
+      games =
+        games("Ahri", 5, 1, opponent_champion_name: "Zed") ++
+          games("Ahri", 4, 1, opponent_champion_name: "Lux") ++
+          games("Ahri", 6, 5, opponent_champion_name: "Garen") ++
+          games("Ahri", 1, 0, opponent_champion_name: "Jinx")
+
+      bans =
+        Core.bans(%{
+          session: %Session{my_champion: "Ahri"},
+          games: games,
+          role: "MIDDLE",
+          meta_matchups: %{
+            {"Ahri", "Zed"} => matchup("Ahri", "Zed", 46.0),
+            {"Ahri", "Lux"} => matchup("Ahri", "Lux", 51.0)
+          },
+          names: %{"Ahri" => "Ahri", "Zed" => "Zed"}
+        })
+
+      # Zed (100 + 920) / 25 = 40,8; Lux (100 + 1020) / 24 = 46,7; Garen > 50 → raus;
+      # Jinx nur 1 Spiel → kein Kandidat.
+      assert Enum.map(bans, & &1.champion) == ["Zed", "Lux"]
+      [zed | _] = bans
+      assert zed.win_rate.value == 40.8
+      assert zed.reason == "Du gegen Zed: 1 von 5 gewonnen · Meta 46,0 % für Ahri"
+      assert zed.meta_source.games == 500
+    end
+
+    test "without an own champion the pool is the meta reference (weighted by games)" do
+      games =
+        games("Ahri", 6, 3) ++
+          games("Lux", 4, 2) ++ games("Ahri", 2, 0, opponent_champion_name: "Zed")
+
+      [zed] =
+        Core.bans(%{
+          session: %Session{},
+          games: games,
+          role: "MIDDLE",
+          meta_matchups: %{
+            {"Ahri", "Zed"} => matchup("Ahri", "Zed", 40.0, 300),
+            {"Lux", "Zed"} => matchup("Lux", "Zed", 60.0, 100)
+          }
+        })
+
+      # Meta (40 · 300 + 60 · 100) / 400 = 45 aus 400 Spielen
+      assert zed.win_rate.meta == 45.0
+      assert zed.win_rate.meta_games == 400
+      assert zed.reason =~ "für deinen Pool"
+    end
+
+    test "banned, picked and hovered champions are not suggested" do
+      games =
+        Enum.flat_map(
+          ~w(Zed Lux Garen Chogath Ahri),
+          &games("Ahri", 3, 0, opponent_champion_name: &1)
+        )
+
+      session = %Session{
+        my_champion: "Ahri",
+        bans: ["Garen"],
+        enemies: [%{champion: "Zed", role: nil}],
+        allies: [%{champion: nil, intent: "Chogath", role: "TOP"}]
+      }
+
+      assert [%Suggestion{champion: "Lux"}] =
+               Core.bans(%{session: session, games: games, role: "MIDDLE"})
+    end
+
+    test "no role → no bans" do
+      games = games("Ahri", 3, 0, opponent_champion_name: "Zed")
+      assert Core.bans(%{session: %Session{}, games: games, role: nil}) == []
+    end
+  end
+
+  test "key/1 ignores phase and timer but not picks and bans" do
+    {:ok, session} = Core.session(raw(), @ids)
+    assert Core.key(session) == Core.key(%{session | phase: :finalization, my_action: nil})
+    refute Core.key(session) == Core.key(%{session | bans: ["Lux" | session.bans]})
+  end
+end
