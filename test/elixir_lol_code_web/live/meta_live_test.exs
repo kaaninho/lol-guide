@@ -4,8 +4,8 @@ defmodule ElixirLolCodeWeb.MetaLiveTest do
   import Phoenix.LiveViewTest
   import ElixirLolCode.MetaBoardFixtures
 
-  alias ElixirLolCode.Adapters.{MatchStoreMemory, MetaStoreMemory}
-  alias ElixirLolCode.{InsightsFactory, MetaCrawl}
+  alias ElixirLolCode.Adapters.{CrawlStoreMemory, MatchStoreMemory, MetaStoreMemory}
+  alias ElixirLolCode.{InsightsFactory, MetaCrawl, MetaRetention}
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.MetaCrawl.Status
   alias ElixirLolCode.StaticData
@@ -158,6 +158,23 @@ defmodule ElixirLolCodeWeb.MetaLiveTest do
     assert has_element?(view, "#meta-crawl-status[data-state=disabled]")
   end
 
+  test "crawler panel shows storage and updates after a cleanup", %{conn: conn} do
+    CrawlStoreMemory.reset()
+    seed_mid()
+    count_matches("16.22", "GOLD", 3)
+
+    {:ok, view, _html} = live(conn, "/meta")
+    render_async(view)
+    assert has_element?(view, "#meta-crawl-status-storage-patches", "2 Patches")
+    assert has_element?(view, "#meta-crawl-status-storage-last-run", "noch nie")
+    assert has_element?(view, "#meta-crawl-status-storage-rows", "Spiele")
+
+    {:ok, _run} = MetaRetention.run(DateTime.utc_now(), keep_patches: 1)
+
+    assert has_element?(view, "#meta-crawl-status-storage-patches", "1 Patch")
+    assert has_element?(view, "#meta-crawl-status-storage-last-run", "gerade eben")
+  end
+
   test "status published over PubSub reaches the page", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/meta")
 
@@ -201,6 +218,14 @@ defmodule ElixirLolCodeWeb.MetaLiveTest do
       assert html =~ "Insgesamt 16 Spiele"
       # neuester Patch zuerst
       assert :binary.match(html, "16.10") < :binary.match(html, "16.9")
+    end
+
+    test "format_bytes/1" do
+      assert MetaCrawlComponents.format_bytes(0) == "–"
+      assert MetaCrawlComponents.format_bytes(500) == "1 KB"
+      assert MetaCrawlComponents.format_bytes(204_800) == "200 KB"
+      assert MetaCrawlComponents.format_bytes(88_080_384) == "84 MB"
+      assert MetaCrawlComponents.format_bytes(1_288_490_189) == "1,2 GB"
     end
   end
 end

@@ -20,6 +20,8 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
   alias ElixirLolCode.{Meta, MetaCrawl, StaticData, Sync}
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.MetaCrawl.{Runner, Status}
+  alias ElixirLolCode.MetaRetention
+  alias ElixirLolCode.MetaRetention.{Run, Storage}
   alias ElixirLolCode.RankHistory.Snapshot
   alias ElixirLolCode.Sync.Status, as: SyncStatus
 
@@ -374,6 +376,33 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
       assert has_element?(view, "#dashboard-crawl-resume")
       view |> element("#dashboard-crawl-resume") |> render_click()
       assert CrawlStoreMemory.get_state(Runner.state_key()) == %{"paused" => false}
+    end
+
+    test "storage line: database size, meta patches and last cleanup", %{conn: conn} do
+      view = open(conn)
+      Phoenix.PubSub.broadcast(ElixirLolCode.PubSub, MetaCrawl.topic(), {:meta_crawl, %Status{}})
+
+      # Erst die gemessene Belegung (Memory-Store: keine Datei, nie bereinigt) …
+      assert render_async(view) =~ "Datenbank"
+      assert has_element?(view, "#dashboard-storage-size", "–")
+      assert has_element?(view, "#dashboard-storage-patches", "0 Patches")
+      assert has_element?(view, "#dashboard-storage-last-run", "noch nie")
+
+      # … dann die Meldung nach einer Bereinigung.
+      Phoenix.PubSub.broadcast(
+        ElixirLolCode.PubSub,
+        MetaRetention.topic(),
+        {:meta_retention,
+         %Storage{
+           db_bytes: 88_080_384,
+           patches: ["16.24", "16.23"],
+           last_run: %Run{at: DateTime.add(DateTime.utc_now(), -750, :second)}
+         }}
+      )
+
+      assert has_element?(view, "#dashboard-storage-size", "84 MB")
+      assert has_element?(view, "#dashboard-storage-patches", "2 Patches")
+      assert has_element?(view, "#dashboard-storage-last-run", "vor 12 Min.")
     end
 
     test "expired API key shows a red hint", %{conn: conn} do

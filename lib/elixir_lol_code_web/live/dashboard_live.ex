@@ -18,7 +18,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
   """
   use ElixirLolCodeWeb, :live_view
 
-  alias ElixirLolCode.{Dashboard, PatchDiff, PostGame}
+  alias ElixirLolCode.{Dashboard, MetaRetention, PatchDiff, PostGame}
   alias ElixirLolCode.Dashboard.Live
   alias ElixirLolCode.Profiles.Core, as: ProfilesCore
 
@@ -68,6 +68,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
       |> assign(:matchup_key, nil)
       |> assign(:matchup, nil)
       |> assign(:crawl, nil)
+      |> assign(:storage, nil)
       |> assign(:sync, data.sync)
       |> assign(:budget, data.budget)
       |> assign(:key_configured?, data.key_configured?)
@@ -78,8 +79,12 @@ defmodule ElixirLolCodeWeb.DashboardLive do
 
     if connected?(socket) do
       :ok = Dashboard.subscribe(player)
+      :ok = MetaRetention.subscribe()
       send(self(), @poll)
-      start_async(socket, :crawl, fn -> Dashboard.crawl_status() end)
+
+      socket
+      |> start_async(:crawl, fn -> Dashboard.crawl_status() end)
+      |> start_async(:storage, fn -> MetaRetention.storage() end)
     else
       socket
     end
@@ -173,6 +178,10 @@ defmodule ElixirLolCodeWeb.DashboardLive do
 
   def handle_info({:meta_crawl, status}, socket), do: {:noreply, assign(socket, :crawl, status)}
 
+  # Nach jeder Meta-Bereinigung (stündlich): Speicherbelegung neu.
+  def handle_info({:meta_retention, storage}, socket),
+    do: {:noreply, assign(socket, :storage, storage)}
+
   # Spielende erkannt (siehe `maybe_sync_after_game/2`): genau ein Sync.
   def handle_info(:post_game_sync, socket) do
     case PostGame.request_sync(socket.assigns.player.puuid) do
@@ -222,6 +231,11 @@ defmodule ElixirLolCodeWeb.DashboardLive do
   end
 
   def handle_async(:crawl, {:exit, _reason}, socket), do: {:noreply, socket}
+
+  def handle_async(:storage, {:ok, storage}, socket),
+    do: {:noreply, assign(socket, :storage, socket.assigns.storage || storage)}
+
+  def handle_async(:storage, {:exit, _reason}, socket), do: {:noreply, socket}
 
   # Übergang „im Spiel“ → etwas anderes: nach kurzer Wartezeit EINEN Sync anstoßen.
   defp maybe_sync_after_game(socket, %Live{state: state}) do
@@ -352,6 +366,7 @@ defmodule ElixirLolCodeWeb.DashboardLive do
           player={@player}
           sync={@sync}
           crawl={@crawl}
+          storage={@storage}
           budget={@budget}
           key_state={@key_state}
           now={@now}
