@@ -51,6 +51,9 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
     Komponenten angerechnet) oder `nil`; `complete_now?`: reicht das Gold dafür;
     `buy_now`: sonst die Komponenten, die das Gold jetzt erlaubt (größte zuerst)
   - `version`: Data-Dragon-Version für Item-Bilder
+  - `next_reasons`: Begründung für `next_item` (deutsche Sätze, wichtigster zuerst; siehe
+    `ItemAdvice.Core`, Abschnitt „Begründung“), `next_tier`: `:standard` (bewährter Kauf:
+    eigene Winrate oder Meta mit genug Spielen), `:tentative` (wenige Daten) oder `nil`
   """
   defstruct [
     :champion_id,
@@ -59,7 +62,9 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
     :target_cost,
     :version,
     :meta_source,
+    :next_tier,
     basis: :none,
+    next_reasons: [],
     owned_finished: [],
     alternatives: [],
     champion_games: 0,
@@ -80,6 +85,8 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
           version: String.t() | nil,
           basis: basis(),
           meta_source: ElixirLolCode.Meta.Source.t() | nil,
+          next_reasons: [String.t()],
+          next_tier: :standard | :tentative | nil,
           owned_finished: [pos_integer()],
           alternatives: [ElixirLolCode.Insights.Row.t()],
           champion_games: non_neg_integer(),
@@ -169,6 +176,9 @@ defmodule ElixirLolCode.ItemAdvice.Recommendation do
     (`%{champion_id, champion_name}`, gefährlichster zuerst)
   - `score`: Bewertung (siehe `ItemAdvice.Situational`), `gold`: Gesamtpreis,
     `cost`: Restpreis mit eigenen Komponenten, `complete_now?`: reicht das Gold
+  - `need_value`: Stärke des Haupt-Bedarfs im Gegnerteam (0,0–1,0)
+  - `tier`: verständliche Stufe (`Situational.tier/2`): `:strong` („Sehr stark empfohlen“),
+    `:recommended` („Empfohlen“), `:optional` („Kann man machen“)
   """
   @enforce_keys [:item_id, :need]
   defstruct [
@@ -179,6 +189,8 @@ defmodule ElixirLolCode.ItemAdvice.Recommendation do
     gold: 0,
     cost: 0,
     score: 0.0,
+    need_value: 0.0,
+    tier: :optional,
     complete_now?: false,
     also: [],
     champions: []
@@ -193,7 +205,11 @@ defmodule ElixirLolCode.ItemAdvice.Recommendation do
           gold: non_neg_integer(),
           cost: non_neg_integer(),
           score: float(),
+          need_value: float(),
+          tier: tier(),
           complete_now?: boolean(),
           champions: [%{champion_id: String.t(), champion_name: String.t()}]
         }
+
+  @type tier :: :strong | :recommended | :optional
 end

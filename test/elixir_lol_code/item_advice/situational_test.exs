@@ -420,6 +420,45 @@ defmodule ElixirLolCode.ItemAdvice.SituationalTest do
       assert boosted.score > base.score
     end
 
+    test "tiers: fed healers without anti-heal are a strong pick, weak needs optional", ctx do
+      snap =
+        snapshot(me("Jinx"), [
+          enemy("Soraka", kills: 3, deaths: 1),
+          enemy("Aatrox", kills: 11, deaths: 2, level: 14, items: [@bloodthirster]),
+          enemy("Ornn"),
+          enemy("Zed"),
+          enemy("Ashe")
+        ])
+
+      assert [mortal, randuin] = recommend(ctx, snap)
+      assert %Recommendation{item_id: @mortal, tier: :strong, need_value: 1.0} = mortal
+      # Rüstungsbedarf vorhanden, aber nur mäßig gedeckt → knapp über der Schwelle
+      assert %Recommendation{item_id: @randuin, tier: :optional} = randuin
+      assert randuin.score < 0.55
+
+      # klarer Kontroll-Bedarf, aber nur ein mittelstarkes Gegenmittel → Empfohlen
+      cc =
+        snapshot(me("Jinx"), [
+          enemy("Leona"),
+          enemy("Nautilus"),
+          enemy("Lux"),
+          enemy("Ashe"),
+          enemy("Annie")
+        ])
+
+      assert %Recommendation{tier: :recommended} =
+               recommend(ctx, cc) |> Enum.find(&(&1.need == :crowd_control))
+    end
+
+    test "tier/2 thresholds" do
+      assert Situational.tier(1.0, 0.75) == :strong
+      assert Situational.tier(1.4, 0.74) == :recommended
+      assert Situational.tier(0.99, 1.0) == :recommended
+      assert Situational.tier(0.55, 0.2) == :recommended
+      assert Situational.tier(0.549, 1.0) == :optional
+      assert Situational.tier(0.3, 0.3) == :optional
+    end
+
     test "affordability: remaining cost and complete_now?", ctx do
       snap = snapshot(me("Jinx"), [enemy("Soraka"), enemy("Aatrox")], gold: 3100)
 
