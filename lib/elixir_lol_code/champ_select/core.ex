@@ -25,7 +25,8 @@ defmodule ElixirLolCode.ChampSelect.Core do
     eigene Bilanz gegen den Gegner (in der Rolle) gemischt mit der Meta-Winrate des Duells
     (`:matchup`). Rang-Wert `score` = kombinierter Score des Pick-Helfers
     (`PickHelper.Core.pick/1`: Mischung + kleiner Comfort-Zuschlag für die eigene Stärke
-    auf dem Champion), damit Erkenntnisse und Champion-Auswahl gleich ranken.
+    auf dem Champion), damit Erkenntnisse und Champion-Auswahl gleich ranken. Begründung =
+    die ersten 2 Sätze von `PickHelper.Reasons.for_pick/3` (inkl. Lane-Phase im Matchup).
   - sonst eigene Bilanz mit dem Champion in der Rolle gemischt mit seiner Meta-Winrate
     in der Rolle (`:champion`); `score` = dieselbe Mischung.
 
@@ -47,12 +48,15 @@ defmodule ElixirLolCode.ChampSelect.Core do
   alias ElixirLolCode.Meta.{MatchupView, Source}
   alias ElixirLolCode.Meta.Blend.Core, as: Blend
   alias ElixirLolCode.PickHelper.Core, as: PickScore
+  alias ElixirLolCode.PickHelper.Reasons
 
   @pool_size 6
   @min_ban_games 2
   @ban_candidates 12
   @ban_reference 3
   @prior 50.0
+  # So viele Sätze der Pick-Helfer-Begründung zeigt ein Matchup-Vorschlag.
+  @reason_sentences 2
 
   @positions %{
     "top" => "TOP",
@@ -321,7 +325,8 @@ defmodule ElixirLolCode.ChampSelect.Core do
         if opponent, do: versus(played, entry.champion, opponent, role), else: {0, 0}
 
       if opponent && (count > 0 or match?(%MatchupView{}, matchup)) do
-        matchup_pick(entry, opponent, {wins, count}, matchup, baseline, names)
+        lane = Reasons.lane(played, entry.champion, opponent, role)
+        matchup_pick(entry, {opponent, role}, {wins, count}, matchup, {baseline, lane}, names)
       else
         champion_pick(entry, Map.get(meta_champions, entry.champion), names)
       end
@@ -329,28 +334,19 @@ defmodule ElixirLolCode.ChampSelect.Core do
     |> Enum.sort_by(&{-&1.score, -&1.pool_games, &1.champion})
   end
 
-  defp matchup_pick(entry, opponent, {wins, count}, matchup, baseline, names) do
+  defp matchup_pick(entry, {opponent, role}, versus, matchup, {baseline, lane}, names) do
     scored =
-      PickScore.pick(%{
+      %{
         champion: entry.champion,
         opponent: opponent,
-        versus: {wins, count},
+        role: role,
+        versus: versus,
         champion_record: {entry.wins, entry.games},
         baseline: baseline,
         meta: matchup
-      })
-
-    own_text =
-      if count > 0,
-        do: "Gegen #{name(names, opponent)}: du #{wins} von #{count} gewonnen",
-        else: "Gegen #{name(names, opponent)} noch nie gespielt"
-
-    meta_text =
-      if scored.meta_win_rate,
-        do: "Meta #{pct(scored.meta_win_rate)}",
-        else: "keine Meta-Daten zum Duell"
-
-    comfort_text = if scored.comfort != 0.0, do: " · Comfort #{signed(scored.comfort)}", else: ""
+      }
+      |> PickScore.pick()
+      |> PickScore.with_reasons(lane, names)
 
     %Suggestion{
       champion: entry.champion,
@@ -360,7 +356,7 @@ defmodule ElixirLolCode.ChampSelect.Core do
       meta_source: scored.meta_source,
       pool_games: entry.games,
       score: scored.score,
-      reason: "#{own_text} · #{meta_text} · #{entry.games} Spiele in der Rolle#{comfort_text}"
+      reason: scored.reasons |> Enum.take(@reason_sentences) |> Enum.join(" ")
     }
   end
 
@@ -488,12 +484,6 @@ defmodule ElixirLolCode.ChampSelect.Core do
   defp playable(games), do: Enum.reject(games, & &1.remake)
 
   defp name(names, id), do: Map.get(names, id, id)
-
-  defp signed(value) when value > 0, do: "+" <> number(value)
-  defp signed(value), do: number(value)
-
-  defp number(value),
-    do: value |> :erlang.float_to_binary(decimals: 1) |> String.replace(".", ",")
 
   defp pct(value) do
     (value * 1.0)
