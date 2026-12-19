@@ -52,6 +52,9 @@ config :elixir_lol_code, :meta_crawl,
   tiers: ~w(SILVER GOLD),
   pool_share: 0.5
 
+# Keine periodische Meta-Bereinigung während der Tests
+config :elixir_lol_code, :meta_retention, enabled: false, keep_patches: 2, finished_jobs_days: 7
+
 config :elixir_lol_code, :game_data, ElixirLolCode.Adapters.GameDataFake
 config :elixir_lol_code, :live_client, ElixirLolCode.Adapters.LiveClientFake
 
