@@ -24,6 +24,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Feature | Route | Inhalt |
 |---|---|---|
 | Suche | `/search` | Riot-ID + Plattform (`/` = Übersicht) |
+| Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler; ohne getrackten Spieler Leerseite mit Suche |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
 | Erkenntnisse | `…/insights` | Champion-Pool, Matchups, Pick-Helfer, Tageszeit/Wochentag, Tilt, Sessions, Lane-Phase-Kennzahlen, Objectives, Trend (Details: README) |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
@@ -35,8 +36,8 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 **Navigation:** feste Leiste oben (`Layouts.nav_bar/1`) mit Übersicht, Live, Spiele, Erkenntnisse, Lane, Builds,
 Meta und Suchfeld (Riot-ID + Server). `@nav` setzt der `on_mount`-Hook `ElixirLolCodeWeb.NavHook` (in
 `use ElixirLolCodeWeb, :live_view`) bei jedem `handle_params` aus dem Pfad (rein: `ElixirLolCodeWeb.Nav`).
-Spieler-Links zeigen auf den angesehenen Spieler, sonst auf den Standardspieler (`Sync.default_player/0`:
-benannter getrackter Spieler, bevorzugt mit Auto-Sync, dann längste Historie); ohne Spieler ausgeblendet.
+Spieler-Links zeigen auf den angesehenen Spieler, sonst auf den Standardspieler (`Dashboard.default_player/0`,
+derselbe wie auf der Übersicht); ohne Spieler ausgeblendet.
 Neue LiveViews brauchen nichts zu tun; neue Bereiche in `Nav` (Pfad → Bereich) und `Layouts` (Link) ergänzen.
 
 UI auf Deutsch; echte Champion-Namen und Bildversion aus Data Dragon.
@@ -56,7 +57,7 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `GameData` (Data Dragon) | `DDragonHttp` | `GameDataFake` |
 | `LiveClient` (Live Client Data API, `https://127.0.0.1:2999`) | `LiveClientHttp` | `LiveClientFake` |
 
-- **Shells:** `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
+- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
   `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
@@ -70,6 +71,20 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 **Navigation**
 - [ ] Standardspieler ist eine Heuristik (Auto-Sync, dann Backfill-Fortschritt), nicht „zuerst angelegt“:
   `list_tracked_players` liefert laut Vertrag nach PUUID sortiert und ohne Anlagezeitpunkt.
+**Übersicht (`DashboardLive`, `Dashboard`, `Dashboard.Core`)**
+- Standardspieler: `config :elixir_lol_code, :dashboard, default_player: "kaaninho#EUW", default_platform: "euw1"`;
+  ist er nicht getrackt → Auto-Sync-Spieler mit den meisten Spielen (der Port kennt kein Anlegedatum).
+- Live-Kachel: alle 5 s `LiveClient.snapshot/0` (nur `127.0.0.1:2999`, keine Riot-Anfrage); im Spiel
+  Lane-Gegner (gleiche Rolle laut Client, sonst häufigster Lane-Gegner der Historie), `ItemAdvice.advise/2`
+  und einmal je Champion/Gegner `Matchups.card/3` (eigene Bilanz + Meta). Fehler des Clients = „Nicht im Spiel“.
+- Form/Champions: ein Laden der Spiele → `Dashboard.Core.form/1`, `top_hint/1` (Tilt, lange Sessions,
+  stärkster Champion, schwächstes Matchup; ≥ 8 Punkte Abstand zur Gesamt-Winrate), `top_champions/2`
+  (Top 5 aus den letzten 100 Mid/Top-Spielen) + `Meta.champion_strength/2`; neu geladen nach jedem Sync.
+- Daten & Crawler: Sync-Status (PubSub), `MetaCrawl.status/0` (PubSub, Pausieren/Fortsetzen), Riot-Kontingent
+  (`Sync.request_budget/1`, alle 5 s), API-Key-Zustand aus `RIOT_API_KEY` + `:unauthorized`/`:forbidden` im
+  Sync bzw. „API-Key“ in `last_error` des Crawlers.
+- [ ] Noch nie gegen ein echtes laufendes Spiel getestet; Spielzeit läuft nur im 5-s-Takt weiter.
+- [ ] Key-Zustand „abgelaufen“ erst sichtbar, nachdem Sync oder Crawler einen Fehler gemeldet haben.
 
 **Live-Spiel**
 - [ ] Noch nie gegen ein echtes laufendes Spiel getestet.

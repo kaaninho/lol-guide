@@ -1,0 +1,324 @@
+defmodule ElixirLolCodeWeb.DashboardLive do
+  @moduledoc """
+  Übersichtsseite (`/`) für den Standardspieler (`Dashboard.default_player/0`):
+  Live-Game (volle Breite), darunter Deine Form | Deine Champions im Patch | Daten & Crawler.
+  Ohne getrackten Spieler eine Leerseite mit Suchformular.
+
+  Aktualisierung ohne Neuladen:
+    * alle #{div(5_000, 1000)} s: Live Client Data API auf diesem PC (`Dashboard.live/2`, keine
+      Riot-Anfrage) und das Riot-Kontingent (Rate-Limiter, lokal)
+    * PubSub: Sync-Status des Spielers (`{:sync_status, _}`; nach einem Sync werden Form und
+      Champions neu geladen) und Meta-Crawler (`{:meta_crawl, _}`)
+
+  Teures (Spiele, Meta, Crawler-Zähler, Matchup) läuft asynchron.
+  """
+  use ElixirLolCodeWeb, :live_view
+
+  alias ElixirLolCode.Dashboard
+  alias ElixirLolCode.Dashboard.Live
+  alias ElixirLolCode.Profiles.Core, as: ProfilesCore
+  alias ElixirLolCodeWeb.{DashboardComponents, SummonerPath}
+
+  @poll :dashboard_poll
+  @poll_ms 5_000
+  @default_platform "euw1"
+
+  @impl true
+  def mount(_params, _session, socket) do
+    socket = assign(socket, :page_title, "Übersicht")
+
+    case Dashboard.default_player() do
+      nil -> {:ok, mount_empty(socket)}
+      player -> {:ok, mount_player(socket, player)}
+    end
+  end
+
+  defp mount_empty(socket) do
+    socket
+    |> assign(:player, nil)
+    |> assign(:platforms, ProfilesCore.platforms())
+    |> assign(:error, nil)
+    |> assign(:form, to_form(%{"riot_id" => "", "platform" => @default_platform}))
+  end
+
+  defp mount_player(socket, player) do
+    riot_id = Dashboard.riot_id(player)
+    slug = slug(riot_id)
+    data = Dashboard.data_status(player)
+
+    socket =
+      socket
+      |> assign(:player, player)
+      |> assign(:riot_id, riot_id)
+      |> assign(:profile_path, ~p"/summoners/#{player.platform}/#{slug}")
+      |> assign(:now, DateTime.utc_now())
+      |> assign(:live, %Live{})
+      |> assign(:live_prepared, false)
+      |> assign(:live_timer, nil)
+      |> assign(:matchup_key, nil)
+      |> assign(:matchup, nil)
+      |> assign(:crawl, nil)
+      |> assign(:sync, data.sync)
+      |> assign(:budget, data.budget)
+      |> assign(:key_configured?, data.key_configured?)
+      |> load_overview()
+
+    if connected?(socket) do
+      :ok = Dashboard.subscribe(player)
+      send(self(), @poll)
+      start_async(socket, :crawl, fn -> Dashboard.crawl_status() end)
+    else
+      socket
+    end
+  end
+
+  defp slug(riot_id) do
+    case SummonerPath.to_slug(riot_id) do
+      {:ok, slug} -> slug
+      :error -> URI.encode(riot_id)
+    end
+  end
+
+  defp load_overview(socket) do
+    puuid = socket.assigns.player.puuid
+    assign_async(socket, :overview, fn -> {:ok, %{overview: Dashboard.overview(puuid)}} end)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Events
+  # ---------------------------------------------------------------------------
+
+  @impl true
+  def handle_event("search", %{"riot_id" => riot_id, "platform" => platform} = params, socket) do
+    case SummonerPath.to_slug(riot_id) do
+      {:ok, slug} ->
+        {:noreply, push_navigate(socket, to: ~p"/summoners/#{platform}/#{slug}")}
+
+      :error ->
+        {:noreply,
+         socket
+         |> assign(:form, to_form(params))
+         |> assign(:error, "Bitte eine Riot-ID wie Name#TAG eingeben.")}
+    end
+  end
+
+  def handle_event("crawl_pause", _params, socket) do
+    :ok = Dashboard.pause_crawler()
+    {:noreply, assign(socket, :crawl, Dashboard.crawl_status())}
+  end
+
+  def handle_event("crawl_resume", _params, socket) do
+    :ok = Dashboard.resume_crawler()
+    {:noreply, assign(socket, :crawl, Dashboard.crawl_status())}
+  end
+
+  # ---------------------------------------------------------------------------
+  # Polling, PubSub, Async
+  # ---------------------------------------------------------------------------
+
+  @impl true
+  def handle_info(@poll, socket) do
+    %{player: player, live_prepared: prepared?} = socket.assigns
+
+    socket =
+      socket
+      |> cancel_timer()
+      |> assign(:now, DateTime.utc_now())
+      |> assign(:budget, Dashboard.budget(player.puuid))
+      |> start_async(:live, fn -> Dashboard.live(player, prepare: not prepared?) end)
+
+    {:noreply, socket}
+  end
+
+  def handle_info({:sync_status, status}, socket) do
+    was_running? = socket.assigns.sync.state in [:syncing, :backfilling]
+    running? = status.state in [:syncing, :backfilling]
+    socket = assign(socket, :sync, status)
+
+    socket =
+      if was_running? and not running? do
+        socket
+        |> assign(:player, Dashboard.reload_player(socket.assigns.player))
+        |> assign(:now, DateTime.utc_now())
+        |> load_overview()
+      else
+        socket
+      end
+
+    {:noreply, socket}
+  end
+
+  def handle_info({:meta_crawl, status}, socket), do: {:noreply, assign(socket, :crawl, status)}
+
+  def handle_info(_message, socket), do: {:noreply, socket}
+
+  @impl true
+  def handle_async(:live, result, socket) do
+    live =
+      case result do
+        {:ok, %Live{} = live} -> live
+        _exit -> %Live{state: :not_in_game}
+      end
+
+    socket =
+      socket
+      |> assign(:live, live)
+      |> assign(:live_prepared, socket.assigns.live_prepared or live.state == :in_game)
+      |> maybe_load_matchup(live)
+      |> schedule()
+
+    {:noreply, socket}
+  end
+
+  def handle_async(:matchup, {:ok, {key, matchup}}, socket) do
+    if key == socket.assigns.matchup_key,
+      do: {:noreply, assign(socket, :matchup, matchup)},
+      else: {:noreply, socket}
+  end
+
+  def handle_async(:matchup, {:exit, _reason}, socket), do: {:noreply, socket}
+
+  def handle_async(:crawl, {:ok, status}, socket) do
+    # Eine PubSub-Meldung kann schneller gewesen sein – die gewinnt.
+    {:noreply, assign(socket, :crawl, socket.assigns.crawl || status)}
+  end
+
+  def handle_async(:crawl, {:exit, _reason}, socket), do: {:noreply, socket}
+
+  defp maybe_load_matchup(socket, %Live{state: :in_game, champion: champion, opponent: opponent})
+       when is_binary(champion) and is_binary(opponent) do
+    key = {champion, opponent}
+
+    if key == socket.assigns.matchup_key do
+      socket
+    else
+      puuid = socket.assigns.player.puuid
+
+      socket
+      |> assign(matchup_key: key, matchup: nil)
+      |> start_async(:matchup, fn -> {key, Dashboard.matchup(puuid, champion, opponent)} end)
+    end
+  end
+
+  defp maybe_load_matchup(socket, _live), do: assign(socket, matchup_key: nil, matchup: nil)
+
+  defp schedule(socket) do
+    socket = cancel_timer(socket)
+    assign(socket, :live_timer, Process.send_after(self(), @poll, @poll_ms))
+  end
+
+  defp cancel_timer(%{assigns: %{live_timer: ref}} = socket) when is_reference(ref) do
+    Process.cancel_timer(ref)
+    assign(socket, :live_timer, nil)
+  end
+
+  defp cancel_timer(socket), do: socket
+
+  # ---------------------------------------------------------------------------
+  # Render
+  # ---------------------------------------------------------------------------
+
+  @impl true
+  def render(%{player: nil} = assigns) do
+    ~H"""
+    <section id="dashboard-empty" class="mx-auto max-w-xl pt-10 sm:pt-20">
+      <h1 class="text-center text-4xl font-bold tracking-tight text-slate-100 sm:text-5xl">
+        Rift<span class="text-emerald-400">Ledger</span>
+      </h1>
+      <p class="mt-3 text-center text-slate-300">Willkommen! Noch ist kein Spieler gespeichert.</p>
+      <p class="mt-1 text-center text-sm text-slate-400">
+        Suche deine Riot-ID – danach zeigt diese Seite deine Übersicht: Live-Spiel, Form,
+        Champions im Patch und den Stand der Daten.
+      </p>
+      <DashboardComponents.search_form form={@form} platforms={@platforms} error={@error} />
+    </section>
+    """
+  end
+
+  def render(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :key_state,
+        Dashboard.api_key_state(assigns.key_configured?, assigns.crawl, assigns.sync)
+      )
+
+    ~H"""
+    <div id="dashboard" class="space-y-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 class="text-2xl font-bold text-slate-100">
+          Hallo, <span id="dashboard-player">{@riot_id}</span>
+        </h1>
+        <div class="flex gap-4 text-sm">
+          <.link navigate={@profile_path} class="text-emerald-400 hover:text-emerald-300">
+            Profil
+          </.link>
+          <.link navigate={~p"/search"} class="text-slate-400 hover:text-slate-200">
+            Anderen Spieler suchen
+          </.link>
+        </div>
+      </div>
+
+      <DashboardComponents.live_tile
+        live={@live}
+        matchup={@matchup}
+        version={version(@overview)}
+        live_path={@profile_path <> "/live"}
+      />
+
+      <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <.async_result :let={overview} assign={@overview}>
+          <:loading>
+            <.placeholder id="dashboard-form" title="Deine Form" />
+            <.placeholder id="dashboard-champions" title="Deine Champions im Patch" />
+          </:loading>
+          <:failed>
+            <.placeholder
+              id="dashboard-form"
+              title="Deine Form"
+              text="Konnte nicht geladen werden."
+            />
+            <.placeholder
+              id="dashboard-champions"
+              title="Deine Champions im Patch"
+              text="Konnte nicht geladen werden."
+            />
+          </:failed>
+          <DashboardComponents.form_tile
+            overview={overview}
+            now={@now}
+            profile_path={@profile_path}
+            insights_path={@profile_path <> "/insights"}
+          />
+          <DashboardComponents.champions_tile overview={overview} />
+        </.async_result>
+
+        <DashboardComponents.data_tile
+          player={@player}
+          sync={@sync}
+          crawl={@crawl}
+          budget={@budget}
+          key_state={@key_state}
+          now={@now}
+          profile_path={@profile_path}
+        />
+      </div>
+    </div>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :text, :string, default: "Wird geladen …"
+
+  defp placeholder(assigns) do
+    ~H"""
+    <DashboardComponents.tile id={@id} title={@title}>
+      <p class="text-sm text-slate-500">{@text}</p>
+    </DashboardComponents.tile>
+    """
+  end
+
+  defp version(%{ok?: true, result: %{version: version}}), do: version
+  defp version(_overview), do: ElixirLolCodeWeb.DDragon.default_version()
+end

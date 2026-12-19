@@ -9,11 +9,11 @@ defmodule ElixirLolCodeWeb.NavHook do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [attach_hook: 4, push_navigate: 2, put_flash: 3]
 
-  alias ElixirLolCode.Sync
+  alias ElixirLolCode.Dashboard
   alias ElixirLolCodeWeb.{Nav, SummonerPath}
 
   def on_mount(:default, _params, _session, socket) do
-    default = Nav.player(Sync.default_player())
+    default = Nav.player(Dashboard.default_player())
 
     {:cont,
      socket

@@ -17,6 +17,7 @@ defmodule ElixirLolCodeWeb.Router do
   scope "/", ElixirLolCodeWeb do
     pipe_through :browser
 
+    live "/", DashboardLive
     live "/search", SearchLive
     live "/summoners/:platform/:riot_id", ProfileLive
     live "/summoners/:platform/:riot_id/insights", InsightsLive

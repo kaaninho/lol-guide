@@ -4,7 +4,7 @@ defmodule ElixirLolCodeWeb.Nav do
   Spieler-Links (Live, Spiele, Erkenntnisse, Lane, Builds) zeigen.
 
   Auf einer `/summoners/:platform/:riot_id…`-Seite ist das der angesehene Spieler,
-  sonst der Standardspieler (`ElixirLolCode.Sync.default_player/0`); ohne beide `nil`.
+  sonst der Standardspieler (`ElixirLolCode.Dashboard.default_player/0`); ohne beide `nil`.
   """
 
   alias ElixirLolCode.Matches.TrackedPlayer
