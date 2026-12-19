@@ -204,10 +204,53 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
       assert [%Suggestion{champion: "Lux"} = lux, %Suggestion{champion: "Ahri"} = ahri] = picks
       assert lux.basis == :matchup and lux.opponent == "Zed"
       assert lux.win_rate.value == 55.0
-      assert lux.reason == "Gegen Zed noch nie gespielt · Meta 55,0 % · 8 Spiele in der Rolle"
-      # (4 · 100 + 20 · 47) / 26 = 51,5
+
+      # Rollen-Schnitt 10/18 = 55,6 %; Lux 4/8 → Comfort (400 + 20 · 55,6) / 28 − 55,6 = −1,6 · 0,5
+      assert lux.reason ==
+               "Gegen Zed noch nie gespielt · Meta 55,0 % · 8 Spiele in der Rolle · Comfort -0,8"
+
+      assert lux.score == 54.2
+      # (4 · 100 + 20 · 47) / 26 = 51,5; Comfort Ahri 6/10 → +0,7
       assert ahri.win_rate.value == 51.5
+      assert ahri.score == 52.2
       assert ahri.reason =~ "Gegen Zed: du 4 von 6 gewonnen · Meta 47,0 %"
+    end
+
+    test "with a lane opponent the score is the pick helper's combined score" do
+      games =
+        games("Ahri", 20, 15) ++
+          games("Lux", 20, 8) ++ games("Lux", 1, 1, opponent_champion_name: "Zed")
+
+      meta = %{
+        {"Ahri", "Zed"} => matchup("Ahri", "Zed", 50.0),
+        {"Lux", "Zed"} => matchup("Lux", "Zed", 50.0)
+      }
+
+      picks =
+        Core.picks(%{
+          session: %Session{},
+          games: games,
+          role: "MIDDLE",
+          opponent: "Zed",
+          meta_matchups: meta
+        })
+
+      # gleiche Meta, aber Ahri ist dein Comfort-Pick → vorne, obwohl Lux 1/1 gegen Zed hat
+      assert [%Suggestion{champion: "Ahri"} = ahri, %Suggestion{champion: "Lux"} = lux] = picks
+
+      expected =
+        ElixirLolCode.PickHelper.Core.pick(%{
+          champion: "Lux",
+          opponent: "Zed",
+          versus: {1, 1},
+          champion_record: {9, 21},
+          baseline: ElixirLolCode.PickHelper.Core.baseline(games, "MIDDLE"),
+          meta: meta[{"Lux", "Zed"}]
+        })
+
+      assert lux.score == expected.score
+      assert lux.win_rate == expected.matchup
+      assert ahri.score > lux.score
     end
 
     test "falls back to the champion basis when there is nothing on the matchup" do

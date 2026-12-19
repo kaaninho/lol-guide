@@ -19,7 +19,7 @@ wann man besser aufhört, wo die Lane-Phase kippt.
 
 | Bereich | Inhalt |
 |---|---|
-| Pick-Helfer | Gegner-Lane-Champ wählen → eigene Champs sortiert nach „vorsichtiger Winrate“ (Wilson-Untergrenze, 95 %) |
+| Pick-Helfer | Gegner-Lane-Champ wählen → eigene Champs nach kombiniertem Score (eigene Bilanz gegen ihn gemischt mit der Meta-Winrate des Duells, plus kleiner Comfort-Faktor) und starke Meta-Konter, die du (fast) nie spielst |
 | Matchups | eigener Champ vs. Lane-Gegner: Winrate, KDA, Gold-/CS-Diff @15 |
 | Champion-Pool | je Champ: Winrate, KDA, CS/min, Kill-Beteiligung, Schadensanteil, Vision/min |
 | Synergien & Duos | Winrate mit Mitspieler-Champs; wiederkehrende Mitspieler (≥ 2 Spiele) als Duo-Partner |

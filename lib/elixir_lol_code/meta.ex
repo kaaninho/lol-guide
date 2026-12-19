@@ -6,6 +6,7 @@ defmodule ElixirLolCode.Meta do
   - `champion/2` – Winrate, Pick-Anteil, KDA, Schadensanteile eines Champions in einer Rolle
     (auch als „Stärke im aktuellen Patch“, `champion_strength/2`)
   - `matchup/3` – Lane-Duell: Winrate und Ø-Gold/CS/XP-Diff @10/@15
+  - `matchups_against/2` – alle Lane-Duelle gegen einen Champion (Konter)
   - `builds/3` – Item-Kerne, erstes Item, Keystone, Zauber, Skill-Reihenfolge
     (Option `opponent`: Kern/Keystone gegen diesen Lane-Gegner)
   - `damage_profiles/0` – Schadensprofile aller Champions über alle Rollen
@@ -96,6 +97,32 @@ defmodule ElixirLolCode.Meta do
   end
 
   def matchup(_champion, _role, _opponent), do: nil
+
+  @doc """
+  Alle Meta-Lane-Duelle gegen `opponent` in `role` (je Champion ein `Meta.MatchupView`,
+  meiste Spiele zuerst) – Grundlage für Konter-Listen. Ohne Rolle oder Daten `[]`.
+  """
+  @spec matchups_against(String.t() | nil, String.t() | nil) :: [MatchupView.t()]
+  def matchups_against(opponent, role)
+      when is_binary(opponent) and opponent != "" and is_binary(role) and role != "" do
+    cached({:matchups_against, String.downcase(opponent), role}, fn ->
+      summary = summary()
+
+      rows =
+        read(
+          :matchup_stats,
+          summary,
+          fn ids, patches ->
+            for id <- ids, do: [opponent: id, role: role, tiers: Core.tiers(), patches: patches]
+          end,
+          opponent
+        )
+
+      Core.matchups_against(summary, rows, opponent, role)
+    end)
+  end
+
+  def matchups_against(_opponent, _role), do: []
 
   @doc """
   Meta-Builds eines Champions in `role` (siehe `Meta.BuildsView`) oder `nil`.
