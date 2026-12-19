@@ -22,16 +22,6 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
     assert has_element?(view, ~s|#insights-empty a[href="/summoners/euw1/Faker%20Fan-EUW"]|)
   end
 
-  test "header links to the lane phase page", %{conn: conn} do
-    {:ok, view, _html} = live(conn, @path)
-
-    assert has_element?(
-             view,
-             ~s|#insights-lane-link[href="/summoners/euw1/Faker%20Fan-EUW/lane"]|,
-             "Lane-Phase"
-           )
-  end
-
   test "error state for unknown summoner", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/summoners/euw1/Missing-EUW/insights")
     assert render_async(view, 2_000) =~ "Beschwörer nicht gefunden"
@@ -92,11 +82,5 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
       refute table =~ "Ahri"
       assert html =~ "Syndra"
     end
-  end
-
-  test "profile page links to the insights page", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/summoners/euw1/Faker Fan-EUW")
-    render_async(view, 2_000)
-    assert has_element?(view, ~s|#insights-link[href="/summoners/euw1/Faker%20Fan-EUW/insights"]|)
   end
 end

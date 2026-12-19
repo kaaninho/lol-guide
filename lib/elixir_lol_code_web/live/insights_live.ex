@@ -19,7 +19,6 @@ defmodule ElixirLolCodeWeb.InsightsLive do
      |> assign(:riot_id, riot_id)
      |> assign(:platform, platform)
      |> assign(:profile_path, ~p"/summoners/#{platform}/#{slug}")
-     |> assign(:lane_path, ~p"/summoners/#{platform}/#{slug}/lane")
      |> assign(:enemy, "")
      |> assign(:role, "")
      |> assign(:matchup_champion, "")
@@ -102,28 +101,6 @@ defmodule ElixirLolCodeWeb.InsightsLive do
               {@platform}
             </span>
           </h1>
-        </div>
-        <div class="flex gap-2">
-          <.link
-            id="builds-link"
-            navigate={@profile_path <> "/builds"}
-            class="rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-100 hover:bg-slate-700"
-          >
-            Builds
-          </.link>
-          <.link
-            id="insights-lane-link"
-            navigate={@lane_path}
-            class="rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-100 hover:bg-slate-700"
-          >
-            Lane-Phase
-          </.link>
-          <.link
-            navigate={@profile_path}
-            class="rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-100 hover:bg-slate-700"
-          >
-            Zum Profil
-          </.link>
         </div>
       </header>
 

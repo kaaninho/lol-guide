@@ -147,10 +147,4 @@ defmodule ElixirLolCodeWeb.BuildsLiveTest do
       assert html =~ "Noch keine Spiele mit drei fertigen Items."
     end
   end
-
-  test "insights page links to the builds page", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/summoners/euw1/Faker Fan-EUW/insights")
-    render_async(view, 2_000)
-    assert has_element?(view, ~s|#builds-link[href="/summoners/euw1/Faker%20Fan-EUW/builds"]|)
-  end
 end

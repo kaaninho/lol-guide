@@ -17,7 +17,6 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
      |> assign(:page_title, "Live-Spiel · #{riot_id}")
      |> assign(:riot_id, riot_id)
      |> assign(:platform, platform)
-     |> assign(:profile_path, ~p"/summoners/#{platform}/#{slug}")
      |> assign(:version, DDragon.default_version())
      |> load_game()
      |> ItemAdvicePoller.attach()
@@ -47,10 +46,6 @@ defmodule ElixirLolCodeWeb.LiveGameLive do
     ~H"""
     <div class="space-y-6">
       <div class="flex flex-wrap items-center gap-3">
-        <.link navigate={@profile_path} class="text-sm text-slate-400 hover:text-slate-200">
-          ← Zurück zum Profil
-        </.link>
-
         <h1 class="text-2xl font-bold text-slate-100">
           Live-Spiel <span class="text-slate-500">· {@riot_id}</span>
         </h1>

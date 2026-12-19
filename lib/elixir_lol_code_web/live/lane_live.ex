@@ -23,7 +23,6 @@ defmodule ElixirLolCodeWeb.LaneLive do
       |> assign(:riot_id, riot_id)
       |> assign(:platform, platform)
       |> assign(:profile_path, ~p"/summoners/#{platform}/#{slug}")
-      |> assign(:insights_path, ~p"/summoners/#{platform}/#{slug}/insights")
       |> assign(:map_url, map_url())
       |> assign(status: :loading, progress: nil, error: nil)
       |> assign(lane_games: [], names: %{}, champions: [], opponents: [])
@@ -124,20 +123,6 @@ defmodule ElixirLolCodeWeb.LaneLive do
               {@platform}
             </span>
           </h1>
-        </div>
-        <div class="flex gap-2">
-          <.link
-            navigate={@insights_path}
-            class="rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-100 hover:bg-slate-700"
-          >
-            Erkenntnisse
-          </.link>
-          <.link
-            navigate={@profile_path}
-            class="rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-100 hover:bg-slate-700"
-          >
-            Zum Profil
-          </.link>
         </div>
       </header>
 
