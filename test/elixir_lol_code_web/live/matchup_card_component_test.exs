@@ -5,7 +5,14 @@ defmodule ElixirLolCodeWeb.MatchupCardComponentTest do
   import ElixirLolCode.InsightsUiFixtures, only: [player_game: 2]
   import ExUnit.CaptureLog
 
-  alias ElixirLolCode.Adapters.{BuildStoreMemory, LaneStoreMemory, MatchStoreMemory}
+  alias ElixirLolCode.Adapters.{
+    BuildStoreMemory,
+    LaneStoreMemory,
+    MatchStoreMemory,
+    MetaStoreMemory
+  }
+
+  alias ElixirLolCode.{Meta, MetaFixtures}
   alias ElixirLolCode.Matches.Core, as: MatchesCore
   alias ElixirLolCode.StaticData
 
@@ -17,7 +24,14 @@ defmodule ElixirLolCodeWeb.MatchupCardComponentTest do
     LaneStoreMemory.reset()
     BuildStoreMemory.reset()
     StaticData.clear_cache()
-    on_exit(&StaticData.clear_cache/0)
+    MetaStoreMemory.reset()
+    Meta.clear_cache()
+
+    on_exit(fn ->
+      StaticData.clear_cache()
+      MetaStoreMemory.reset()
+      Meta.clear_cache()
+    end)
   end
 
   defp fixture(name), do: @fixtures |> Path.join(name) |> File.read!() |> Jason.decode!()
@@ -68,6 +82,42 @@ defmodule ElixirLolCodeWeb.MatchupCardComponentTest do
            )
 
     assert has_element?(view, "#matchup-spells", "Blitz + Entzünden")
+  end
+
+  test "shows meta values next to the own ones", %{conn: conn} do
+    store_fixture_match(1)
+    store_fixture_match(2)
+    MetaFixtures.fill_summary(3)
+
+    MetaFixtures.ingest_rows([
+      MetaFixtures.matchup_stat("Ahri", "MIDDLE", "Zed", 1234, 691,
+        timeline_games_10: 1200,
+        gold_diff_10: 180_000
+      )
+    ])
+
+    view = render_live(conn)
+
+    assert has_element?(
+             view,
+             "#matchup-meta-source",
+             "Meta Silber/Gold · Patch 16.24 · 1.234 Spiele"
+           )
+
+    assert has_element?(view, "#matchup-meta-win-rate", "Meta: 56,0 %")
+    assert has_element?(view, "#matchup-meta-win-rate", "du: 100,0 %")
+    assert has_element?(view, "#matchup-meta-gold-at_10", "Meta: +150")
+    assert has_element?(view, "#matchup-meta-tip", "gutes Matchup")
+    refute has_element?(view, "#matchup-meta-cs-at_15")
+  end
+
+  test "shows no meta block without meta data", %{conn: conn} do
+    store_fixture_match(1)
+
+    view = render_live(conn)
+
+    assert has_element?(view, "#matchup-record")
+    refute has_element?(view, "#matchup-meta")
   end
 
   test "lets the player pick the opponent when no lane opponent is known", %{conn: conn} do

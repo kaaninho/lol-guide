@@ -94,7 +94,8 @@ defmodule ElixirLolCodeWeb.MatchupCardComponent do
       </div>
 
       <p class="mt-1 text-xs text-slate-500">
-        Aus deinen gespeicherten Solo/Duo-Spielen. Diffs = du minus Lane-Gegner.
+        Aus deinen gespeicherten Solo/Duo-Spielen, dazu – falls vorhanden – Meta-Werte aus
+        Silber/Gold. Diffs = du minus Lane-Gegner.
       </p>
 
       <div :if={@opponents != []} class="mt-3">
