@@ -147,6 +147,14 @@ defmodule ElixirLolCode.Adapters.CrawlStoreEcto do
   end
 
   @impl true
+  def done_since(%DateTime{} = since) do
+    since = to_usec(since)
+
+    from(m in MatchRow, where: m.status == "done" and m.updated_at >= ^since)
+    |> Repo.aggregate(:count)
+  end
+
+  @impl true
   def counts do
     by_status =
       from(m in MatchRow, group_by: m.status, select: {m.status, count(m.id)})

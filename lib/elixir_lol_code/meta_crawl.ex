@@ -33,7 +33,8 @@ defmodule ElixirLolCode.MetaCrawl do
       Runner.info(),
       CrawlStore.impl().counts(),
       MetaStore.impl().patch_summary(),
-      System.system_time(:millisecond)
+      System.system_time(:millisecond),
+      CrawlStore.impl().done_since(DateTime.add(DateTime.utc_now(), -1, :hour))
     )
   end
 

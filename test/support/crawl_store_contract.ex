@@ -133,6 +133,24 @@ defmodule ElixirLolCode.CrawlStoreContract do
           assert Enum.map(@crawl_store.next_matches(2), & &1.match_id) == ["M2", "M1"]
         end
 
+        test "done_since/1 counts matches finished as done since the given time" do
+          before = DateTime.add(DateTime.utc_now(), -1, :second)
+
+          assert @crawl_store.enqueue_matches([
+                   crawl_job("D1"),
+                   crawl_job("D2"),
+                   crawl_job("S1"),
+                   crawl_job("P1")
+                 ]) == 4
+
+          :ok = @crawl_store.finish_match("D1", :done)
+          :ok = @crawl_store.finish_match("D2", :done)
+          :ok = @crawl_store.finish_match("S1", :skipped)
+
+          assert @crawl_store.done_since(before) == 2
+          assert @crawl_store.done_since(DateTime.add(DateTime.utc_now(), 60, :second)) == 0
+        end
+
         test "finish_match/2 sets the status; failures retry up to 3 attempts" do
           2 = @crawl_store.enqueue_matches([crawl_job("M1"), crawl_job("M2")])
 

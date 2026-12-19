@@ -53,6 +53,9 @@ defmodule ElixirLolCode.Ports.CrawlStore do
   """
   @callback finish_match(match_id :: String.t(), :done | :skipped | :failed) :: :ok
 
+  @doc "Zahl der Spiele, die seit `since` mit `:done` abgeschlossen wurden."
+  @callback done_since(since :: DateTime.t()) :: non_neg_integer()
+
   @doc "Zähler: `%{players: n, pending: n, done: n, skipped: n, failed: n}`."
   @callback counts() :: %{atom() => non_neg_integer()}
 

@@ -150,6 +150,12 @@ defmodule ElixirLolCode.MetaCrawl.Runner.CoreTest do
                updated_at: ~U[2026-12-19 11:00:00Z]
              } = Core.status(info, @counts, @patches, @now_ms)
     end
+
+    test "the store's count of the last hour wins over the runner's timestamps" do
+      info = info(done_at: [@now_ms - 1])
+      assert %Status{matches_last_hour: 42} = Core.status(info, @counts, @patches, @now_ms, 42)
+      assert %Status{matches_last_hour: 7} = Core.status(nil, @counts, @patches, @now_ms, 7)
+    end
   end
 
   describe "participants/1" do

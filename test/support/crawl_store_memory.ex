@@ -111,6 +111,19 @@ defmodule ElixirLolCode.Adapters.CrawlStoreMemory do
   end
 
   @impl true
+  def done_since(since) do
+    Agent.get(__MODULE__, fn state ->
+      Enum.count(state.jobs, fn {id, {_seq, job}} ->
+        job.status == :done and
+          case Map.get(state.changed, id) do
+            %DateTime{} = at -> DateTime.compare(at, since) != :lt
+            nil -> false
+          end
+      end)
+    end)
+  end
+
+  @impl true
   def counts do
     Agent.get(__MODULE__, fn state ->
       by_status = state.jobs |> Map.values() |> Enum.frequencies_by(fn {_, job} -> job.status end)
