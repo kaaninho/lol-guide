@@ -31,7 +31,9 @@ defmodule ElixirLolCode.ChampSelect.Core do
     in der Rolle (`:champion`); `score` = dieselbe Mischung.
 
   Ohne Meta-Daten zählt für den Rang-Wert 50 % als Meta-Ersatz (sonst wären 2 von 2 Siegen
-  „100 %“). Absteigend; bei Gleichstand mehr eigene Spiele zuerst.
+  „100 %“). Dazu kommt der kleine, gedeckelte Zu-/Abschlag aus der Draft-Lage (eigenes Team,
+  sichtbare Gegner; `ChampSelect.Draft`, Feld `draft`). Absteigend; bei Gleichstand mehr
+  eigene Spiele zuerst.
 
   ## Bans
 
@@ -43,7 +45,7 @@ defmodule ElixirLolCode.ChampSelect.Core do
   gepickte und von Mitspielern gehoverte Champions.
   """
 
-  alias ElixirLolCode.ChampSelect.{Session, Suggestion}
+  alias ElixirLolCode.ChampSelect.{Draft, Session, Suggestion}
   alias ElixirLolCode.Matches.PlayerGame
   alias ElixirLolCode.Meta.{MatchupView, Source}
   alias ElixirLolCode.Meta.Blend.Core, as: Blend
@@ -304,6 +306,7 @@ defmodule ElixirLolCode.ChampSelect.Core do
   - `meta_champions`: `%{champion => ChampionView | nil}` für den Pool
   - `meta_matchups`: `%{{champion, gegner} => MatchupView | nil}`
   - `names`: `%{id => Anzeigename}` für die Begründung
+  - `draft`: Draft-Lage (`Draft.context/2`) oder fehlt/`nil` = ohne Zu-/Abschlag
   """
   @spec picks(map()) :: [Suggestion.t()]
   def picks(%{session: session, games: games, role: role} = input) do
@@ -324,12 +327,15 @@ defmodule ElixirLolCode.ChampSelect.Core do
       {wins, count} =
         if opponent, do: versus(played, entry.champion, opponent, role), else: {0, 0}
 
-      if opponent && (count > 0 or match?(%MatchupView{}, matchup)) do
-        lane = Reasons.lane(played, entry.champion, opponent, role)
-        matchup_pick(entry, {opponent, role}, {wins, count}, matchup, {baseline, lane}, names)
-      else
-        champion_pick(entry, Map.get(meta_champions, entry.champion), names)
-      end
+      suggestion =
+        if opponent && (count > 0 or match?(%MatchupView{}, matchup)) do
+          lane = Reasons.lane(played, entry.champion, opponent, role)
+          matchup_pick(entry, {opponent, role}, {wins, count}, matchup, {baseline, lane}, names)
+        else
+          champion_pick(entry, Map.get(meta_champions, entry.champion), names)
+        end
+
+      with_draft(suggestion, input[:draft])
     end)
     |> Enum.sort_by(&{-&1.score, -&1.pool_games, &1.champion})
   end
@@ -358,6 +364,11 @@ defmodule ElixirLolCode.ChampSelect.Core do
       score: scored.score,
       reason: scored.reasons |> Enum.take(@reason_sentences) |> Enum.join(" ")
     }
+  end
+
+  defp with_draft(%Suggestion{} = suggestion, draft) do
+    bonus = Draft.bonus(draft, suggestion.champion)
+    %{suggestion | score: Float.round(suggestion.score + bonus.points, 1), draft: bonus}
   end
 
   defp champion_pick(entry, view, names) do

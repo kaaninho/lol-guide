@@ -254,6 +254,58 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
       assert ahri.score > lux.score
     end
 
+    test "the draft adds a small capped bonus with reasons, the matchup still dominates" do
+      games = games("Lux", 8, 4) ++ games("Talon", 8, 4)
+
+      champions = %{
+        "Lux" => %{name: "Lux", tags: ["Mage", "Support"], attack: 2, magic: 9},
+        "Talon" => %{name: "Talon", tags: ["Assassin"], attack: 9, magic: 1},
+        "Zed" => %{name: "Zed", tags: ["Assassin"], attack: 9, magic: 1},
+        "Jinx" => %{name: "Jinx", tags: ["Marksman"], attack: 9, magic: 4}
+      }
+
+      # Verbündete: Zed gepickt, Jinx gehovert → nur AD.
+      session = %Session{
+        allies: [
+          %{champion: "Zed", intent: nil, role: "JUNGLE"},
+          %{champion: nil, intent: "Jinx", role: "BOTTOM"}
+        ]
+      }
+
+      draft = ElixirLolCode.ChampSelect.Draft.context(session, %{champions: champions})
+
+      picks = fn talon_meta, draft ->
+        Core.picks(%{
+          session: session,
+          games: games,
+          role: "MIDDLE",
+          opponent: "Yasuo",
+          meta_matchups: %{
+            {"Lux", "Yasuo"} => matchup("Lux", "Yasuo", 50.0),
+            {"Talon", "Yasuo"} => matchup("Talon", "Yasuo", talon_meta)
+          },
+          draft: draft
+        })
+      end
+
+      # Ohne Draft-Lage: Talon (52 %) vor Lux (50 %).
+      assert [%{champion: "Talon"}, %{champion: "Lux"} = plain] = picks.(52.0, nil)
+      assert plain.draft.points == 0
+
+      # Mit: Lux bringt Magieschaden → +3 und vorne.
+      assert [%{champion: "Lux"} = lux, %{champion: "Talon"} = talon] = picks.(52.0, draft)
+      assert lux.score == plain.score + 3
+      assert lux.draft.points == 3
+
+      assert [%{text: "Dein Team hat bisher nur AD-Schaden – Lux bringt Magieschaden (+3)"}] =
+               lux.draft.reasons
+
+      assert talon.draft.reasons == []
+
+      # Ein klar besseres Matchup (58 %) schlägt der gedeckelte Zuschlag nicht.
+      assert [%{champion: "Talon"}, %{champion: "Lux"}] = picks.(58.0, draft)
+    end
+
     test "falls back to the champion basis when there is nothing on the matchup" do
       [pick] =
         Core.picks(%{

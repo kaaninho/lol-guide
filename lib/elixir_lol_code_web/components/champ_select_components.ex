@@ -6,7 +6,7 @@ defmodule ElixirLolCodeWeb.ChampSelectComponents do
   """
   use ElixirLolCodeWeb, :html
 
-  alias ElixirLolCode.ChampSelect.{Advice, Session, Suggestion}
+  alias ElixirLolCode.ChampSelect.{Advice, DraftBonus, Session, Suggestion}
   alias ElixirLolCodeWeb.{DDragon, MetaComponents}
 
   # ---------------------------------------------------------------------------
@@ -200,6 +200,7 @@ defmodule ElixirLolCodeWeb.ChampSelectComponents do
           </span>
         </div>
         <p class="text-xs text-slate-400">{@suggestion.reason}</p>
+        <.draft_reasons draft={@suggestion.draft} />
         <MetaComponents.meta_source
           :if={@suggestion.meta_source}
           source={@suggestion.meta_source}
@@ -207,6 +208,35 @@ defmodule ElixirLolCodeWeb.ChampSelectComponents do
         />
       </div>
     </div>
+    """
+  end
+
+  attr :draft, DraftBonus, default: nil
+  attr :id, :string, default: nil
+
+  @doc """
+  Begründungen der Draft-Lage (eigenes Team, sichtbare Gegner) als kurze Zeilen; grün für
+  Zuschläge, rot für Abschläge, Hinweis bei gedeckelter Summe.
+  """
+  def draft_reasons(assigns) do
+    ~H"""
+    <ul
+      :if={@draft && @draft.reasons != []}
+      id={@id}
+      data-draft-points={@draft.points}
+      class="mt-1 space-y-0.5 text-xs"
+    >
+      <li
+        :for={reason <- @draft.reasons}
+        data-kind={reason.kind}
+        class={if reason.points > 0, do: "text-emerald-300/90", else: "text-rose-300/90"}
+      >
+        Team: {reason.text}
+      </li>
+      <li :if={@draft.capped?} class="text-slate-500">
+        Draft-Zuschlag gedeckelt auf {signed(@draft.points)} – das Matchup zählt mehr.
+      </li>
+    </ul>
     """
   end
 
@@ -315,6 +345,10 @@ defmodule ElixirLolCodeWeb.ChampSelectComponents do
   end
 
   defp name(names, id), do: Map.get(names, id, id)
+
+  defp signed(points) when points > 0, do: "+#{points}"
+  defp signed(points) when points < 0, do: "−#{-points}"
+  defp signed(_points), do: "±0"
 
   defp pct(nil), do: "–"
 

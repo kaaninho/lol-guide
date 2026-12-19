@@ -7,16 +7,17 @@ defmodule ElixirLolCode.ChampSelect do
   - `suggestions/2` – Pick- und Ban-Vorschläge für einen Spieler (`ChampSelect.Core`)
 
   Keine Riot-Anfragen: eigene Spiele aus dem `MatchStore` (SQLite), Meta-Werte aus `Meta`
-  (Cache/SQLite), Champion-Daten aus Data Dragon (gecacht). Namen von Mit- und
-  Gegenspielern werden weder gelesen noch angezeigt – nur Champions.
+  (Cache/SQLite), Champion-Daten und -Klassen aus Data Dragon (gecacht, `StaticData`).
+  Namen von Mit- und Gegenspielern werden weder gelesen noch angezeigt – nur Champions.
   """
 
-  alias ElixirLolCode.{Champions, Meta, PostGame}
-  alias ElixirLolCode.ChampSelect.{Advice, Core, Session}
+  alias ElixirLolCode.{Champions, Meta, PostGame, StaticData}
+  alias ElixirLolCode.ChampSelect.{Advice, Core, Draft, Session}
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.Ports.{ChampSelectClient, MatchStore}
 
   @queue_id 420
+  @fallback_version "16.24.1"
 
   @type error ::
           ChampSelectClient.error()
@@ -77,6 +78,13 @@ defmodule ElixirLolCode.ChampSelect do
 
     names = Champions.names()
 
+    draft =
+      Draft.context(session, %{
+        profiles: Meta.damage_profiles(),
+        champions: StaticData.champions(version()),
+        names: names
+      })
+
     input = %{
       session: session,
       games: games,
@@ -84,7 +92,8 @@ defmodule ElixirLolCode.ChampSelect do
       opponent: opponent,
       meta_champions: Map.new(pool, &{&1.champion, Meta.champion(&1.champion, role)}),
       meta_matchups: Map.new(pick_matchups ++ ban_matchups),
-      names: names
+      names: names,
+      draft: draft
     }
 
     %Advice{
@@ -97,6 +106,8 @@ defmodule ElixirLolCode.ChampSelect do
       names: names
     }
   end
+
+  defp version, do: Application.get_env(:elixir_lol_code, :ddragon_version, @fallback_version)
 
   defp meta_role(champion) do
     case Meta.champion(champion, nil) do
