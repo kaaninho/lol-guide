@@ -8,9 +8,9 @@ defmodule ElixirLolCode.PickHelper do
   Meta-Werte aus `Meta` (Cache/SQLite).
   """
 
-  alias ElixirLolCode.{Champions, Meta, Notes, StaticData}
+  alias ElixirLolCode.{Champions, Meta, MetaBoard, Notes, StaticData}
   alias ElixirLolCode.Builds.Core, as: BuildsCore
-  alias ElixirLolCode.PickHelper.{Card, Core, MatchupCard, Result}
+  alias ElixirLolCode.PickHelper.{Blind, Card, Core, MatchupCard, Result}
   alias ElixirLolCode.Ports.{BuildStore, DeathStore, MatchStore}
 
   @fallback_version "16.24.1"
@@ -42,6 +42,52 @@ defmodule ElixirLolCode.PickHelper do
       meta_matchups: Meta.matchups_against(opponent, role),
       names: Champions.names()
     })
+  end
+
+  @doc """
+  Blind-Pick-Hilfe (`PickHelper.Blind`), solange der Lane-Gegner unbekannt ist: Gegner-
+  Vorhersage und sicherste Picks aus dem eigenen Pool. Optionen:
+
+  - `role`: `teamPosition`; `""`/`nil` = deine Hauptrolle
+  - `excluded`: gebannte/gepickte Champions (fallen aus der Gegner-Verteilung)
+  - `unavailable`: nicht wählbare Champions (fallen aus den Kandidaten)
+  - `focus`: gehoverter/gewählter Champion
+  - `pick_rates`: `%{champion => Prozent}` (sonst aus `MetaBoard.tier_list/1`), `names`
+
+  Liest nur lokal: je wahrscheinlichem Gegner ein `Meta.matchups_against/2` (gecacht).
+  """
+  @spec blind([ElixirLolCode.Matches.PlayerGame.t()], keyword()) :: Blind.Result.t()
+  def blind(games, opts \\ []) do
+    {role, role_source} = Core.role(games, nil, Keyword.get(opts, :role), nil)
+
+    if role do
+      pick_rates = Keyword.get_lazy(opts, :pick_rates, fn -> pick_rates(role) end)
+      opponents = Blind.opponents(games, role, pick_rates, Keyword.get(opts, :excluded, []))
+
+      Blind.build(%{
+        games: games,
+        role: role,
+        role_source: if(role_source == :chosen, do: :chosen, else: :main_role),
+        opponents: opponents,
+        meta_against:
+          Map.new(opponents, &{&1.champion, Meta.matchups_against(&1.champion, role)}),
+        unavailable: Keyword.get(opts, :unavailable, []),
+        focus: Keyword.get(opts, :focus),
+        names: Keyword.get_lazy(opts, :names, &Champions.names/0),
+        meta?: pick_rates != %{}
+      })
+    else
+      %Blind.Result{}
+    end
+  end
+
+  # Meta-Pickraten (Silber/Gold) aller Champions in der Rolle, auch mit wenigen Spielen.
+  defp pick_rates(role) do
+    list = MetaBoard.tier_list(role: role)
+
+    for row <- list.rows ++ list.low_sample_rows, is_number(row.pick_rate), into: %{} do
+      {row.champion, row.pick_rate}
+    end
   end
 
   defp meta_role(opponent) do
