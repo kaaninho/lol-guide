@@ -492,4 +492,70 @@ defmodule ElixirLolCodeWeb.ChampSelectLiveTest do
       assert has_element?(view, "#champ-select-error", "nicht getrackt")
     end
   end
+
+  describe "pick feedback" do
+    alias ElixirLolCode.Adapters.PickSnapshotStoreMemory
+    alias ElixirLolCode.PickFeedback.Snapshot
+
+    defp locked_fixture do
+      Map.update!(ChampSelectFake.fixture(), "actions", fn actions ->
+        Enum.map(actions, fn turn ->
+          Enum.map(
+            turn,
+            &if(&1["id"] == 15,
+              do: %{&1 | "completed" => true, "isInProgress" => false},
+              else: &1
+            )
+          )
+        end)
+      end)
+    end
+
+    defp snapshots, do: PickSnapshotStoreMemory.list_snapshots(@puuid, [])
+
+    defp wait_for_snapshot(tries \\ 50) do
+      case snapshots() do
+        [] when tries > 0 ->
+          Process.sleep(20)
+          wait_for_snapshot(tries - 1)
+
+        list ->
+          list
+      end
+    end
+
+    test "locking the own pick writes exactly one snapshot", %{conn: conn} do
+      PickSnapshotStoreMemory.reset()
+      track_me()
+
+      # vor dem Lock: nichts
+      ChampSelectFake.put_response({:ok, ChampSelectFake.fixture()})
+      {:ok, view, _html} = live(conn, @page)
+      settle(view)
+      Process.sleep(50)
+      assert snapshots() == []
+
+      ChampSelectFake.put_response({:ok, locked_fixture()})
+      send(view.pid, :champ_select_poll)
+      settle(view)
+
+      assert [%Snapshot{} = snapshot] = wait_for_snapshot()
+      assert snapshot.champion == "Ahri"
+      assert snapshot.role == "MIDDLE"
+      assert snapshot.opponent == "Zed"
+      assert snapshot.rank != nil
+      assert Enum.any?(snapshot.suggestions, &(&1.champion == "Lux" and &1.kind == :pool))
+      assert Enum.any?(snapshot.suggestions, &(&1.kind == :counter))
+      assert length(snapshot.suggestions) <= 5
+
+      # weitere Polls und eine zweite offene Seite (Übersicht) schreiben keine zweite Zeile
+      send(view.pid, :champ_select_poll)
+      settle(view)
+      {:ok, dashboard, _html} = live(conn, ~p"/")
+      settle(dashboard)
+      Process.sleep(100)
+      assert [%Snapshot{id: id}] = snapshots()
+      assert id == snapshot.id
+    end
+  end
 end
