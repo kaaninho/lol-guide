@@ -242,6 +242,131 @@ defmodule ElixirLolCodeWeb.ChampSelectLiveTest do
       assert has_element?(view, "#champ-select-counter-Malzahar-card", "Malzahar vs. Zed")
     end
 
+    test "draft flow: hover → lock → enemies visible", %{conn: conn} do
+      track_me()
+
+      # Garen nicht gebannt, sondern Top-Hover: mit Lee Sin (Jungle) ein reines AD-Team.
+      base =
+        ChampSelectFake.fixture()
+        |> Map.put("bans", %{"myTeamBans" => [412], "theirTeamBans" => [136]})
+        |> Map.update!("actions", fn [bans | rest] ->
+          [
+            Enum.map(bans, &if(&1["championId"] == 86, do: %{&1 | "championId" => 0}, else: &1))
+            | rest
+          ]
+        end)
+        |> Map.update!("myTeam", fn [top | rest] ->
+          [%{top | "championPickIntent" => 86} | rest]
+        end)
+
+      hover =
+        base
+        |> Map.update!("theirTeam", fn team -> Enum.map(team, &%{&1 | "championId" => 0}) end)
+        |> Map.update!("actions", fn actions ->
+          for group <- actions do
+            Enum.map(group, fn action ->
+              if action["type"] == "pick" and action["isAllyAction"] == false,
+                do: %{action | "championId" => 0, "completed" => false},
+                else: action
+            end)
+          end
+        end)
+        |> Map.update!("myTeam", fn team ->
+          Enum.map(team, fn
+            %{"cellId" => 2} = me -> %{me | "championId" => 0, "championPickIntent" => 103}
+            member -> member
+          end)
+        end)
+
+      lock_actions = fn raw ->
+        Map.update!(raw, "actions", fn actions ->
+          for group <- actions do
+            Enum.map(group, fn
+              %{"actorCellId" => 2, "type" => "pick"} = mine ->
+                %{mine | "completed" => true, "isInProgress" => false}
+
+              action ->
+                action
+            end)
+          end
+        end)
+      end
+
+      locked =
+        hover
+        |> lock_actions.()
+        |> Map.update!("myTeam", fn team ->
+          Enum.map(team, fn
+            %{"cellId" => 2} = me -> %{me | "championId" => 103}
+            member -> member
+          end)
+        end)
+
+      # 1. Hover: noch kein Gegner → Pool-Picks mit Draft-Begründung, Bann-Vorschläge, keine Konter.
+      ChampSelectFake.put_response({:ok, hover})
+      {:ok, view, _html} = live(conn, @page)
+      settle(view)
+
+      assert has_element?(view, "#champ-select-turn", "Du wählst gerade")
+      assert has_element?(view, "#champ-select-picks", "Picks aus deinem Pool")
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-picks li[data-champion="Lux"] li[data-kind="damage_mix"]|,
+               "Team: Dein Team hat bisher nur AD-Schaden – Lux bringt Magieschaden (+3)"
+             )
+
+      refute has_element?(view, "#champ-select-counters")
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-bans li[data-champion="Zed"]|,
+               "Banne Zed: du 1 von 4 gegen ihn gewonnen"
+             )
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-bans li[data-champion="MonkeyKing"]|,
+               "Banne Wukong"
+             )
+
+      # 2. Lock: Pick abgeschlossen, Vorschläge bleiben.
+      ChampSelectFake.put_response({:ok, locked})
+      send(view.pid, :champ_select_poll)
+      settle(view)
+
+      refute has_element?(view, "#champ-select-turn")
+      assert has_element?(view, ~s|#champ-select-picks li[data-champion="Lux"]|)
+
+      # 3. Gegner sichtbar: Zed ist Lane-Gegner → Matchup-Picks, Konter, Zed nicht mehr bannbar.
+      ChampSelectFake.put_response({:ok, lock_actions.(base)})
+      send(view.pid, :champ_select_poll)
+      settle(view)
+
+      assert has_element?(view, "#champ-select-opponent", "Zed")
+      assert has_element?(view, "#champ-select-picks", "Picks gegen Zed")
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-picks li[data-champion="Lux"]|,
+               "Nur Meta-Daten: Lux gewinnt 55 % gegen Zed"
+             )
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-picks li[data-champion="Lux"] li[data-kind="damage_mix"]|
+             )
+
+      assert has_element?(view, ~s|#champ-select-counters li[data-champion="Malzahar"]|)
+      refute has_element?(view, ~s|#champ-select-bans li[data-champion="Zed"]|)
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-bans li[data-champion="MonkeyKing"]|,
+               "Banne Wukong"
+             )
+    end
+
     test "idle states", %{conn: conn} do
       track_me()
 

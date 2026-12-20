@@ -73,6 +73,82 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
       assert length(session.allies) == 4
     end
 
+    test "teams: enemy positions, picks only from completed actions, ally hovers" do
+      raw =
+        raw()
+        |> Map.update!("theirTeam", fn [zed | rest] ->
+          [Map.put(zed, "assignedPosition", "MIDDLE") | rest]
+        end)
+        |> Map.update!("actions", fn actions ->
+          actions ++
+            [
+              [
+                # Gegner-Hover (nicht abgeschlossen) bleibt unsichtbar, abgeschlossener Pick
+                # ohne theirTeam-Eintrag zählt.
+                %{
+                  "actorCellId" => 7,
+                  "championId" => 99,
+                  "completed" => false,
+                  "isAllyAction" => false,
+                  "isInProgress" => true,
+                  "type" => "pick"
+                },
+                %{
+                  "actorCellId" => 8,
+                  "championId" => 31,
+                  "completed" => true,
+                  "isAllyAction" => false,
+                  "isInProgress" => false,
+                  "type" => "pick"
+                }
+              ]
+            ]
+        end)
+
+      {:ok, session} = Core.session(raw, @ids)
+
+      assert session.enemies == [
+               %{champion: "Zed", role: "MIDDLE"},
+               %{champion: "Jinx", role: nil},
+               %{champion: "Chogath", role: nil}
+             ]
+
+      refute Enum.any?(session.enemies, &(&1.champion == "Lux"))
+      assert %{champion: nil, intent: "Chogath", role: "TOP"} in session.allies
+    end
+
+    test "bans: completed ban actions and both teams' ban lists, without hovers or duplicates" do
+      raw =
+        raw()
+        |> Map.put("bans", %{"myTeamBans" => [86], "theirTeamBans" => []})
+        |> Map.update!("actions", fn [bans | rest] ->
+          [
+            bans ++
+              [
+                %{
+                  "actorCellId" => 9,
+                  "championId" => 62,
+                  "completed" => true,
+                  "isAllyAction" => false,
+                  "type" => "ban"
+                },
+                %{
+                  "actorCellId" => 3,
+                  "championId" => 99,
+                  "completed" => false,
+                  "isAllyAction" => true,
+                  "isInProgress" => true,
+                  "type" => "ban"
+                }
+              ]
+            | rest
+          ]
+        end)
+
+      {:ok, session} = Core.session(raw, @ids)
+      assert Enum.sort(session.bans) == ["AurelionSol", "Garen", "MonkeyKing", "Thresh"]
+    end
+
     test "no player names end up in the session" do
       {:ok, session} = Core.session(raw(), @ids)
       refute inspect(session) =~ "Faker"
