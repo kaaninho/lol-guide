@@ -175,47 +175,17 @@ defmodule ElixirLolCodeWeb.DashboardComponents do
         </div>
 
         <div id="dashboard-live-item" class="text-sm">
-          <p class="text-xs uppercase tracking-wide text-slate-500">Nächstes Item</p>
-          <%= if @live.advice && @live.advice.next_item do %>
-            <div class="mt-1 flex items-center gap-2">
-              <img
-                src={
-                  DDragon.item_icon_url(@live.advice.version || @version, @live.advice.next_item.key)
-                }
-                alt=""
-                class="h-8 w-8 rounded bg-slate-800"
-              />
-              <div>
-                <p class="flex flex-wrap items-center gap-2 font-semibold text-slate-100">
-                  {@live.advice.next_item.label}
-                  <ItemAdviceComponents.tier_badge
-                    :if={@live.advice.next_tier}
-                    tier={@live.advice.next_tier}
-                  />
-                </p>
-                <p :if={@live.advice.target_cost} class="text-xs text-slate-400">
-                  noch {gold(@live.advice.target_cost)} Gold · du hast {gold(@live.advice.gold)}
-                </p>
-              </div>
-            </div>
+          <p class="text-xs uppercase tracking-wide text-slate-500">Kauf jetzt</p>
+          <%= if @live.advice && @live.advice.decision do %>
+            <ItemAdviceComponents.buy_now
+              id="dashboard-buy-now"
+              decision={@live.advice.decision}
+              version={@live.advice.version || @version}
+              size={:compact}
+            />
           <% else %>
             <p class="text-slate-500">Noch keine Empfehlung.</p>
           <% end %>
-          <div
-            :if={@live.advice && @live.advice.situational != []}
-            id="dashboard-live-situational"
-            class="mt-3"
-          >
-            <p class="text-xs uppercase tracking-wide text-slate-500">Situativ empfohlen</p>
-            <ItemAdviceComponents.situational
-              id="dashboard-situational"
-              recommendations={@live.advice.situational}
-              version={@live.advice.version || @version}
-              limit={1}
-              size={:compact}
-              class="mt-1"
-            />
-          </div>
         </div>
       </div>
 
@@ -669,9 +639,6 @@ defmodule ElixirLolCodeWeb.DashboardComponents do
   defp diff_class(n) when n > 0, do: "text-emerald-400"
   defp diff_class(n) when n < 0, do: "text-rose-400"
   defp diff_class(_), do: "text-slate-400"
-
-  defp gold(nil), do: "–"
-  defp gold(n), do: MetaComponents.int(n)
 
   defp clock(seconds) when is_number(seconds) do
     total = trunc(seconds)

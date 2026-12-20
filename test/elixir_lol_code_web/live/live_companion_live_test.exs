@@ -136,7 +136,7 @@ defmodule ElixirLolCodeWeb.LiveCompanionLiveTest do
   end
 
   describe "second screen" do
-    test "in game: stats, next item with missing gold, comparison and cheat sheet, no nav",
+    test "in game: stats, buy now with plan, comparison and cheat sheet, no nav",
          %{conn: conn} do
       track_me()
       store_builds()
@@ -152,13 +152,27 @@ defmodule ElixirLolCodeWeb.LiveCompanionLiveTest do
       assert has_element?(view, "#screen-stats", "13")
       assert has_element?(view, "#screen-stats", "7/2/5")
       assert has_element?(view, "#screen-next-item", "Rabadons Todeshaube")
-      assert has_element?(view, "#screen-next-item", "Fehlen noch 1.100 Gold")
+      assert has_element?(view, "#screen-buy-now", "Kauf jetzt")
       assert has_element?(view, ~s|#screen-next-item img[src$="/img/item/3089.png"]|)
       assert has_element?(view, ~s|#screen-next-item [data-tier-badge]|)
-      assert has_element?(view, "#screen-next-reason", "Häufigstes 3. Item im Meta")
+
+      assert has_element?(
+               view,
+               "#screen-buy-now-reason",
+               "Rabadons Todeshaube (Meta-Standard, 53 % in 300 Spielen) – danach Morellonomicon"
+             )
+
+      assert has_element?(
+               view,
+               "#screen-buy-now-purchase",
+               "Du hast 1.300 Gold – kauf jetzt Explosionszauberstab für 850 Gold."
+             )
+
+      assert has_element?(view, "#screen-buy-now-plan-3089")
+      assert has_element?(view, ~s|#screen-buy-now-plan-3165 img[src$="/img/item/3165.png"]|)
       assert has_element?(view, ~s|#screen-situational-list li [data-tier-badge]|)
       assert has_element?(view, ~s|#screen-situational-list-3165 img[src$="/img/item/3165.png"]|)
-      assert has_element?(view, "#screen-situational", "Situativ empfohlen")
+      assert has_element?(view, "#screen-situational", "Weitere Antworten auf das Gegnerteam")
       assert has_element?(view, "#screen-situational-list-3165", "Schwere Wunden gegen")
       assert has_element?(view, "#screen-situational-list li", "Zhonyas Stundenglas")
       assert view |> element("#screen-situational-list") |> render() |> count_li() <= 2

@@ -32,8 +32,8 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
 | Notizen | `…/notes` | Eigene Notizen je Matchup (eigener Champion vs. Lane-Gegner), gegen einen Champion allgemein oder zum eigenen Champion; Liste filterbar nach Champion (`?filter=`), Neu/Bearbeiten/Löschen (mit Bestätigung), Icon-Schnellauswahl; `?champion=&opponent=` öffnet das Formular. Angezeigt und direkt bearbeitbar in Champion-Auswahl, Live-Spiel und Zweitbildschirm; Icon/Link in der Matchup-Tabelle der Erkenntnisse |
-| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC (Kaufpfad + „Situativ empfohlen“ mit Begründung gegen dieses Gegnerteam); Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick); Item-Vergleich mit dem Lane-Gegner und Matchup-Spickzettel; Link „Zweitbildschirm öffnen“ |
-| Zweitbildschirm | `…/live/screen` | Vollbild ohne Navigationsleiste für Handy/Tablet: Spielzeit/Level/K/D/A, nächstes Item (+ fehlendes Gold), Top 2 „Situativ empfohlen“ mit Begründung, Item-Vergleich, Spickzettel-Kurzfassung; „Warte auf Spielstart …“ mit automatischem Umschalten; Wake-Lock |
+| Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC: genau ein „Kauf jetzt“ (Kaufpfad oder – bei akuter Lage – Antwort aufs Gegnerteam, ein Begründungssatz, Teilkauf mit aktuellem Gold, Plan der nächsten 2–3 Käufe), darunter aufklappbar Kaufpfad-Details und „Weitere Antworten auf das Gegnerteam“; Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick); Item-Vergleich mit dem Lane-Gegner und Matchup-Spickzettel; Link „Zweitbildschirm öffnen“ |
+| Zweitbildschirm | `…/live/screen` | Vollbild ohne Navigationsleiste für Handy/Tablet: Spielzeit/Level/K/D/A, „Kauf jetzt“ mit Teilkauf und Plan, bis zu 2 weitere Antworten auf das Gegnerteam, Item-Vergleich, Spickzettel-Kurzfassung; „Warte auf Spielstart …“ mit automatischem Umschalten; Wake-Lock |
 | Champion-Auswahl | `…/champ-select` | Während Pick & Ban im League-Client auf diesem PC: Bans/Picks beider Teams (nur Champions), Pick-Vorschläge aus dem eigenen Pool (gegen den Lane-Gegner, sonst allgemein) mit Zu-/Abschlag aus der Draft-Lage (eigenes Team, sichtbare Gegner) und Begründung, „Starke Konter (nicht in deinem Pool)“ gegen den Lane-Gegner (Matchup-Karte aufklappbar) und Ban-Vorschläge (Bedrohung × Häufigkeit, Top 3), je mit gemischter Winrate eigene/Meta und Herkunft; ohne bekannten Lane-Gegner „Blind-Pick“ (Gegner-Vorhersage mit Icons, Bewertung des eigenen Hovers, sicherste Blind-Picks); Navigation: „Live“. Auf der Übersicht ersetzt die Kachel „Champion-Auswahl“ (Top 3 Picks/Bans) dann die Live-Kachel |
 | Einstellungen | `/settings` | Abschnitte: Dein Spieler (Standardspieler aus den getrackten), League-Client (Lockfile-Pfad + „Prüfen“, zeigt nur den Port), Meta-Crawler (läuft/pausiert, Ligen, Anteil gezielter Pool-Spiele, Hintergrundanteil des Riot-Kontingents), Eigener Sync (Intervall), Meta-Bereinigung (behaltene Patches), Nach dem Spiel (Sync an/aus, Wartezeit), Server-Ausgaben (Terminal-Logs je Kategorie, Standard alle aus) |
 | Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15), Builds und „Änderung zum Vorpatch“; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen, Speicherbelegung/Bereinigung); Filter in der URL |
@@ -369,9 +369,29 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Ohne Client-Rollen bleibt der Zweitbildschirm ohne Lane-Gegner (kein Spectator-Fallback, um Riot-Anfragen zu sparen).
 
 **Nächstes Item (Live Client Data API)**
-- Zwei Teile: „Nächstes Item (Kaufpfad)“ (eigene/Meta-Kernpfade, Präfix-Regel) und „Situativ empfohlen“
-  (`ItemAdvice.Situational`, `Advice.situational`): bis zu 3 Items gegen genau dieses Gegnerteam mit Begründung
-  und Champion-Icons; Live-Seite (3), Zweitbildschirm (2, groß), Live-Kachel der Übersicht (1).
+- **Eine Entscheidung „Kauf jetzt“** (`ItemAdvice.Decision`, pur, `Advice.decision` = `ItemAdvice.BuyNow`) statt zwei
+  konkurrierender Listen: Kandidaten = Kaufpfad-Item (`next_item`) + situative Empfehlungen. Normalfall: Standard
+  gewinnt, stärkste Antwort als „danach“ („Klinge der Unendlichkeit (dein Standard, 77 % in 22 Spielen) – danach
+  Merkurs Krummsäbel gegen viel harte Kontrolle von Warwick und Lux.“). Eine Antwort (mind. „Empfohlen“) rückt nur bei
+  **akuter Lage** vor („Statt … zuerst …: Warwick und Lux haben zusammen 9 Kills, du bist 4× gestorben.“): Quellen der
+  Bedrohung (die in der Empfehlung genannten Gegner) zusammen ≥ 8 Kills (und ≥ ihre Tode + 3), einer allein ≥ 5 Kills
+  (≥ Tode + 3), ≥ 2 Level oder ≥ 1.500 Gold Item-Wert vor dir; bei Defensiv-/Antwort-Items (Anti-Heilung, Burst,
+  Rüstung, MR, Kontrolle) auch ≥ 4 eigene Tode. Außerdem gewinnt die Antwort, wenn der Standard zu unsicher ist
+  (`:tentative` mit < 3 Spielen) oder fehlt. Schwellen als Modulattribute in `ItemAdvice.Decision`.
+- **Stufen-Deckel:** vor dem 2. Kern-Item (fertige Items ohne Stiefel) sind Defensiv-/Antwort-Items höchstens
+  „Empfohlen“, außer bei akuter Lage (dann bleibt „Sehr stark empfohlen“). `Advice.situational` trägt die gedeckelte
+  Stufe, `Situational.recommend/2` weiter die rohe.
+- **Plan** (`BuyNow.plan`, 2–3 `PlanStep`s): gewähltes Item → „danach“ → Standard-Folge-Item (`Advice.follow_up`,
+  gleiche Auswertung mit `next_item` als eigenem Item) → übrige Antworten; ohne Besessenes, Doppelte, zweites
+  Anti-Heil-Item, zweite Stiefel und Items, die Komponente eines anderen Plan-Items sind.
+- **Teilkauf** (`BuyNow.purchase_line`) aus dem Kaufpfad des gewählten Items: „Du hast 1.300 Gold – kauf jetzt
+  Explosionszauberstab für 850 Gold.“ / „… komplett für …“ / „Noch 2.296 Gold bis Klinge der Unendlichkeit.“
+- Anzeige (`ItemAdviceComponents.buy_now/1`, `plan_bar/1`): Live-Seite oben „Kauf jetzt“ (rot umrandet bei akuter
+  Lage), darunter aufklappbar „Kaufpfad im Detail“ (Begründungen, Alternativen, Komponenten) und „Weitere Antworten auf
+  das Gegnerteam“ (situative Liste ohne das gewählte Item + pauschale Hinweise); Zweitbildschirm groß + bis zu 2 weitere
+  Antworten; Übersicht-Kachel nur „Kauf jetzt“ + Plan.
+- Situativ (`ItemAdvice.Situational`, `Advice.situational`): bis zu 3 Items gegen genau dieses Gegnerteam mit
+  Begründung und Champion-Icons.
 - Bedrohungsprofil je Gegner (nur Tab-Infos): Schadensart (wie Hinweise), Data-Dragon-Klassen, Heilung (Kit-Liste
   `ItemAdvice.Core.healing_champions/0` bzw. Lebensraub-Items), harte Kontrolle (`EnemyTeam.Core.hard_cc_champions/0`),
   Burst (Assassine 1,0, Haupttag Mage + magisch 0,7), Rüstung/MR/Leben aus Items (`stats` aus `item.json`, neu im
@@ -394,6 +414,10 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Noch nie gegen einen echten League-Client getestet (Feldnamen nach Riot-Doku/Brief).
 - [ ] Kaufreihenfolge kennt der Client nicht → eigene fertige Items werden als Menge verglichen.
 - [ ] Heuristiken (Heiler-Liste, 70-%-Schadensschwelle, Vorschlags-Items je Klasse) stehen in `ItemAdvice.Core`.
+- [ ] „Kauf jetzt“: Schwellen der akuten Lage geschätzt; eigene Tode nur gegen eine feste Schwelle (der Ø eigener
+  Tode zu dieser Spielminute ist im Live-Pfad nicht geladen, `DeathStore` wäre die Quelle); Kills nicht nach
+  Spielzeit normiert. Exklusive Item-Gruppen nur Anti-Heilung/Stiefel/Komponenten – Data Dragon liefert keine
+  Unique-Gruppen.
 
 **Gegner-Team auf einen Blick**
 - Schadensprofil je Champion = Ø Anteil körperlich/magisch/echt je Spiel aus ALLEN gespeicherten Solo/Duo-Spielen

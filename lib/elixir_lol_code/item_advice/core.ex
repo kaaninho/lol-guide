@@ -77,6 +77,13 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   Knotens = Kombinationspreis + fehlende Komponenten). Reicht das Gold für das ganze
   Item, wird es komplett empfohlen, sonst gierig die teuersten fehlenden Komponenten,
   die noch ins Gold passen (bei zu teuren Komponenten deren Unterkomponenten).
+
+  ## 6. Eine Entscheidung „Kauf jetzt“
+
+  `Advice.follow_up` = Standard-Item nach `next_item` (gleiche Auswertung mit `next_item`
+  als zusätzlichem eigenen Item). Zum Schluss entscheidet `ItemAdvice.Decision.decide/3`
+  zwischen Kaufpfad und situativen Empfehlungen (`Advice.decision`, Plan der nächsten
+  Käufe, Teilkauf) und deckelt die Stufen der situativen Empfehlungen vor dem 2. Kern-Item.
   """
 
   alias ElixirLolCode.Builds.Core, as: BuildsCore
@@ -85,7 +92,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
   alias ElixirLolCode.EnemyTeam.DamageProfile
   alias ElixirLolCode.Insights.Core, as: InsightsCore
   alias ElixirLolCode.Insights.Row
-  alias ElixirLolCode.ItemAdvice.{Advice, Hint, Purchase, Situational}
+  alias ElixirLolCode.ItemAdvice.{Advice, Decision, Hint, Purchase, Situational}
   alias ElixirLolCode.LiveClient.{Player, Snapshot}
   alias ElixirLolCode.Meta.{BuildRow, BuildsView}
 
@@ -194,26 +201,30 @@ defmodule ElixirLolCode.ItemAdvice.Core do
         items: items
       })
 
-    {:ok,
-     %Advice{
-       champion_id: me.champion_id,
-       champion_name: me.champion_name,
-       owned_finished: owned_finished,
-       next_item: next_item,
-       alternatives: rows |> Enum.drop(1) |> Enum.take(@max_alternatives),
-       basis: if(next_item, do: basis, else: :none),
-       meta_source: if(next_item && basis == :meta, do: meta.source),
-       next_reasons: reasons,
-       next_tier: next_tier(basis, next_item),
-       champion_games: length(paths),
-       hints: hints(me, snapshot.enemies, items, input.champions, damage_profiles),
-       situational: situational,
-       gold: gold,
-       target_cost: target_cost,
-       complete_now?: complete_now?,
-       buy_now: buy_now,
-       version: Map.get(input, :version)
-     }}
+    follow_up = follow_up(basis, next_item, paths, meta, owned_finished, items, min_games)
+
+    advice = %Advice{
+      champion_id: me.champion_id,
+      champion_name: me.champion_name,
+      owned_finished: owned_finished,
+      next_item: next_item,
+      alternatives: rows |> Enum.drop(1) |> Enum.take(@max_alternatives),
+      basis: if(next_item, do: basis, else: :none),
+      meta_source: if(next_item && basis == :meta, do: meta.source),
+      next_reasons: reasons,
+      next_tier: next_tier(basis, next_item),
+      champion_games: length(paths),
+      hints: hints(me, snapshot.enemies, items, input.champions, damage_profiles),
+      situational: situational,
+      gold: gold,
+      target_cost: target_cost,
+      complete_now?: complete_now?,
+      buy_now: buy_now,
+      follow_up: follow_up,
+      version: Map.get(input, :version)
+    }
+
+    {:ok, Decision.decide(advice, snapshot, items)}
   end
 
   def advise(_input, _opts), do: {:error, :no_player}
@@ -286,6 +297,17 @@ defmodule ElixirLolCode.ItemAdvice.Core do
 
   def lane(_snapshot), do: {nil, nil}
 
+  # Standard-Item nach `next_item`: dieselbe Auswertung mit `next_item` als eigenem Item.
+  defp follow_up(_basis, nil, _paths, _meta, _owned, _items, _min_games), do: nil
+
+  defp follow_up(:meta, %Row{key: key}, _paths, %{cores: cores}, owned, items, _min_games),
+    do: cores |> meta_rows(owned ++ [key], items) |> List.first()
+
+  defp follow_up(_basis, %Row{key: key}, paths, _meta, owned, items, min_games) do
+    {_basis, rows} = next_item_rows(paths, owned ++ [key], items, min_games)
+    List.first(rows)
+  end
+
   # Meta-Kerne statt dünner eigener Daten (siehe Moduldoku).
   defp with_meta({basis, rows}, champion_games, %BuildsView{} = view, owned, items)
        when basis != :win_rate or champion_games < @thin_games do
@@ -297,7 +319,7 @@ defmodule ElixirLolCode.ItemAdvice.Core do
 
       meta_rows ->
         {:meta, meta_rows,
-         %{source: source, opponent: opponent, paths: Enum.map(cores, & &1.key)}}
+         %{source: source, opponent: opponent, cores: cores, paths: Enum.map(cores, & &1.key)}}
     end
   end
 

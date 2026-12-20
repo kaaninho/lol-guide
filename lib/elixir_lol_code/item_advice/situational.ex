@@ -62,6 +62,10 @@ defmodule ElixirLolCode.ItemAdvice.Situational do
   | `:recommended` | Score ≥ #{0.55} | „Empfohlen“ |
   | `:optional` | sonst (Score ≥ #{0.3}) | „Kann man machen“ |
 
+  Diese Stufe ist die rohe Einschätzung. `ItemAdvice.Decision` deckelt sie danach: vor dem
+  2. Kern-Item ist eine Defensiv-/Antwort-Empfehlung höchstens `:recommended`, außer bei
+  akuter Lage (gefütterte Quelle der Bedrohung, viele eigene Tode).
+
   ## 4. Begründung
 
   Konkret und deutsch, mit den betroffenen Champions (gefütterte mit K/D/A), z. B.
