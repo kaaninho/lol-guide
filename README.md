@@ -27,8 +27,8 @@ in der Tabelle als `…` abgekürzt.
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate, eigene vs. Meta |
 | Notizen | `…/notes` | Eigene Notizen je Matchup, Gegner oder Champion; erscheinen in Champion-Auswahl, Live-Spiel und Zweitbildschirm |
 | Champion-Auswahl | `…/champ-select` | Liest die laufende Auswahl aus dem League-Client: Pick-Vorschläge aus dem eigenen Pool mit Begründung und Draft-Zuschlag (Teamzusammenstellung), starke Konter, Bann-Vorschläge; ohne bekannten Lane-Gegner Blind-Pick mit Gegner-Vorhersage |
-| Live-Spiel | `…/live` | Laufendes Spiel: Gegner-Team auf einen Blick, nächstes Item (Kaufpfad) und „Situativ empfohlen“ mit Begründung und Stufe („Sehr stark empfohlen“/„Empfohlen“/„Kann man machen“), Matchup-Karte, Gegner-Steckbrief, Item-Vergleich, Spickzettel |
-| Zweitbildschirm | `…/live/screen` | Vollbild für Handy/Tablet ohne Navigation: nächstes Item, Top-Empfehlungen, Item-Vergleich, Spickzettel |
+| Live-Spiel | `…/live` | Laufendes Spiel: Gegner-Team auf einen Blick, genau ein „Kauf jetzt“ (Standard-Kaufpfad, bei akuter Lage die Antwort aufs Gegnerteam) mit Begründung, Teilkauf fürs aktuelle Gold und Plan der nächsten Käufe, darunter weitere Antworten auf das Gegnerteam mit Stufe, Matchup-Karte, Gegner-Steckbrief, Item-Vergleich, Spickzettel |
+| Zweitbildschirm | `…/live/screen` | Vollbild für Handy/Tablet ohne Navigation: „Kauf jetzt“ mit Plan, weitere Antworten, Item-Vergleich, Spickzettel |
 | Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des eigenen Meta-Crawlers, Champion-Detail mit Matchups, Builds, Änderung zum Vorpatch; Crawler-Status |
 | Einstellungen | `/settings` | Standardspieler, League-Client-Lockfile, Meta-Crawler, Sync-Intervall, Meta-Bereinigung, Sync nach dem Spiel, Server-Logs |
 | LiveDashboard | `/dev/dashboard` | Phoenix LiveDashboard, nur in dev |
