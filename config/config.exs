@@ -84,6 +84,7 @@ config :elixir_lol_code, :crawl_store, ElixirLolCode.Adapters.CrawlStoreEcto
 config :elixir_lol_code, :settings_store, ElixirLolCode.Adapters.SettingsStoreEcto
 config :elixir_lol_code, :goals_store, ElixirLolCode.Adapters.GoalsStoreEcto
 config :elixir_lol_code, :notes_store, ElixirLolCode.Adapters.NotesStoreEcto
+config :elixir_lol_code, :pick_snapshot_store, ElixirLolCode.Adapters.PickSnapshotStoreEcto
 
 # Filter für Terminal-Ausgaben (Einstellungsseite „Server-Ausgaben“); nur in dev aktiv,
 # damit test/prod sich wie bisher verhalten (siehe config/dev.exs).
