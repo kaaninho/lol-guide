@@ -138,6 +138,81 @@ defmodule ElixirLolCodeWeb.BlindPickComponents do
     """
   end
 
+  attr :picks, :list, required: true
+  attr :names, :map, required: true
+  attr :version, :string, required: true
+
+  @doc """
+  Blind-Picks als kompakte Karten nebeneinander: Icon, Name, Ø und das schlechteste
+  wahrscheinliche Duell (mit Gegner-Icon); Streuung und Sicherheit im Tooltip.
+  """
+  def pick_cards(assigns) do
+    ~H"""
+    <p :if={@picks == []} class="text-sm text-slate-500">
+      Keine eigenen Spiele in dieser Rolle – noch kein Pool für Blind-Picks.
+    </p>
+    <ol :if={@picks != []} class="grid gap-2 sm:grid-cols-3">
+      <li
+        :for={pick <- @picks}
+        data-champion={pick.champion}
+        class="rounded-lg bg-slate-950/60 px-3 py-2"
+        title={risk_title(pick)}
+      >
+        <div class="flex items-center gap-2">
+          <img
+            src={DDragon.champion_icon_url(@version, pick.champion)}
+            alt=""
+            class="h-8 w-8 shrink-0 rounded-lg bg-slate-800"
+          />
+          <span class="min-w-0 flex-1 truncate font-semibold text-slate-100">
+            {name(@names, pick.champion)}
+          </span>
+          <span
+            class={[
+              "text-sm font-semibold tabular-nums",
+              MetaComponents.win_rate_class(pick.expected)
+            ]}
+            title={pick_title(pick)}
+          >
+            Ø {decimal(pick.expected)} %
+          </span>
+        </div>
+        <p
+          :if={pick.worst}
+          class="blind-worst mt-1.5 flex items-center gap-1.5 text-xs text-slate-400"
+        >
+          <span>schlechtestes Duell</span>
+          <img
+            src={DDragon.champion_icon_url(@version, pick.worst.opponent)}
+            alt=""
+            class="h-4 w-4 rounded bg-slate-800"
+          />
+          <span>{name(@names, pick.worst.opponent)}</span>
+          <span class={[
+            "font-semibold tabular-nums",
+            MetaComponents.win_rate_class(pick.worst.win_rate)
+          ]}>
+            {whole(pick.worst.win_rate)}
+          </span>
+        </p>
+        <p :if={abs(pick.comfort) >= 1} class="mt-0.5 text-[11px] text-slate-500">
+          Comfort {signed(pick.comfort)}
+        </p>
+      </li>
+    </ol>
+    """
+  end
+
+  defp risk_title(%Pick{} = pick) do
+    penalty =
+      if pick.penalty > 0, do: " (−#{decimal(pick.penalty)} für das schlechteste Duell)", else: ""
+
+    "#{pick.reason}\nStreuung ±#{decimal(pick.spread)} Punkte · Sicherheit #{decimal(pick.safe)}#{penalty}"
+  end
+
+  defp signed(value) when value >= 0, do: "+" <> decimal(value)
+  defp signed(value), do: decimal(value)
+
   attr :result, :any, default: nil, doc: "`PickHelper.Blind.Result` oder `nil` (lädt noch)"
   attr :names, :map, required: true
   attr :version, :string, required: true
@@ -165,7 +240,7 @@ defmodule ElixirLolCodeWeb.BlindPickComponents do
       <p :if={@result.prediction} id="blind-safe-prediction" class="mb-2 text-xs text-slate-400">
         {@result.prediction}
       </p>
-      <.picks picks={@result.picks} names={@names} version={@version} limit={3} />
+      <.pick_cards picks={Enum.take(@result.picks, 3)} names={@names} version={@version} />
     </div>
     """
   end

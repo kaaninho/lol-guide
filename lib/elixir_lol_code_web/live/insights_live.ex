@@ -420,10 +420,10 @@ defmodule ElixirLolCodeWeb.InsightsLive do
 
   defp tab_panel(%{tab: "overview"} = assigns) do
     ~H"""
-    <div class="grid gap-4 lg:grid-cols-3">
+    <div class="grid gap-4">
       <.overview report={@report} />
 
-      <.section_card id="pick-helper" title="Pick-Helfer" class="lg:col-span-2">
+      <.section_card id="pick-helper" title="Pick-Helfer">
         <:subtitle>
           Gegen wen spielst du in der Lane? Eigene Bilanz gemischt mit der Meta (Silber/Gold): wenige eigene Spiele → die Meta zählt mehr.
         </:subtitle>
@@ -488,7 +488,6 @@ defmodule ElixirLolCodeWeb.InsightsLive do
         module={ElixirLolCodeWeb.PickFeedbackComponent}
         id="pick-feedback"
         puuid={@data.player.puuid}
-        class="lg:col-span-3"
       />
     </div>
 
