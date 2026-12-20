@@ -73,6 +73,20 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
       assert length(session.allies) == 4
     end
 
+    test "own completed ban: none in the fixture (empty ban), else its champion" do
+      assert {:ok, %Session{my_ban: nil}} = Core.session(raw(), @ids)
+
+      raw =
+        Map.update!(raw(), "actions", fn [bans | rest] ->
+          [
+            Enum.map(bans, &if(&1["actorCellId"] == 2, do: %{&1 | "championId" => 62}, else: &1))
+            | rest
+          ]
+        end)
+
+      assert {:ok, %Session{my_ban: "MonkeyKing"}} = Core.session(raw, @ids)
+    end
+
     test "teams: enemy positions, picks only from completed actions, ally hovers" do
       raw =
         raw()

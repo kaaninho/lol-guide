@@ -12,11 +12,13 @@ defmodule ElixirLolCode.ChampSelect.Session do
   - `allies`: Mitspieler ohne den Spieler – `%{champion, intent, role}` (`intent` = Hover)
   - `enemies`: gepickte Gegner-Champions `%{champion, role}` (`role` meist `nil`)
   - `bans`: alle gebannten Champions (beide Teams)
+  - `my_ban`: eigener abgeschlossener Bann oder `nil` (kein/leerer Bann)
   """
   defstruct [
     :role,
     :my_champion,
     :my_action,
+    :my_ban,
     phase: :other,
     locked?: false,
     allies: [],
@@ -33,6 +35,7 @@ defmodule ElixirLolCode.ChampSelect.Session do
           my_champion: String.t() | nil,
           locked?: boolean(),
           my_action: :ban | :pick | nil,
+          my_ban: String.t() | nil,
           allies: [ally()],
           enemies: [enemy()],
           bans: [String.t()]
