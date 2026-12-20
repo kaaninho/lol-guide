@@ -100,8 +100,42 @@ defmodule ElixirLolCodeWeb.ItemAdviceLiveTest do
     assert has_element?(view, "#item-hint-anti_heal", "Anti-Heilung: Vergessenheitskugel (800)")
 
     # situativ: Morellonomicon gegen die Lebensraub-Items, mit Begründung und Champion-Icons
-    assert has_element?(view, "#item-advice-live", "Situativ empfohlen")
-    assert has_element?(view, "#item-advice-live", "Nächstes Item (Kaufpfad)")
+    # genau ein „Kauf jetzt“ oben: Standard gewinnt, stärkste Antwort danach, Teilkauf, Plan
+    assert has_element?(view, "#item-advice-decision", "Kauf jetzt")
+    assert view |> render() |> String.split("Kauf jetzt") |> length() == 2
+    assert has_element?(view, ~s|#item-advice-decision[data-mode="standard"]|)
+    assert has_element?(view, ~s|#item-advice-decision img[src$="/img/item/3089.png"]|)
+    assert has_element?(view, ~s|#item-advice-decision [data-tier-badge="standard"]|)
+
+    assert has_element?(
+             view,
+             "#item-advice-decision-reason",
+             "Rabadons Todeshaube (dein Standard, 100 % in 3 Spielen) – danach Morellonomicon " <>
+               "gegen die Heilung von Naafiri und Wukong."
+           )
+
+    assert has_element?(
+             view,
+             "#item-advice-decision-purchase",
+             "Du hast 1.300 Gold – kauf jetzt Explosionszauberstab für 850 Gold."
+           )
+
+    assert has_element?(view, "#item-advice-decision-plan", "Plan:")
+    assert has_element?(view, ~s|#item-advice-decision-plan-3089[data-source="standard"]|)
+    assert has_element?(view, ~s|#item-advice-decision-plan-3165[data-source="situational"]|)
+    assert has_element?(view, ~s|#item-advice-decision-plan-3165 img[src$="/img/item/3165.png"]|)
+
+    # darunter: Kaufpfad im Detail und weitere Antworten (aufklappbar, keine zweite Hauptempfehlung)
+    assert has_element?(view, "details#item-advice-path", "Kaufpfad im Detail")
+
+    assert has_element?(
+             view,
+             "details#item-advice-answers[open]",
+             "Weitere Antworten auf das Gegnerteam"
+           )
+
+    refute has_element?(view, "#item-advice-live", "Situativ empfohlen")
+    refute has_element?(view, "#item-advice-situational-3089")
     assert has_element?(view, "#item-advice-situational-3165", "Morellonomicon")
     assert has_element?(view, "#item-advice-situational-3165", "noch 2.600 Gold")
 
@@ -164,6 +198,10 @@ defmodule ElixirLolCodeWeb.ItemAdviceLiveTest do
 
     assert has_element?(view, "#item-advice-no-data", "Ahri")
     refute has_element?(view, "#item-advice-buy-now")
+
+    # ohne Kaufpfad entscheidet die stärkste Antwort auf das Gegnerteam
+    assert has_element?(view, ~s|#item-advice-decision[data-mode="no_standard"]|)
+    assert has_element?(view, "#item-advice-decision-reason", "noch keinen Kaufpfad")
     assert has_element?(view, "#item-hint-anti_heal")
   end
 

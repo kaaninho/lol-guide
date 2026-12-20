@@ -221,13 +221,14 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
       assert has_element?(view, "#dashboard-live-winrate", "75,0 % (4 Spiele)")
       assert has_element?(view, "#dashboard-live-meta", "Meta: 45")
       assert has_element?(view, "#dashboard-live-item")
-      assert has_element?(view, "#dashboard-live-situational", "Situativ empfohlen")
-      assert has_element?(view, "#dashboard-situational li[data-need]")
-      assert view |> element("#dashboard-situational") |> render() =~ "Schwere Wunden gegen"
-      # Top 1 mit Bild und Stufe
-      assert has_element?(view, "#dashboard-situational li img[src*=\"/img/item/\"]")
-      assert has_element?(view, "#dashboard-situational li [data-tier-badge]")
-      assert view |> element("#dashboard-situational") |> render() |> count_li() == 1
+      # nur „Kauf jetzt“ + Plan, keine zweite situative Liste
+      assert has_element?(view, "#dashboard-live-item", "Kauf jetzt")
+      assert has_element?(view, ~s|#dashboard-buy-now img[src$="/img/item/3165.png"]|)
+      assert has_element?(view, "#dashboard-buy-now [data-tier-badge]")
+      assert has_element?(view, "#dashboard-buy-now-reason", "Morellonomicon gegen die Heilung")
+      assert has_element?(view, "#dashboard-buy-now-purchase", "Du hast 1.300 Gold")
+      assert has_element?(view, "#dashboard-buy-now-plan-3165")
+      refute has_element?(view, "#dashboard-situational")
 
       assert has_element?(
                view,
@@ -485,6 +486,4 @@ defmodule ElixirLolCodeWeb.DashboardLiveTest do
       assert has_element?(view, "#dashboard-winrate", "Letzte 2 Spiele")
     end
   end
-
-  defp count_li(html), do: length(String.split(html, "<li")) - 1
 end

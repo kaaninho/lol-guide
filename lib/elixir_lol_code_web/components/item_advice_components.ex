@@ -1,7 +1,9 @@
 defmodule ElixirLolCodeWeb.ItemAdviceComponents do
   @moduledoc """
   Abschnitt „Nächstes Item“ der Live-Spiel-Seite (Daten: `ItemAdvice.Advice`, Zustand
-  aus `ElixirLolCodeWeb.ItemAdvicePoller`). Reine Darstellung, keine Fachlogik.
+  aus `ElixirLolCodeWeb.ItemAdvicePoller`): oben genau ein „Kauf jetzt“ (`buy_now/1`,
+  `ItemAdvice.BuyNow`) mit Plan-Leiste, darunter aufklappbar der Kaufpfad im Detail und
+  „Weitere Antworten auf das Gegnerteam“. Reine Darstellung, keine Fachlogik.
   """
   use Phoenix.Component
 
@@ -69,143 +71,298 @@ defmodule ElixirLolCodeWeb.ItemAdviceComponents do
       assigns
       |> assign(:version, assigns.advice.version || assigns.version)
       |> assign(:hints, uncovered_hints(assigns.advice))
+      |> assign(:answers, other_answers(assigns.advice))
 
     ~H"""
-    <div id="item-advice-live" class="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div class="space-y-4">
-        <div class="flex flex-wrap items-center gap-2 text-sm text-slate-400">
-          <span id="item-advice-gold" class="font-semibold text-amber-300">
-            {gold(@advice.gold)} Gold
-          </span>
-          <span :if={@advice.owned_finished != []}>· Fertig:</span>
-          <.item_icon
-            :for={id <- @advice.owned_finished}
-            version={@version}
-            id={id}
-            size="h-6 w-6"
-          />
-        </div>
-
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Nächstes Item (Kaufpfad)
-        </h3>
-        <div
-          :if={@advice.next_item}
-          id="item-advice-next"
-          class="flex items-start gap-3 rounded-xl bg-slate-950/40 p-3"
-        >
-          <.item_icon version={@version} id={@advice.next_item.key} size="h-14 w-14" />
-          <div class="min-w-0 space-y-1">
-            <p class="flex flex-wrap items-center gap-2 text-lg font-semibold text-slate-100">
-              {@advice.next_item.label}
-              <.tier_badge :if={@advice.next_tier} tier={@advice.next_tier} />
-              <.low_sample_badge :if={@advice.next_item.low_sample} />
-            </p>
-            <p class="text-xs text-slate-400">
-              {@advice.next_item.games} {games(@advice.next_item.games)} · {pct(
-                @advice.next_item.win_rate
-              )} Siege · vorsichtig {pct(@advice.next_item.confidence)}
-            </p>
-            <ul
-              :if={@advice.next_reasons != []}
-              id="item-advice-reasons"
-              class="list-disc space-y-0.5 pl-4 text-sm text-slate-300 marker:text-slate-600"
-            >
-              <li :for={reason <- @advice.next_reasons}>{reason}</li>
-            </ul>
-            <p id="item-advice-origin" class="text-xs">
-              <.meta_source
-                :if={@advice.meta_source}
-                source={@advice.meta_source}
-                class="text-sky-300"
-              />
-              <span :if={!@advice.meta_source} class="text-slate-500">aus deinen Spielen</span>
-            </p>
-          </div>
-        </div>
-
-        <p :if={!@advice.next_item} id="item-advice-no-data" class="text-sm text-slate-400">
-          Noch keine eigenen Spiele mit {@advice.champion_name || "diesem Champion"} und bekannter
-          Kaufreihenfolge – lade die Historie auf der Profilseite.
-        </p>
-
-        <div
-          :if={@advice.alternatives != []}
-          id="item-advice-alternatives"
-          class="text-xs text-slate-400"
-        >
-          Alternativ:
-          <span :for={row <- @advice.alternatives} class="ml-2 inline-flex items-center gap-1">
-            <.item_icon version={@version} id={row.key} size="h-5 w-5" />
-            {row.label} <span class="text-slate-500">({row.games}, {pct(row.win_rate)})</span>
-          </span>
-        </div>
-
-        <div
-          :if={@advice.next_item}
-          id="item-advice-buy-now"
-          class="rounded-xl bg-slate-950/40 p-3 text-sm"
-        >
-          <p :if={@advice.complete_now?} class="text-emerald-300">
-            Mit {gold(@advice.gold)} Gold: {@advice.next_item.label} komplett ({gold(
-              @advice.target_cost
-            )})
-          </p>
-          <p :if={!@advice.complete_now? && @advice.buy_now != []} class="text-slate-200">
-            Mit {gold(@advice.gold)} Gold: {Enum.map_join(@advice.buy_now, " + ", &purchase_label/1)}
-          </p>
-          <p :if={!@advice.complete_now? && @advice.buy_now == []} class="text-slate-400">
-            Mit {gold(@advice.gold)} Gold reicht es noch für keine Komponente.
-          </p>
-          <p :if={!@advice.complete_now? && @advice.target_cost} class="mt-1 text-xs text-slate-500">
-            {@advice.next_item.label} kostet dich noch {gold(@advice.target_cost)} Gold
-            (eigene Komponenten angerechnet).
-          </p>
-        </div>
-      </div>
-
-      <div>
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Situativ empfohlen
-        </h3>
-        <p
-          :if={@advice.situational == [] and @hints == []}
-          class="mt-2 text-sm text-slate-500"
-        >
-          Keine besonderen Anpassungen nötig.
-        </p>
-        <.situational
-          :if={@advice.situational != []}
-          recommendations={@advice.situational}
+    <div id="item-advice-live" class="mt-4 space-y-4">
+      <div class="flex flex-wrap items-center gap-2 text-sm text-slate-400">
+        <span id="item-advice-gold" class="font-semibold text-amber-300">
+          {gold(@advice.gold)} Gold
+        </span>
+        <span :if={@advice.owned_finished != []}>· Fertig:</span>
+        <.item_icon
+          :for={id <- @advice.owned_finished}
           version={@version}
-          class="mt-2"
+          id={id}
+          size="h-6 w-6"
         />
-        <ul :if={@hints != []} id="item-advice-hints" class="mt-2 space-y-2">
-          <li
-            :for={hint <- @hints}
-            id={"item-hint-#{hint.kind}"}
-            class="flex items-start gap-3 rounded-xl bg-slate-950/40 p-3 text-sm"
-          >
-            <.item_icon :if={hint.item_id} version={@version} id={hint.item_id} size="h-9 w-9" />
-            <div>
-              <p class="font-semibold text-slate-100">
-                {hint.title}<span :if={hint.item_name} class="font-normal text-slate-300">: {hint.item_name} ({gold(
-                  hint.item_gold
-                )})</span>
-              </p>
-              <p class="text-xs text-slate-400">{hint.reason}</p>
-            </div>
-          </li>
-        </ul>
-
-        <p class="mt-3 text-xs text-slate-500">
-          Grundlage Kaufpfad: {@advice.champion_games} eigene Spiele mit {@advice.champion_name} mit Kaufreihenfolge. Situativ: Gegner-Items, Level und K/D/A per Tab – nur im Spiel
-          sichtbare Infos.
-        </p>
       </div>
+
+      <.buy_now
+        :if={@advice.decision}
+        id="item-advice-decision"
+        decision={@advice.decision}
+        version={@version}
+      />
+
+      <p :if={!@advice.next_item} id="item-advice-no-data" class="text-sm text-slate-400">
+        Noch keine eigenen Spiele mit {@advice.champion_name || "diesem Champion"} und bekannter
+        Kaufreihenfolge – lade die Historie auf der Profilseite.
+      </p>
+
+      <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <details
+          :if={@advice.next_item}
+          id="item-advice-path"
+          class="group rounded-xl bg-slate-950/30 p-3"
+        >
+          <summary class="cursor-pointer text-xs font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-300">
+            Kaufpfad im Detail
+          </summary>
+          <div class="mt-3 space-y-3">
+            <div id="item-advice-next" class="flex items-start gap-3">
+              <.item_icon version={@version} id={@advice.next_item.key} size="h-10 w-10" />
+              <div class="min-w-0 space-y-1">
+                <p class="flex flex-wrap items-center gap-2 font-semibold text-slate-100">
+                  {@advice.next_item.label}
+                  <.tier_badge :if={@advice.next_tier} tier={@advice.next_tier} />
+                  <.low_sample_badge :if={@advice.next_item.low_sample} />
+                </p>
+                <p class="text-xs text-slate-400">
+                  {@advice.next_item.games} {games(@advice.next_item.games)} · {pct(
+                    @advice.next_item.win_rate
+                  )} Siege · vorsichtig {pct(@advice.next_item.confidence)}
+                </p>
+                <ul
+                  :if={@advice.next_reasons != []}
+                  id="item-advice-reasons"
+                  class="list-disc space-y-0.5 pl-4 text-sm text-slate-300 marker:text-slate-600"
+                >
+                  <li :for={reason <- @advice.next_reasons}>{reason}</li>
+                </ul>
+                <p id="item-advice-origin" class="text-xs">
+                  <.meta_source
+                    :if={@advice.meta_source}
+                    source={@advice.meta_source}
+                    class="text-sky-300"
+                  />
+                  <span :if={!@advice.meta_source} class="text-slate-500">aus deinen Spielen</span>
+                </p>
+              </div>
+            </div>
+
+            <div
+              :if={@advice.alternatives != []}
+              id="item-advice-alternatives"
+              class="text-xs text-slate-400"
+            >
+              Alternativ:
+              <span :for={row <- @advice.alternatives} class="ml-2 inline-flex items-center gap-1">
+                <.item_icon version={@version} id={row.key} size="h-5 w-5" />
+                {row.label} <span class="text-slate-500">({row.games}, {pct(row.win_rate)})</span>
+              </span>
+            </div>
+
+            <div id="item-advice-buy-now" class="text-sm">
+              <p :if={@advice.complete_now?} class="text-emerald-300">
+                Mit {gold(@advice.gold)} Gold: {@advice.next_item.label} komplett ({gold(
+                  @advice.target_cost
+                )})
+              </p>
+              <p :if={!@advice.complete_now? && @advice.buy_now != []} class="text-slate-200">
+                Mit {gold(@advice.gold)} Gold: {Enum.map_join(
+                  @advice.buy_now,
+                  " + ",
+                  &purchase_label/1
+                )}
+              </p>
+              <p :if={!@advice.complete_now? && @advice.buy_now == []} class="text-slate-400">
+                Mit {gold(@advice.gold)} Gold reicht es noch für keine Komponente.
+              </p>
+              <p
+                :if={!@advice.complete_now? && @advice.target_cost}
+                class="mt-1 text-xs text-slate-500"
+              >
+                {@advice.next_item.label} kostet dich noch {gold(@advice.target_cost)} Gold
+                (eigene Komponenten angerechnet).
+              </p>
+            </div>
+          </div>
+        </details>
+
+        <details id="item-advice-answers" open class="rounded-xl bg-slate-950/30 p-3">
+          <summary class="cursor-pointer text-xs font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-300">
+            Weitere Antworten auf das Gegnerteam
+          </summary>
+          <p :if={@answers == [] and @hints == []} class="mt-2 text-sm text-slate-500">
+            Keine weiteren Anpassungen nötig.
+          </p>
+          <.situational
+            :if={@answers != []}
+            recommendations={@answers}
+            version={@version}
+            size={:compact}
+            class="mt-2"
+          />
+          <ul :if={@hints != []} id="item-advice-hints" class="mt-2 space-y-2">
+            <li
+              :for={hint <- @hints}
+              id={"item-hint-#{hint.kind}"}
+              class="flex items-start gap-3 text-sm"
+            >
+              <.item_icon :if={hint.item_id} version={@version} id={hint.item_id} size="h-8 w-8" />
+              <div>
+                <p class="font-semibold text-slate-100">
+                  {hint.title}<span :if={hint.item_name} class="font-normal text-slate-300">: {hint.item_name} ({gold(
+                    hint.item_gold
+                  )})</span>
+                </p>
+                <p class="text-xs text-slate-400">{hint.reason}</p>
+              </div>
+            </li>
+          </ul>
+        </details>
+      </div>
+
+      <p class="text-xs text-slate-500">
+        Grundlage Kaufpfad: {@advice.champion_games} eigene Spiele mit {@advice.champion_name} mit Kaufreihenfolge. Gegnerteam: Gegner-Items, Level und K/D/A per Tab – nur im
+        Spiel sichtbare Infos.
+      </p>
     </div>
     """
   end
+
+  attr :decision, :map, required: true, doc: "`ItemAdvice.BuyNow`"
+  attr :version, :string, required: true
+  attr :id, :string, default: "item-advice-decision"
+  attr :size, :atom, default: :normal, values: [:normal, :compact, :large]
+
+  @doc """
+  Die eine Kaufentscheidung „Kauf jetzt“: Item-Bild, Name, Stufe, ein Begründungssatz,
+  Teilkauf-Zeile und Plan-Leiste. `size`: `:normal` (Live-Seite), `:compact`
+  (Übersicht), `:large` (Zweitbildschirm).
+  """
+  def buy_now(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      data-source={@decision.source}
+      data-mode={@decision.mode}
+      class={[
+        "rounded-xl",
+        @size != :compact && "border-l-4 bg-slate-950/60 p-4",
+        @size != :compact && decision_border(@decision)
+      ]}
+    >
+      <p
+        :if={@size != :compact}
+        class={[
+          "font-semibold uppercase tracking-wider",
+          if(@decision.mode == :acute, do: "text-rose-300", else: "text-emerald-300"),
+          if(@size == :large, do: "text-sm", else: "text-xs")
+        ]}
+      >
+        Kauf jetzt
+      </p>
+      <div class={["flex items-start", if(@size == :compact, do: "gap-2", else: "mt-2 gap-3")]}>
+        <.item_icon version={@version} id={@decision.item_id} size={buy_icon_size(@size)} />
+        <div class="min-w-0 space-y-1">
+          <p class={[
+            "flex flex-wrap items-center gap-2 font-semibold",
+            @size == :large && "text-3xl font-bold text-emerald-300",
+            @size == :normal && "text-lg text-slate-100",
+            @size == :compact && "text-sm text-slate-100"
+          ]}>
+            <span>{@decision.name}</span>
+            <.tier_badge
+              :if={@decision.tier}
+              tier={@decision.tier}
+              size={if @size == :large, do: :large, else: :normal}
+            />
+          </p>
+          <p
+            :if={@decision.reason}
+            id={"#{@id}-reason"}
+            class={["text-slate-300", reason_size(@size)]}
+          >
+            {@decision.reason}
+          </p>
+          <p
+            :if={@decision.purchase_line}
+            id={"#{@id}-purchase"}
+            class={[
+              purchase_size(@size),
+              if(@decision.complete_now? or @decision.parts != [],
+                do: "font-semibold text-emerald-300",
+                else: "text-amber-300"
+              )
+            ]}
+          >
+            {@decision.purchase_line}
+          </p>
+        </div>
+      </div>
+      <.plan_bar
+        :if={length(@decision.plan) > 1}
+        id={"#{@id}-plan"}
+        plan={@decision.plan}
+        version={@version}
+        size={@size}
+      />
+    </div>
+    """
+  end
+
+  attr :plan, :list, required: true, doc: "`[ItemAdvice.PlanStep]`"
+  attr :version, :string, required: true
+  attr :id, :string, required: true
+  attr :size, :atom, default: :normal, values: [:normal, :compact, :large]
+
+  @doc "Plan-Leiste „Plan: A → B → C“ mit kleinen Item-Bildern."
+  def plan_bar(assigns) do
+    ~H"""
+    <ol
+      id={@id}
+      class={[
+        "flex flex-wrap items-center gap-x-1.5 gap-y-1 text-slate-300",
+        if(@size == :compact, do: "mt-1", else: "mt-3"),
+        plan_text_size(@size)
+      ]}
+    >
+      <li class="text-slate-500">Plan:</li>
+      <li
+        :for={{step, index} <- Enum.with_index(@plan)}
+        id={"#{@id}-#{step.item_id}"}
+        data-source={step.source}
+        class="inline-flex items-center gap-1.5"
+      >
+        <span :if={index > 0} class="text-slate-600">→</span>
+        <.item_icon version={@version} id={step.item_id} size={plan_icon_size(@size)} />
+        <span class={step.source == :situational && "text-sky-200"}>{step.name}</span>
+      </li>
+    </ol>
+    """
+  end
+
+  @doc """
+  Situative Empfehlungen ohne das Item, das schon als „Kauf jetzt“ oben steht
+  („Weitere Antworten auf das Gegnerteam“).
+  """
+  def other_answers(%{decision: %{item_id: id}, situational: situational}),
+    do: Enum.reject(situational, &(&1.item_id == id))
+
+  def other_answers(%{situational: situational}), do: situational
+
+  defp decision_border(%{mode: :acute}), do: "border-rose-400"
+  defp decision_border(_decision), do: "border-emerald-400"
+
+  defp buy_icon_size(:large), do: "h-20 w-20"
+  defp buy_icon_size(:compact), do: "h-8 w-8"
+  defp buy_icon_size(_size), do: "h-14 w-14"
+
+  defp reason_size(:large), do: "text-lg"
+  defp reason_size(_size), do: "text-xs"
+
+  defp purchase_size(:large), do: "text-2xl"
+  defp purchase_size(:compact), do: "text-xs"
+  defp purchase_size(_size), do: "text-sm"
+
+  defp plan_text_size(:large), do: "text-lg"
+  defp plan_text_size(_size), do: "text-xs"
+
+  defp plan_icon_size(:large), do: "h-10 w-10"
+  defp plan_icon_size(:compact), do: "h-5 w-5"
+  defp plan_icon_size(_size), do: "h-6 w-6"
 
   attr :recommendations, :list, required: true, doc: "`[ItemAdvice.Recommendation]`"
   attr :version, :string, required: true
