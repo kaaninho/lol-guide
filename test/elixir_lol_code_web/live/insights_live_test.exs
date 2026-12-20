@@ -280,6 +280,45 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
       refute has_element?(view, "#pick-card-pool-Ahri-card")
     end
 
+    test "pick helper without an opponent shows the safest blind picks", %{conn: conn} do
+      fill_summary(10)
+
+      ingest_rows([
+        champion_stat("Zed", "MIDDLE", 300, 150),
+        matchup_stat("Ahri", "MIDDLE", "Zed", 380, 198),
+        matchup_stat("Syndra", "MIDDLE", "Zed", 200, 90)
+      ])
+
+      {:ok, view, _html} = live(conn, @path)
+      render_async(view, 2_000)
+      render_async(view, 2_000)
+
+      # Hauptrolle Mid; Zed = (3 + 20) / 24 = 96 %, Akali = 1 / 24 = 4 %
+      assert has_element?(view, "#blind-safe-picks[data-role=MIDDLE]", "Sicherste Blind-Picks")
+      assert has_element?(view, "#blind-safe-picks", "(deine Hauptrolle)")
+
+      assert has_element?(
+               view,
+               "#blind-safe-prediction",
+               "Wahrscheinlich gegen dich: Zed 96 %, Akali 4 %"
+             )
+
+      assert has_element?(view, ~s|#blind-safe-picks li:first-child[data-champion="Ahri"]|)
+      assert has_element?(view, ~s|#blind-safe-picks li[data-champion="Syndra"]|, "Ø")
+
+      # Gegner gewählt → Matchup-Ranking, kein Blind-Pick.
+      view |> element("#pick-form") |> render_change(%{"enemy" => "Zed", "role" => ""})
+      render_async(view, 2_000)
+      refute has_element?(view, "#blind-safe-picks")
+      assert has_element?(view, "#pick-suggestions")
+
+      # Gegner wieder leer, Rolle Support → Blind-Picks für Support.
+      view |> element("#pick-form") |> render_change(%{"enemy" => "", "role" => "UTILITY"})
+      render_async(view, 2_000)
+      assert has_element?(view, "#blind-safe-picks[data-role=UTILITY]")
+      assert has_element?(view, ~s|#blind-safe-picks li[data-champion="Lux"]|)
+    end
+
     test "pick helper without meta data uses own games only, with a hint", %{conn: conn} do
       {:ok, view, _html} = live(conn, @path)
       render_async(view, 2_000)
