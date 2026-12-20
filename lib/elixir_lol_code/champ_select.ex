@@ -12,7 +12,7 @@ defmodule ElixirLolCode.ChampSelect do
   Namen von Mit- und Gegenspielern werden weder gelesen noch angezeigt – nur Champions.
   """
 
-  alias ElixirLolCode.{Champions, Meta, PostGame, StaticData}
+  alias ElixirLolCode.{Champions, Meta, MetaBoard, PostGame, StaticData}
   alias ElixirLolCode.ChampSelect.{Advice, Core, Draft, Session}
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.Ports.{ChampSelectClient, MatchStore}
@@ -72,9 +72,15 @@ defmodule ElixirLolCode.ChampSelect do
         do: for(%{champion: c} <- pool, do: {{c, opponent}, Meta.matchup(c, role, opponent)}),
         else: []
 
+    pick_rates = pick_rates(role)
+
+    # Je Kandidat EINE Abfrage aller Meta-Duelle gegen ihn, daraus die Referenz-Champions.
     ban_matchups =
-      for ref <- reference, %{champion: o} <- Core.ban_candidates(games, role) do
-        {{ref, o}, Meta.matchup(ref, role, o)}
+      for %{champion: o} <- Core.ban_candidates(games, role, pick_rates),
+          view <- Meta.matchups_against(o, role),
+          ref <- reference,
+          Core.normalize(ref) == Core.normalize(view.champion) do
+        {{ref, o}, view}
       end
 
     names = Champions.names()
@@ -95,7 +101,8 @@ defmodule ElixirLolCode.ChampSelect do
       meta_matchups: Map.new(pick_matchups ++ ban_matchups),
       meta_against: if(opponent, do: Meta.matchups_against(opponent, role), else: []),
       names: names,
-      draft: draft
+      draft: draft,
+      pick_rates: pick_rates
     }
 
     %Advice{
@@ -108,6 +115,17 @@ defmodule ElixirLolCode.ChampSelect do
       counters: Core.counters(input),
       names: names
     }
+  end
+
+  # Meta-Pickraten (Silber/Gold) aller Champions in der Rolle, auch mit wenigen Spielen.
+  defp pick_rates(nil), do: %{}
+
+  defp pick_rates(role) do
+    list = MetaBoard.tier_list(role: role)
+
+    for row <- list.rows ++ list.low_sample_rows, is_number(row.pick_rate), into: %{} do
+      {row.champion, row.pick_rate}
+    end
   end
 
   defp version, do: Application.get_env(:elixir_lol_code, :ddragon_version, @fallback_version)

@@ -432,7 +432,7 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
   end
 
   describe "bans/1" do
-    test "worst lane opponents first, blended with the meta for the own champion" do
+    test "threat × frequency from own lane games, blended with the meta for the own champion" do
       games =
         games("Ahri", 5, 1, opponent_champion_name: "Zed") ++
           games("Ahri", 4, 1, opponent_champion_name: "Lux") ++
@@ -451,13 +451,58 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
           names: %{"Ahri" => "Ahri", "Zed" => "Zed"}
         })
 
-      # Zed (100 + 920) / 25 = 40,8; Lux (100 + 1020) / 24 = 46,7; Garen > 50 → raus;
-      # Jinx nur 1 Spiel → kein Kandidat.
-      assert Enum.map(bans, & &1.champion) == ["Zed", "Lux"]
-      [zed | _] = bans
+      # Zed: (100 + 920) / 25 = 40,8 → Bedrohung 9,2 × 5/16 Spiele = 2,9;
+      # Lux: (100 + 1020) / 24 = 46,7 → 3,3 × 25 % = 0,8; Jinx: (0 + 1000) / 21 = 47,6 →
+      # 2,4 × 6,25 % = 0,15; Garen über 50 % → raus. Ohne Meta-Pickraten: eigener Anteil.
+      assert Enum.map(bans, & &1.champion) == ["Zed", "Lux", "Jinx"]
+      [zed, lux, _jinx] = bans
       assert zed.win_rate.value == 40.8
-      assert zed.reason == "Du gegen Zed: 1 von 5 gewonnen · Meta 46,0 % für Ahri"
+      assert zed.frequency == 31.3
+      assert zed.own_share == 31.3
+      assert zed.meta_pick_rate == nil
+      assert_in_delta zed.score, 9.2 * 31.25 / 100, 0.01
+      assert zed.score > lux.score
       assert zed.meta_source.games == 500
+
+      assert zed.reason ==
+               "Banne Zed: du 1 von 5 gegen ihn gewonnen, in 31 % deiner Mid-Spiele dabei · " <>
+                 "Meta 46,0 % für Ahri"
+    end
+
+    test "meta pick rates shrink the frequency and add frequent meta champions" do
+      games = games("Ahri", 10, 5) ++ games("Ahri", 2, 0, opponent_champion_name: "Zed")
+
+      bans =
+        Core.bans(%{
+          session: %Session{my_champion: "Ahri"},
+          games: games,
+          role: "MIDDLE",
+          pick_rates: %{"Veigar" => 8.0, "Zed" => 6.0, "Syndra" => 4.0},
+          meta_matchups: %{
+            {"Ahri", "Veigar"} => matchup("Ahri", "Veigar", 44.0, 300),
+            {"Ahri", "Zed"} => matchup("Ahri", "Zed", 48.0, 300)
+          }
+        })
+
+      # Zed: Winrate (0 + 960) / 22 = 43,6; Häufigkeit (200 + 20 · 3) / 32 = 8,1 %.
+      # Veigar: nie gespielt, Winrate = Meta 44; Häufigkeit (0 + 20 · 4) / 32 = 2,5 %.
+      # Syndra: keine Meta-Daten zum Duell → keine Bedrohung → kein Vorschlag.
+      assert [%Suggestion{champion: "Zed"} = zed, %Suggestion{champion: "Veigar"} = veigar] = bans
+
+      assert zed.frequency == 8.1
+      assert zed.own_share == 16.7
+      assert zed.meta_pick_rate == 6.0
+
+      assert zed.reason ==
+               "Banne Zed: du 0 von 2 gegen ihn gewonnen, in 17 % deiner Mid-Spiele dabei, " <>
+                 "Meta-Pickrate 6 % · Meta 48,0 % für Ahri"
+
+      assert veigar.frequency == 2.5
+      assert veigar.win_rate.own_games == 0
+      assert_in_delta veigar.score, 6.0 * 2.5 / 100, 0.01
+
+      assert veigar.reason ==
+               "Banne Veigar: noch kein eigenes Duell, Meta-Pickrate 8 % · Meta 44,0 % für Ahri"
     end
 
     test "without an own champion the pool is the meta reference (weighted by games)" do
@@ -482,10 +527,10 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
       assert zed.reason =~ "für deinen Pool"
     end
 
-    test "banned, picked and hovered champions are not suggested" do
+    test "banned, picked, hovered and the own champion are excluded; top 3 only" do
       games =
         Enum.flat_map(
-          ~w(Zed Lux Garen Chogath Ahri),
+          ~w(Zed Lux Garen Chogath Ahri Syndra Veigar Talon),
           &games("Ahri", 3, 0, opponent_champion_name: &1)
         )
 
@@ -496,14 +541,27 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
         allies: [%{champion: nil, intent: "Chogath", role: "TOP"}]
       }
 
-      assert [%Suggestion{champion: "Lux"}] =
-               Core.bans(%{session: session, games: games, role: "MIDDLE"})
+      bans = Core.bans(%{session: session, games: games, role: "MIDDLE"})
+      assert Enum.map(bans, & &1.champion) == ["Lux", "Syndra", "Talon"]
     end
 
     test "no role → no bans" do
       games = games("Ahri", 3, 0, opponent_champion_name: "Zed")
       assert Core.bans(%{session: %Session{}, games: games, role: nil}) == []
     end
+  end
+
+  test "ban_candidates/3: own lane opponents first, then the meta top by pick rate" do
+    games = games("Ahri", 2, 0, opponent_champion_name: "Zed")
+    rates = Map.new(1..12, &{"Champ#{&1}", &1 * 1.0}) |> Map.put("zed", 20.0)
+
+    candidates = Core.ban_candidates(games, "MIDDLE", rates)
+
+    assert [%{champion: "Zed", games: 2, wins: 0} | meta] = candidates
+    # Top 10 nach Pickrate: zed (schon dabei) + Champ12 … Champ4.
+    assert Enum.map(meta, & &1.champion) == Enum.map(12..4//-1, &"Champ#{&1}")
+    assert Enum.all?(meta, &(&1.games == 0))
+    assert Core.ban_candidates(games, nil, rates) == []
   end
 
   test "key/1 ignores phase and timer but not picks and bans" do

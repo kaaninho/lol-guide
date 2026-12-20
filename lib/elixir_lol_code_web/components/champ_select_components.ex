@@ -48,7 +48,7 @@ defmodule ElixirLolCodeWeb.ChampSelectComponents do
             suggestions={Enum.take(@advice.bans, 3)}
             names={@advice.names}
             version={@version}
-            empty="Kein klares Problem-Matchup in deinen Spielen."
+            empty="Kein häufiger Gegner, gegen den du unter 50 % liegst."
           />
         </div>
       </div>
@@ -201,6 +201,14 @@ defmodule ElixirLolCodeWeb.ChampSelectComponents do
         </div>
         <p class="text-xs text-slate-400">{@suggestion.reason}</p>
         <.draft_reasons draft={@suggestion.draft} />
+        <p
+          :if={@suggestion.frequency}
+          class="ban-value text-[11px] text-slate-500"
+          title="Bann-Wert = (50 % − deine Winrate gegen ihn) × Chance, dass er dein Lane-Gegner ist"
+        >
+          Bann bringt ≈ {decimal(@suggestion.score, 2)} Prozentpunkte Winrate je Spiel
+          (Chance auf ihn ≈ {decimal(@suggestion.frequency, 1)} %)
+        </p>
         <MetaComponents.meta_source
           :if={@suggestion.meta_source}
           source={@suggestion.meta_source}
@@ -417,6 +425,13 @@ defmodule ElixirLolCodeWeb.ChampSelectComponents do
   defp signed(points) when points > 0, do: "+#{points}"
   defp signed(points) when points < 0, do: "−#{-points}"
   defp signed(_points), do: "±0"
+
+  defp decimal(value, decimals),
+    do:
+      (value / 1)
+      |> Float.round(decimals)
+      |> :erlang.float_to_binary(decimals: decimals)
+      |> String.replace(".", ",")
 
   defp pct(nil), do: "–"
 

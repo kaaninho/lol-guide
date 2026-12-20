@@ -154,6 +154,14 @@ defmodule ElixirLolCodeWeb.ChampSelectLiveTest do
       assert has_element?(view, ~s|#champ-select-picks li[data-champion="Lux"]|)
       assert has_element?(view, ~s|#champ-select-picks li[data-champion="Ahri"]|)
       assert has_element?(view, ~s|#champ-select-bans li[data-champion="MonkeyKing"]|)
+
+      assert has_element?(
+               view,
+               ~s|#champ-select-bans li[data-champion="MonkeyKing"]|,
+               "Banne Wukong: du 0 von 3 gegen ihn gewonnen"
+             )
+
+      assert has_element?(view, "#champ-select-bans .ban-value", "Prozentpunkte Winrate je Spiel")
       assert has_element?(view, ~s|#nav-live[aria-current="page"]|)
 
       # Rang nach dem kombinierten Score des Pick-Helfers (Mischung + Comfort)

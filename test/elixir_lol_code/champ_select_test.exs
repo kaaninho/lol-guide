@@ -62,7 +62,7 @@ defmodule ElixirLolCode.ChampSelectTest do
           games("Garen", 5, 5, team_position: "TOP")
       )
 
-      fill_summary(30)
+      fill_summary(2000)
 
       ingest_rows([
         champion_stat("Zed", "MIDDLE", 300, 150),
@@ -98,7 +98,9 @@ defmodule ElixirLolCode.ChampSelectTest do
 
       # Zed ist schon gepickt → kein Ban-Vorschlag; Wukong 0 von 3.
       assert [%Suggestion{champion: "MonkeyKing"} = ban] = advice.bans
-      assert ban.reason =~ "Du gegen Wukong: 0 von 3 gewonnen"
+
+      assert ban.reason =~
+               "Banne Wukong: du 0 von 3 gegen ihn gewonnen, in 13 % deiner Mid-Spiele dabei"
     end
 
     test "strong meta counters outside the pool against the lane opponent", %{session: session} do
@@ -112,6 +114,25 @@ defmodule ElixirLolCode.ChampSelectTest do
       assert hd(counter.reasons) =~ "Meta-Konter: 58 % aus 100 Spielen gegen Zed"
 
       assert ChampSelect.suggestions(@puuid, %{session | enemies: []}).counters == []
+    end
+
+    test "bans include frequent meta champions the pool struggles against", %{session: session} do
+      ingest_rows([
+        champion_stat("Veigar", "MIDDLE", 200, 110),
+        matchup_stat("Ahri", "MIDDLE", "Veigar", 100, 40)
+      ])
+
+      Meta.clear_cache()
+      advice = ChampSelect.suggestions(@puuid, session)
+
+      # Veigar: nie gespielt, Ahri (gehovert) 40 % gegen ihn, Pickrate 200 / 2000 = 10 %.
+      assert %Suggestion{} = veigar = Enum.find(advice.bans, &(&1.champion == "Veigar"))
+      assert veigar.meta_pick_rate == 10.0
+
+      assert veigar.reason ==
+               "Banne Veigar: noch kein eigenes Duell, Meta-Pickrate 10 % · Meta 40,0 % für Ahri"
+
+      assert Enum.map(advice.bans, & &1.champion) -- ["Veigar", "MonkeyKing"] == []
     end
 
     test "falls back to the main role without an assigned position", %{session: session} do

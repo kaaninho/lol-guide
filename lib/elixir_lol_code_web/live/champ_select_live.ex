@@ -173,7 +173,7 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
               suggestions={@champ_advice.bans}
               names={@champ_advice.names}
               version={@version}
-              empty="Kein klares Problem-Matchup in deinen Spielen (mind. 2 Lane-Duelle, unter 50 %)."
+              empty="Kein Bann lohnt sich klar: kein häufiger Gegner, gegen den du (bzw. dein Pool laut Meta) unter 50 % liegst."
             />
           </section>
         </div>
