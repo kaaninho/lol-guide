@@ -432,34 +432,48 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
   attr :report, Report, required: true
 
   def overview(assigns) do
+    assigns = assign(assigns, :top, top_champion(assigns.report))
+
     ~H"""
-    <.section_card id="overview" title="Übersicht">
-      <:subtitle>Gespeicherte Ranked-Solo/Duo-Spiele (ohne Remakes)</:subtitle>
-      <div class="grid grid-cols-3 gap-2 text-center">
-        <div>
-          <p class="text-2xl font-semibold tabular-nums text-slate-100">{@report.games}</p>
-          <p class="text-xs text-slate-500">Spiele</p>
-        </div>
-        <div>
-          <p class="text-2xl font-semibold tabular-nums text-slate-100">
-            {@report.wins}S {@report.losses}N
-          </p>
-          <p class="text-xs text-slate-500">Bilanz</p>
-        </div>
-        <div>
-          <p class={["text-2xl font-semibold tabular-nums", win_rate_class(@report.win_rate)]}>
-            {pct(@report.win_rate)}
-          </p>
-          <p class="text-xs text-slate-500">Winrate</p>
-        </div>
-      </div>
-      <p class="mt-4 text-xs text-slate-500">
-        <span class="font-semibold text-slate-400">Vorsichtige Winrate:</span>
-        {confidence_help()}
-      </p>
-    </.section_card>
+    <section
+      id="overview"
+      class="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 px-5 py-3"
+    >
+      <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        Übersicht
+        <span class="block font-normal normal-case tracking-normal">Ranked Solo/Duo, ohne Remakes</span>
+      </h2>
+      <.stat value={@report.games} label="Spiele" />
+      <.stat value={"#{@report.wins}S #{@report.losses}N"} label="Bilanz" />
+      <.stat value={pct(@report.win_rate)} label="Winrate" class={win_rate_class(@report.win_rate)} />
+      <.stat :if={@top} value={@top.label} label={"meistgespielt · #{@top.games} Spiele"} />
+      <span
+        class="ml-auto cursor-help text-xs text-slate-500"
+        title={"Vorsichtige Winrate: " <> confidence_help()}
+      >
+        ⓘ Vorsichtige Winrate
+      </span>
+    </section>
     """
   end
+
+  attr :value, :any, required: true
+  attr :label, :string, required: true
+  attr :class, :string, default: "text-slate-100"
+
+  defp stat(assigns) do
+    ~H"""
+    <div class="flex items-baseline gap-2">
+      <span class={["text-xl font-semibold tabular-nums", @class]}>{@value}</span>
+      <span class="text-xs text-slate-500">{@label}</span>
+    </div>
+    """
+  end
+
+  defp top_champion(%Report{champion_pool: pool}) when pool != [],
+    do: Enum.max_by(pool, & &1.games)
+
+  defp top_champion(_), do: nil
 
   attr :result, :any, default: nil, doc: "`PickHelper.Result` oder `nil` (kein Gegner gewählt)"
   attr :enemy, :string, default: nil, doc: "Anzeigename des Gegners"

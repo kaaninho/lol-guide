@@ -402,6 +402,19 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
       assert has_element?(view, ~s|#blind-safe-picks li:first-child[data-champion="Ahri"]|)
       assert has_element?(view, ~s|#blind-safe-picks li[data-champion="Syndra"]|, "Ø")
 
+      # Karten: schlechtestes Duell kurz mit Gegner, die lange Begründung nur im Tooltip.
+      assert has_element?(
+               view,
+               ~s|#blind-safe-picks li[data-champion="Ahri"] .blind-worst|,
+               "schlechtestes Duell"
+             )
+
+      refute has_element?(view, "#blind-safe-picks li", "häufigsten Mid-Gegner")
+
+      # Übersicht als schmale Leiste: Kennzahlen, Erklärung der vorsichtigen Winrate als Tooltip.
+      assert has_element?(view, "section#overview", "Spiele")
+      assert has_element?(view, "section#overview [title^='Vorsichtige Winrate:']")
+
       # Gegner gewählt → Matchup-Ranking, kein Blind-Pick.
       view |> element("#pick-form") |> render_change(%{"enemy" => "Zed", "role" => ""})
       render_async(view, 2_000)
