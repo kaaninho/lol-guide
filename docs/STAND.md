@@ -105,6 +105,11 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - Kurzfazit (`Summary.build/2`): nur Einträge mit ≥ 5 Spielen (bzw. höherem Filterwert), Tilt ≥ 10; Bester =
   vorsichtige Winrate, Schwierigster = vorsichtige Niederlagenquote; Tilt = Serie ≥ 1 mit < 50 % und ≥ 5 Punkte
   unter „nach 0 Niederlagen“; Tageszeit in 3-Stunden-Fenstern; sonst neutraler Text.
+- Kurzfazit-Töne je Teilaussage: `Summary.build/2`, `LearningCurve.summary/1` und `Deaths.Analysis.summary` liefern
+  `[%{tone, text}]` statt eines Strings mit einem Ton. Bestes/Stärkstes grün (nur bei ≥ 50 % bzw. Gold-Vorsprung,
+  sonst neutral), Schwächstes/Schwierigstes/Tilt rot (nur bei < 50 % bzw. Gold-Rückstand), Kennzahlen (Duo-Partner,
+  Objectives, Ø Tode) neutral. `InsightsComponents.summary_parts/1` rendert die Teile mit neutralem „·“
+  (Kacheln und Köpfe der einklappbaren Abschnitte); Kachelrand/-titel bleiben neutral.
 - Offen/zu der Abschnitte bleibt bei Server-Updates erhalten (`JS.ignore_attributes("open")`), nicht über Reloads.
 - [ ] Pick-Helfer ignoriert die globalen Filter (nutzt alle geladenen Spiele).
 
