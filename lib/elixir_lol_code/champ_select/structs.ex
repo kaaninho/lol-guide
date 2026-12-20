@@ -39,6 +39,27 @@ defmodule ElixirLolCode.ChampSelect.Session do
         }
 end
 
+defmodule ElixirLolCode.ChampSelect.DraftBonus do
+  @moduledoc """
+  Zu-/Abschlag eines Pick-Vorschlags aus der Draft-Lage (`ChampSelect.Draft.bonus/2`).
+
+  - `points`: Summe in Prozentpunkten, gedeckelt (`capped?` = der Deckel hat gegriffen)
+  - `raw`: ungedeckelte Summe
+  - `reasons`: je Regel `%{kind, points, text}`, größter Betrag zuerst; `text` endet mit
+    den Punkten, z. B. „Dein Team hat bisher nur AD-Schaden – Lux bringt Magieschaden (+3)“
+  """
+  defstruct points: 0, raw: 0, capped?: false, reasons: []
+
+  @type reason :: %{kind: atom(), points: integer(), text: String.t()}
+
+  @type t :: %__MODULE__{
+          points: integer(),
+          raw: integer(),
+          capped?: boolean(),
+          reasons: [reason()]
+        }
+end
+
 defmodule ElixirLolCode.ChampSelect.Suggestion do
   @moduledoc """
   Ein Pick- oder Ban-Vorschlag (`ChampSelect.Core.picks/1`, `bans/1`).
@@ -49,8 +70,14 @@ defmodule ElixirLolCode.ChampSelect.Suggestion do
   - `basis`: `:matchup` (gegen `opponent`) oder `:champion` (allgemein in der Rolle)
   - `meta_source`: `Meta.Source` des Meta-Werts oder `nil` ohne Meta-Daten
   - `pool_games`: eigene Spiele mit dem Champion in der Rolle (nur Picks, sonst 0)
-  - `score`: Rang-Wert (Picks absteigend, Bans aufsteigend), siehe `ChampSelect.Core`
+  - `score`: Rang-Wert, absteigend sortiert – Picks: Pick-Score inkl. `draft`-Zuschlag;
+    Bans: Bann-Wert (Bedrohung × Häufigkeit), siehe `ChampSelect.Core`
   - `reason`: kurze Begründung auf Deutsch
+  - `draft`: Zu-/Abschlag aus der Draft-Lage (`ChampSelect.Draft`, nur Picks)
+  - `frequency`: nur Bans – geschätzte Chance in Prozent, dass er dein Lane-Gegner ist
+    (eigener Anteil, Richtung halbe Meta-Pickrate geschrumpft)
+  - `own_share`: nur Bans – Anteil deiner Spiele in der Rolle mit ihm als Lane-Gegner (Prozent)
+  - `meta_pick_rate`: nur Bans – Meta-Pickrate in der Rolle (Prozent) oder `nil`
   """
   @enforce_keys [:champion, :win_rate, :basis]
   defstruct [
@@ -61,7 +88,11 @@ defmodule ElixirLolCode.ChampSelect.Suggestion do
     :meta_source,
     :score,
     :reason,
-    pool_games: 0
+    :frequency,
+    :own_share,
+    :meta_pick_rate,
+    pool_games: 0,
+    draft: %ElixirLolCode.ChampSelect.DraftBonus{}
   ]
 
   @type t :: %__MODULE__{
@@ -72,7 +103,11 @@ defmodule ElixirLolCode.ChampSelect.Suggestion do
           meta_source: ElixirLolCode.Meta.Source.t() | nil,
           pool_games: non_neg_integer(),
           score: float(),
-          reason: String.t()
+          reason: String.t(),
+          draft: ElixirLolCode.ChampSelect.DraftBonus.t(),
+          frequency: float() | nil,
+          own_share: float() | nil,
+          meta_pick_rate: float() | nil
         }
 end
 
@@ -85,6 +120,8 @@ defmodule ElixirLolCode.ChampSelect.Advice do
   - `opponent`/`opponent_basis`: Lane-Gegner, falls schon gepickt (`:position` laut Session,
     `:meta_role` = einziger Gegner, dessen Meta-Hauptrolle die eigene Rolle ist)
   - `picks`, `bans`: Vorschläge, beste zuerst
+  - `counters`: starke Meta-Konter gegen den Lane-Gegner, die nicht in deinem Pool sind
+    (`PickHelper.Counter`, Begründung inkl. Draft-Lage), beste zuerst; `[]` ohne Lane-Gegner
   - `names`: `%{id => Anzeigename}` für die Anzeige
   """
   defstruct [
@@ -94,6 +131,7 @@ defmodule ElixirLolCode.ChampSelect.Advice do
     :opponent_basis,
     picks: [],
     bans: [],
+    counters: [],
     names: %{}
   ]
 
@@ -104,6 +142,7 @@ defmodule ElixirLolCode.ChampSelect.Advice do
           opponent_basis: :position | :meta_role | nil,
           picks: [ElixirLolCode.ChampSelect.Suggestion.t()],
           bans: [ElixirLolCode.ChampSelect.Suggestion.t()],
+          counters: [ElixirLolCode.PickHelper.Counter.t()],
           names: %{optional(String.t()) => String.t()}
         }
 end

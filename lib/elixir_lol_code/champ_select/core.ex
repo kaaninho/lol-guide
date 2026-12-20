@@ -31,19 +31,32 @@ defmodule ElixirLolCode.ChampSelect.Core do
     in der Rolle (`:champion`); `score` = dieselbe Mischung.
 
   Ohne Meta-Daten zählt für den Rang-Wert 50 % als Meta-Ersatz (sonst wären 2 von 2 Siegen
-  „100 %“). Absteigend; bei Gleichstand mehr eigene Spiele zuerst.
+  „100 %“). Dazu kommt der kleine, gedeckelte Zu-/Abschlag aus der Draft-Lage (eigenes Team,
+  sichtbare Gegner; `ChampSelect.Draft`, Feld `draft`). Absteigend; bei Gleichstand mehr
+  eigene Spiele zuerst.
 
   ## Bans
 
-  Kandidaten: Lane-Gegner, gegen die der Spieler in der Rolle mindestens 2-mal gespielt
-  hat (bis zu 12, häufigste zuerst). Eigene Bilanz gegen den Gegner gemischt mit der
-  Meta-Winrate „Referenz-Champion gegen Gegner“; Referenz = der eigene (gehoverte/gewählte)
-  Champion, sonst die drei meistgespielten der Rolle (nach Meta-Spielen gewichtet).
-  Rang-Wert wie bei Picks, aufsteigend; nur Werte unter 50 %. Ausgeschlossen: gebannte,
-  gepickte und von Mitspielern gehoverte Champions.
+  Kandidaten (`ban_candidates/3`): eigene Lane-Gegner in der Rolle (ab 1 Spiel, bis zu 12,
+  häufigste zuerst) plus die 10 Champions mit der höchsten Meta-Pickrate (Silber/Gold) in
+  der Rolle. Ausgeschlossen: gebannte, gepickte, von Mitspielern gehoverte und der eigene
+  Champion. Je Kandidat:
+
+  - **Bedrohung** = 50 − w, mit w = eigene Bilanz gegen ihn (in der Rolle) gemischt mit der
+    Meta-Winrate „Referenz-Champion gegen ihn“ wie beim Pick-Score (k = 20, ohne Meta 50 %
+    als Ersatz). Referenz = der eigene (gehoverte/gewählte) Champion, sonst die drei
+    meistgespielten der Rolle (nach Meta-Spielen gewichtet).
+  - **Häufigkeit** f (Prozent) = Chance, dass er dein Lane-Gegner ist: eigener Anteil
+    (n Spiele gegen ihn von N in der Rolle), Richtung halbe Meta-Pickrate p geschrumpft –
+    `f = (n · 100 + 20 · p/2) / (N + 20)`. Halbe Pickrate, weil die Pickrate beide Teams
+    zählt. Ganz ohne Meta-Pickraten der reine eigene Anteil `n / N`.
+  - **Bann-Wert** = Bedrohung × f / 100 = erwartete Prozentpunkte Winrate, die der Bann je
+    Spiel bringt (gegen einen 50-%-Ersatzgegner).
+
+  Nur Kandidaten mit Bedrohung > 0 und f > 0; höchster Bann-Wert zuerst, Top 3.
   """
 
-  alias ElixirLolCode.ChampSelect.{Session, Suggestion}
+  alias ElixirLolCode.ChampSelect.{Draft, Session, Suggestion}
   alias ElixirLolCode.Matches.PlayerGame
   alias ElixirLolCode.Meta.{MatchupView, Source}
   alias ElixirLolCode.Meta.Blend.Core, as: Blend
@@ -51,12 +64,27 @@ defmodule ElixirLolCode.ChampSelect.Core do
   alias ElixirLolCode.PickHelper.Reasons
 
   @pool_size 6
-  @min_ban_games 2
+  # Bans: eigene Lane-Gegner ab so vielen Spielen, höchstens so viele; dazu die Meta-Top der
+  # Rolle nach Pickrate; Referenz-Champions; Schrumpfung der Häufigkeit; Anzahl Vorschläge.
+  @min_ban_games 1
   @ban_candidates 12
+  @ban_meta_candidates 10
   @ban_reference 3
+  @frequency_k 20
+  @ban_limit 3
+
+  @role_labels %{
+    "TOP" => "Top",
+    "JUNGLE" => "Jungle",
+    "MIDDLE" => "Mid",
+    "BOTTOM" => "Bot",
+    "UTILITY" => "Support"
+  }
   @prior 50.0
   # So viele Sätze der Pick-Helfer-Begründung zeigt ein Matchup-Vorschlag.
   @reason_sentences 2
+  # So viele „Starke Konter“ zeigt die Champion-Auswahl.
+  @counter_limit 3
 
   @positions %{
     "top" => "TOP",
@@ -265,21 +293,37 @@ defmodule ElixirLolCode.ChampSelect.Core do
   end
 
   @doc """
-  Ban-Kandidaten: Lane-Gegner in `role` mit mindestens #{@min_ban_games} eigenen Spielen,
-  `%{champion, games, wins}` (wins = eigene Siege), häufigste zuerst, höchstens #{@ban_candidates}.
+  Ban-Kandidaten `%{champion, games, wins}` (eigene Spiele/Siege GEGEN ihn in `role`):
+  eigene Lane-Gegner mit mindestens #{@min_ban_games} Spiel (häufigste zuerst, höchstens
+  #{@ban_candidates}), dann die #{@ban_meta_candidates} Champions mit der höchsten Meta-Pickrate
+  in `pick_rates` (`%{champion => Prozent}`), die noch fehlen (mit 0 Spielen).
   """
-  @spec ban_candidates([PlayerGame.t()], String.t() | nil) :: [
-          %{champion: String.t(), games: pos_integer(), wins: non_neg_integer()}
-        ]
-  def ban_candidates(_games, nil), do: []
+  @spec ban_candidates([PlayerGame.t()], String.t() | nil, %{optional(String.t()) => number()}) ::
+          [%{champion: String.t(), games: non_neg_integer(), wins: non_neg_integer()}]
+  def ban_candidates(games, role, pick_rates \\ %{})
 
-  def ban_candidates(games, role) do
-    games
-    |> playable()
-    |> Enum.filter(&(&1.team_position == role and is_binary(&1.opponent_champion_name)))
-    |> record_by(& &1.opponent_champion_name)
-    |> Enum.filter(&(&1.games >= @min_ban_games))
-    |> Enum.take(@ban_candidates)
+  def ban_candidates(_games, nil, _pick_rates), do: []
+
+  def ban_candidates(games, role, pick_rates) do
+    own =
+      games
+      |> playable()
+      |> Enum.filter(&(&1.team_position == role and is_binary(&1.opponent_champion_name)))
+      |> record_by(& &1.opponent_champion_name)
+      |> Enum.filter(&(&1.games >= @min_ban_games))
+      |> Enum.take(@ban_candidates)
+
+    known = MapSet.new(own, &normalize(&1.champion))
+
+    meta =
+      pick_rates
+      |> Enum.filter(fn {champion, rate} -> is_binary(champion) and is_number(rate) end)
+      |> Enum.sort_by(fn {champion, rate} -> {-rate, champion} end)
+      |> Enum.take(@ban_meta_candidates)
+      |> Enum.reject(fn {champion, _} -> MapSet.member?(known, normalize(champion)) end)
+      |> Enum.map(fn {champion, _} -> %{champion: champion, games: 0, wins: 0} end)
+
+    own ++ meta
   end
 
   @doc """
@@ -304,6 +348,7 @@ defmodule ElixirLolCode.ChampSelect.Core do
   - `meta_champions`: `%{champion => ChampionView | nil}` für den Pool
   - `meta_matchups`: `%{{champion, gegner} => MatchupView | nil}`
   - `names`: `%{id => Anzeigename}` für die Begründung
+  - `draft`: Draft-Lage (`Draft.context/2`) oder fehlt/`nil` = ohne Zu-/Abschlag
   """
   @spec picks(map()) :: [Suggestion.t()]
   def picks(%{session: session, games: games, role: role} = input) do
@@ -324,12 +369,15 @@ defmodule ElixirLolCode.ChampSelect.Core do
       {wins, count} =
         if opponent, do: versus(played, entry.champion, opponent, role), else: {0, 0}
 
-      if opponent && (count > 0 or match?(%MatchupView{}, matchup)) do
-        lane = Reasons.lane(played, entry.champion, opponent, role)
-        matchup_pick(entry, {opponent, role}, {wins, count}, matchup, {baseline, lane}, names)
-      else
-        champion_pick(entry, Map.get(meta_champions, entry.champion), names)
-      end
+      suggestion =
+        if opponent && (count > 0 or match?(%MatchupView{}, matchup)) do
+          lane = Reasons.lane(played, entry.champion, opponent, role)
+          matchup_pick(entry, {opponent, role}, {wins, count}, matchup, {baseline, lane}, names)
+        else
+          champion_pick(entry, Map.get(meta_champions, entry.champion), names)
+        end
+
+      with_draft(suggestion, input[:draft])
     end)
     |> Enum.sort_by(&{-&1.score, -&1.pool_games, &1.champion})
   end
@@ -360,6 +408,58 @@ defmodule ElixirLolCode.ChampSelect.Core do
     }
   end
 
+  @doc """
+  „Starke Konter (nicht in deinem Pool)“ gegen den Lane-Gegner: die Meta-Konter des
+  Pick-Helfers (`PickHelper.Core.counters/5`: ≥ 50 Meta-Spiele, ≥ 52 %, höchstens 2 eigene
+  Spiele in der Rolle) ohne nicht wählbare Champions und ohne Champions aus `pool/2`.
+  Jeder Konter bekommt den Draft-Zuschlag (`draft`) auf den Rang-Wert und dessen Sätze an
+  die Begründung angehängt; höchstens #{@counter_limit}, beste zuerst.
+
+  Eingabe wie `picks/1`, dazu `meta_against`: alle Meta-Duelle gegen den Gegner in der
+  Rolle (`Meta.matchups_against/2`). Ohne Lane-Gegner oder Rolle `[]`.
+  """
+  @spec counters(map()) :: [ElixirLolCode.PickHelper.Counter.t()]
+  def counters(%{session: session, games: games, role: role} = input)
+      when is_binary(role) do
+    case input[:opponent] do
+      opponent when is_binary(opponent) ->
+        excluded =
+          games
+          |> pool(role)
+          |> MapSet.new(&normalize(&1.champion))
+          |> MapSet.union(unavailable(session))
+
+        meta =
+          input
+          |> Map.get(:meta_against, [])
+          |> Enum.reject(&MapSet.member?(excluded, normalize(&1.champion)))
+
+        games
+        |> PickScore.counters(opponent, role, meta, Map.get(input, :names, %{}))
+        |> Enum.map(fn counter ->
+          bonus = Draft.bonus(input[:draft], counter.champion)
+
+          %{
+            counter
+            | score: Float.round(counter.score + bonus.points, 1),
+              reasons: counter.reasons ++ Enum.map(bonus.reasons, &("Team: " <> &1.text <> "."))
+          }
+        end)
+        |> Enum.sort_by(&{-&1.score, -&1.meta_games, &1.champion})
+        |> Enum.take(@counter_limit)
+
+      _none ->
+        []
+    end
+  end
+
+  def counters(_input), do: []
+
+  defp with_draft(%Suggestion{} = suggestion, draft) do
+    bonus = Draft.bonus(draft, suggestion.champion)
+    %{suggestion | score: Float.round(suggestion.score + bonus.points, 1), draft: bonus}
+  end
+
   defp champion_pick(entry, view, names) do
     {rate, meta_games, source} = meta_values(view)
     blended = Blend.win_rate(entry.wins, entry.games, rate, meta_games)
@@ -379,46 +479,89 @@ defmodule ElixirLolCode.ChampSelect.Core do
   end
 
   @doc """
-  Ban-Vorschläge, gefährlichste zuerst (siehe Moduldoku). Eingabe wie `picks/1`; Meta aus
-  `meta_matchups` für `{referenz, gegner}` mit den Referenz-Champions aus `ban_reference/3`.
+  Ban-Vorschläge, höchster Bann-Wert zuerst, höchstens #{@ban_limit} (siehe Moduldoku).
+  Eingabe wie `picks/1`; Meta-Duelle in `meta_matchups` für `{referenz, kandidat}` mit den
+  Referenz-Champions aus `ban_reference/3` und den Kandidaten aus `ban_candidates/3`;
+  `pick_rates`: `%{champion => Meta-Pickrate in der Rolle (Prozent)}`.
   """
   @spec bans(map()) :: [Suggestion.t()]
   def bans(%{session: session, games: games, role: role} = input) do
     unavailable = MapSet.union(unavailable(session), own(session))
     names = Map.get(input, :names, %{})
     meta_matchups = Map.get(input, :meta_matchups, %{})
+    raw_rates = Map.get(input, :pick_rates, %{})
+    pick_rates = Map.new(raw_rates, fn {champion, rate} -> {normalize(champion), rate} end)
     reference = ban_reference(session, games, role)
+    role_games = games |> playable() |> Enum.count(&(&1.team_position == role))
 
     games
-    |> ban_candidates(role)
+    |> ban_candidates(role, raw_rates)
     |> Enum.reject(&MapSet.member?(unavailable, normalize(&1.champion)))
     |> Enum.map(fn entry ->
       views = for ref <- reference, view = Map.get(meta_matchups, {ref, entry.champion}), do: view
       {rate, meta_games, source} = weighted_meta(views)
-      blended = Blend.win_rate(entry.wins, entry.games, rate, meta_games)
+      threat = @prior - score(entry.wins, entry.games, rate, meta_games)
+      pick_rate = Map.get(pick_rates, normalize(entry.champion))
+      frequency = frequency(entry.games, role_games, pick_rate, pick_rates != %{})
+      value = threat * frequency / 100
 
-      meta_text =
-        cond do
-          is_nil(rate) -> "keine Meta-Daten"
-          match?([_], reference) -> "Meta #{pct(rate)} für #{name(names, hd(reference))}"
-          true -> "Meta #{pct(rate)} für deinen Pool"
-        end
-
-      %Suggestion{
-        champion: entry.champion,
-        win_rate: blended,
-        basis: :matchup,
-        opponent: entry.champion,
-        meta_source: source,
-        score: score(entry.wins, entry.games, rate, meta_games),
-        reason:
-          "Du gegen #{name(names, entry.champion)}: #{entry.wins} von #{entry.games} " <>
-            "gewonnen · #{meta_text}"
+      ban = %{
+        entry: entry,
+        meta_rate: rate,
+        pick_rate: pick_rate,
+        own_share: if(role_games > 0, do: entry.games * 100 / role_games, else: 0.0)
       }
+
+      {value, threat, frequency,
+       %Suggestion{
+         champion: entry.champion,
+         win_rate: Blend.win_rate(entry.wins, entry.games, rate, meta_games),
+         basis: :matchup,
+         opponent: entry.champion,
+         meta_source: source,
+         score: Float.round(value, 2),
+         frequency: Float.round(frequency * 1.0, 1),
+         own_share: Float.round(ban.own_share * 1.0, 1),
+         meta_pick_rate: pick_rate && Float.round(pick_rate * 1.0, 1),
+         reason: ban_reason(ban, role, reference, names)
+       }}
     end)
-    |> Enum.filter(&(&1.score < @prior))
-    |> Enum.sort_by(&{&1.score, -&1.win_rate.own_games, &1.champion})
+    |> Enum.filter(fn {_value, threat, frequency, _} -> threat > 0 and frequency > 0 end)
+    |> Enum.sort_by(fn {value, _, _, s} -> {-value, -s.win_rate.own_games, s.champion} end)
+    |> Enum.take(@ban_limit)
+    |> Enum.map(&elem(&1, 3))
   end
+
+  # Chance in Prozent, dass `champion` dein Lane-Gegner ist (siehe Moduldoku).
+  defp frequency(own, role_games, pick_rate, true = _meta?),
+    do: (own * 100 + @frequency_k * (pick_rate || 0.0) / 2) / (role_games + @frequency_k)
+
+  defp frequency(_own, 0, _pick_rate, false), do: 0.0
+  defp frequency(own, role_games, _pick_rate, false), do: own * 100 / role_games
+
+  defp ban_reason(%{entry: entry} = ban, role, reference, names) do
+    own =
+      if entry.games > 0 do
+        "du #{entry.wins} von #{entry.games} gegen ihn gewonnen, in #{whole_pct(ban.own_share)} " <>
+          "deiner #{Map.get(@role_labels, role, role)}-Spiele dabei"
+      else
+        "noch kein eigenes Duell"
+      end
+
+    pick = if ban.pick_rate, do: ", Meta-Pickrate #{whole_pct(ban.pick_rate)}", else: ""
+
+    meta =
+      cond do
+        is_nil(ban.meta_rate) -> "keine Meta-Daten zum Duell"
+        match?([_], reference) -> "Meta #{pct(ban.meta_rate)} für #{name(names, hd(reference))}"
+        true -> "Meta #{pct(ban.meta_rate)} für deinen Pool"
+      end
+
+    "Banne #{name(names, entry.champion)}: #{own}#{pick} · #{meta}"
+  end
+
+  defp whole_pct(value) when value > 0 and value < 1, do: "< 1 %"
+  defp whole_pct(value), do: "#{round(value)} %"
 
   defp own(%Session{my_champion: nil}), do: MapSet.new()
   defp own(%Session{my_champion: champion}), do: MapSet.new([normalize(champion)])

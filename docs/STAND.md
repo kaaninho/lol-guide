@@ -35,7 +35,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC (Kaufpfad + „Situativ empfohlen“ mit Begründung gegen dieses Gegnerteam); Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick); Item-Vergleich mit dem Lane-Gegner und Matchup-Spickzettel; Link „Zweitbildschirm öffnen“ |
 | Zweitbildschirm | `…/live/screen` | Vollbild ohne Navigationsleiste für Handy/Tablet: Spielzeit/Level/K/D/A, nächstes Item (+ fehlendes Gold), Top 2 „Situativ empfohlen“ mit Begründung, Item-Vergleich, Spickzettel-Kurzfassung; „Warte auf Spielstart …“ mit automatischem Umschalten; Wake-Lock |
 
-| Champion-Auswahl | `…/champ-select` | Während Pick & Ban im League-Client auf diesem PC: Bans/Picks beider Teams (nur Champions), Pick-Vorschläge aus dem eigenen Pool (gegen den Lane-Gegner, sonst allgemein) und Ban-Vorschläge (schlechteste eigene Lane-Duelle), je mit gemischter Winrate eigene/Meta und Herkunft; Navigation: „Live“. Auf der Übersicht ersetzt die Kachel „Champion-Auswahl“ (Top 3 Picks/Bans) dann die Live-Kachel |
+| Champion-Auswahl | `…/champ-select` | Während Pick & Ban im League-Client auf diesem PC: Bans/Picks beider Teams (nur Champions), Pick-Vorschläge aus dem eigenen Pool (gegen den Lane-Gegner, sonst allgemein) mit Zu-/Abschlag aus der Draft-Lage (eigenes Team, sichtbare Gegner) und Begründung, „Starke Konter (nicht in deinem Pool)“ gegen den Lane-Gegner (Matchup-Karte aufklappbar) und Ban-Vorschläge (Bedrohung × Häufigkeit, Top 3), je mit gemischter Winrate eigene/Meta und Herkunft; Navigation: „Live“. Auf der Übersicht ersetzt die Kachel „Champion-Auswahl“ (Top 3 Picks/Bans) dann die Live-Kachel |
 | Einstellungen | `/settings` | Abschnitte: Dein Spieler (Standardspieler aus den getrackten), League-Client (Lockfile-Pfad + „Prüfen“, zeigt nur den Port), Meta-Crawler (läuft/pausiert, Ligen, Anteil gezielter Pool-Spiele, Hintergrundanteil des Riot-Kontingents), Eigener Sync (Intervall), Meta-Bereinigung (behaltene Patches), Nach dem Spiel (Sync an/aus, Wartezeit), Server-Ausgaben (Terminal-Logs je Kategorie, Standard alle aus) |
 | Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15), Builds und „Änderung zum Vorpatch“; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen, Speicherbelegung/Bereinigung); Filter in der URL |
 
@@ -198,13 +198,33 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   Mischung + Comfort, Begründung = erste 2 Sätze von `PickHelper.Reasons`, Klick öffnet die Matchup-Karte des
   Pick-Helfers); sonst eigene Bilanz in der Rolle + `Meta.champion/2`, gemischt mit
   `Meta.Blend.Core` (k = 20). Rang mit 50 % als Meta-Ersatz ohne Meta-Daten.
-- Bans: Lane-Gegner mit ≥ 2 eigenen Duellen in der Rolle (max. 12), eigene Bilanz + Meta-Matchup des eigenen
-  (gehoverten) Champions bzw. der Top-3 des Pools (nach Meta-Spielen gewichtet); nur gemischte Winrate < 50 %.
+- Draft-Lage (`ChampSelect.Draft`, pur; Daten `Meta.damage_profiles/0` + Data-Dragon-Tags aus `StaticData.champions/1`):
+  Verbündete = gepickte ODER gehoverte Mitspieler. Schadensart: Meta-Profil ab 30 Spielen (≥ 60 % körperlich/magisch,
+  sonst gemischt), sonst `info.attack`/`info.magic`. Regeln (Punkte auf den Pick-Score): ≥ 2 Verbündete nur AD (bzw.
+  nur AP) und Kandidat AP (bzw. AD) +3; ≥ 3 Verbündete einseitig und Kandidat ebenso −2; ≥ 3 Verbündete ohne Tag
+  `Tank` und Kandidat Tank +2; ≥ 3 Verbündete ohne harte Kontrolle (`EnemyTeam.Core.hard_cc_champions/0`) und
+  Kandidat mit +2; ≥ 2 Gegner mit Haupt-Tag Tank und Kandidat aus `Draft.tank_shredders/0` +2; ≥ 2 Gegner-Assassinen
+  und Kandidat Haupt-Tag Tank/Fighter +1. Summe gedeckelt auf ±4 (Matchup dominiert). Je Regel ein Satz
+  („Dein Team hat bisher nur AD-Schaden – Lux bringt Magieschaden (+3)“), angezeigt als „Team: …“ (grün/rot).
+- Konter: `Meta.matchups_against/2` gegen den Lane-Gegner → `PickHelper.Core.counters/5` (≥ 50 Spiele, ≥ 52 %,
+  ≤ 2 eigene Spiele) ohne gebannte/gepickte/gehoverte und ohne Pool-Champions (Top 6), Draft-Zuschlag auf den Rang
+  und als Satz an der Begründung, Top 3; Klick öffnet die Konter-Matchup-Karte.
+- Bans: Kandidaten = eigene Lane-Gegner in der Rolle (ab 1 Spiel, max. 12) + Top 10 nach Meta-Pickrate der Rolle
+  (`MetaBoard.tier_list/1`, Silber/Gold, auch dünne Zeilen); ohne gebannte/gepickte/gehoverte und den eigenen
+  Champion. Bedrohung = 50 − (eigene Bilanz gegen ihn + Meta-Duell des eigenen bzw. der Top 3 des Pools, k = 20,
+  ohne Meta 50 % Ersatz). Häufigkeit f = `(n·100 + 20 · Pickrate/2) / (N + 20)` (n = Spiele gegen ihn, N = Spiele in
+  der Rolle; halbe Pickrate, weil sie beide Teams zählt; ganz ohne Meta-Daten `n/N`). Bann-Wert = Bedrohung × f / 100
+  = erwartete Prozentpunkte Winrate je Spiel; Top 3 mit Satz („Banne Veigar: du 1 von 6 gegen ihn gewonnen, in 9 %
+  deiner Mid-Spiele dabei, Meta-Pickrate 7 % · Meta 46,0 % für Ahri“). Meta-Abfragen: je Kandidat ein
+  `Meta.matchups_against/2` (gecacht).
 - Polling: Übersicht im 5-s-Takt der Live-Kachel (nicht im Spiel), Seite alle 3 s; Vorschläge nur neu, wenn sich
   `ChampSelect.key/1` ändert (Rolle, Hover, Picks, Bans). Keine Riot-Anfragen.
 - [ ] Noch nie gegen einen echten League-Client getestet (Feldnamen nach LCU-Doku/Community; Lockfile-Pfad ggf. anpassen).
-- [ ] Lane-Gegner nur per Meta-Rolle geraten (Flex-Picks → „unbekannt“); keine Vorschläge außerhalb des eigenen Pools.
-- [ ] Bans kennen nur Gegner, gegen die schon gespielt wurde (keine reinen Meta-Counter).
+- [ ] Lane-Gegner nur per Meta-Rolle geraten (Flex-Picks → „unbekannt“) – dann auch keine Konter.
+- [ ] Draft-Gewichte/Schwellen und die Listen (Tank-Shredder, harte Kontrolle) geschätzt/kuratiert, nicht an Daten geprüft;
+  Gegner-Heiler beeinflussen den Pick nicht (Antwort ist Anti-Heilung im Build); kein „gutes Meta-Duell gegen mehrere
+  Gegner“, weil Meta-Duelle nur Lane-Duelle sind.
+- [ ] Bann-Häufigkeit: Pickrate/2 als Chance auf den Lane-Gegner ist eine Näherung (Mirror, Flex-Rollen).
 
 **Spielauswertung (`PostGame`, `PostGame.Core`, `GameReviewLive`, `PostGameComponents`)**
 - `PostGame.latest_review/1` (jüngstes Spiel ohne Remake) und `review/2`; lädt nur lokal (Spiele, Timeline,

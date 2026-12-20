@@ -9,7 +9,8 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
 
   Eigene Notizen (`MatchupNotesComponent`) zum gewählten/gehoverten Champion und – sobald
   bekannt – zum Lane-Gegner. Pick-Vorschläge gegen den Lane-Gegner klappen per Klick die
-  Matchup-Karte des Pick-Helfers auf (`PickCardComponent`).
+  Matchup-Karte des Pick-Helfers auf (`PickCardComponent`); darunter „Starke Konter (nicht
+  in deinem Pool)“ gegen den Lane-Gegner, ebenfalls mit Matchup-Karte.
   """
   use ElixirLolCodeWeb, :live_view
 
@@ -141,6 +142,25 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
             <p :if={@champ_advice.opponent} class="mt-2 text-[11px] text-slate-500">
               Klick auf einen Vorschlag: Matchup-Karte mit Notiz, Kern-Build, Lane-Werten und letzten Spielen.
             </p>
+
+            <div :if={@champ_advice.opponent} id="champ-select-counters" class="mt-4">
+              <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Starke Konter (nicht in deinem Pool)
+              </h3>
+              <ChampSelectComponents.counters
+                counters={@champ_advice.counters}
+                names={@champ_advice.names}
+                version={@version}
+                card={
+                  %{
+                    puuid: @player.puuid,
+                    role: @champ_advice.role,
+                    notes_path: @notes_path,
+                    games_path: @games_path
+                  }
+                }
+              />
+            </div>
           </section>
           <section
             id="champ-select-bans"
@@ -153,7 +173,7 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
               suggestions={@champ_advice.bans}
               names={@champ_advice.names}
               version={@version}
-              empty="Kein klares Problem-Matchup in deinen Spielen (mind. 2 Lane-Duelle, unter 50 %)."
+              empty="Kein Bann lohnt sich klar: kein häufiger Gegner, gegen den du (bzw. dein Pool laut Meta) unter 50 % liegst."
             />
           </section>
         </div>

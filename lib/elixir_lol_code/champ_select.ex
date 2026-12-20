@@ -4,19 +4,21 @@ defmodule ElixirLolCode.ChampSelect do
 
   - `session/0` – aktuelle Champion-Auswahl aus der lokalen League-Client-API (Port
     `ChampSelectClient`, nur lesend; Champion-IDs → Data-Dragon-IDs über `Champions`)
-  - `suggestions/2` – Pick- und Ban-Vorschläge für einen Spieler (`ChampSelect.Core`)
+  - `suggestions/2` – Pick-, Konter- und Ban-Vorschläge für einen Spieler (`ChampSelect.Core`,
+    Draft-Lage `ChampSelect.Draft`)
 
   Keine Riot-Anfragen: eigene Spiele aus dem `MatchStore` (SQLite), Meta-Werte aus `Meta`
-  (Cache/SQLite), Champion-Daten aus Data Dragon (gecacht). Namen von Mit- und
-  Gegenspielern werden weder gelesen noch angezeigt – nur Champions.
+  (Cache/SQLite), Champion-Daten und -Klassen aus Data Dragon (gecacht, `StaticData`).
+  Namen von Mit- und Gegenspielern werden weder gelesen noch angezeigt – nur Champions.
   """
 
-  alias ElixirLolCode.{Champions, Meta, PostGame}
-  alias ElixirLolCode.ChampSelect.{Advice, Core, Session}
+  alias ElixirLolCode.{Champions, Meta, MetaBoard, PostGame, StaticData}
+  alias ElixirLolCode.ChampSelect.{Advice, Core, Draft, Session}
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.Ports.{ChampSelectClient, MatchStore}
 
   @queue_id 420
+  @fallback_version "16.24.1"
 
   @type error ::
           ChampSelectClient.error()
@@ -70,12 +72,25 @@ defmodule ElixirLolCode.ChampSelect do
         do: for(%{champion: c} <- pool, do: {{c, opponent}, Meta.matchup(c, role, opponent)}),
         else: []
 
+    pick_rates = pick_rates(role)
+
+    # Je Kandidat EINE Abfrage aller Meta-Duelle gegen ihn, daraus die Referenz-Champions.
     ban_matchups =
-      for ref <- reference, %{champion: o} <- Core.ban_candidates(games, role) do
-        {{ref, o}, Meta.matchup(ref, role, o)}
+      for %{champion: o} <- Core.ban_candidates(games, role, pick_rates),
+          view <- Meta.matchups_against(o, role),
+          ref <- reference,
+          Core.normalize(ref) == Core.normalize(view.champion) do
+        {{ref, o}, view}
       end
 
     names = Champions.names()
+
+    draft =
+      Draft.context(session, %{
+        profiles: Meta.damage_profiles(),
+        champions: StaticData.champions(version()),
+        names: names
+      })
 
     input = %{
       session: session,
@@ -84,7 +99,10 @@ defmodule ElixirLolCode.ChampSelect do
       opponent: opponent,
       meta_champions: Map.new(pool, &{&1.champion, Meta.champion(&1.champion, role)}),
       meta_matchups: Map.new(pick_matchups ++ ban_matchups),
-      names: names
+      meta_against: if(opponent, do: Meta.matchups_against(opponent, role), else: []),
+      names: names,
+      draft: draft,
+      pick_rates: pick_rates
     }
 
     %Advice{
@@ -94,9 +112,23 @@ defmodule ElixirLolCode.ChampSelect do
       opponent_basis: opponent_basis,
       picks: Core.picks(input),
       bans: Core.bans(input),
+      counters: Core.counters(input),
       names: names
     }
   end
+
+  # Meta-Pickraten (Silber/Gold) aller Champions in der Rolle, auch mit wenigen Spielen.
+  defp pick_rates(nil), do: %{}
+
+  defp pick_rates(role) do
+    list = MetaBoard.tier_list(role: role)
+
+    for row <- list.rows ++ list.low_sample_rows, is_number(row.pick_rate), into: %{} do
+      {row.champion, row.pick_rate}
+    end
+  end
+
+  defp version, do: Application.get_env(:elixir_lol_code, :ddragon_version, @fallback_version)
 
   defp meta_role(champion) do
     case Meta.champion(champion, nil) do
