@@ -22,6 +22,22 @@ defmodule ElixirLolCode.CoreBoundaryTest do
     end
   end
 
+  describe "Insights.Core.frequent_enemies/1" do
+    test "most frequent first, ties alphabetical, without remakes and missing opponents" do
+      games = [
+        game(opponent_champion_name: "Zed"),
+        game(opponent_champion_name: "Akali"),
+        game(opponent_champion_name: "Zed"),
+        game(opponent_champion_name: "Ahri"),
+        game(opponent_champion_name: "Yasuo", remake: true),
+        game(opponent_champion_name: nil)
+      ]
+
+      assert Insights.frequent_enemies(games) == ["Zed", "Ahri", "Akali"]
+      assert Insights.frequent_enemies([]) == []
+    end
+  end
+
   describe "Insights.Core.report/2 win_rate" do
     test "is computed in the core, remakes excluded" do
       games = [game(win: true), game(win: true), game(win: false), game(win: false, remake: true)]

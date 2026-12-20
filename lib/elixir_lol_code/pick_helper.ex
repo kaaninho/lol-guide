@@ -109,7 +109,14 @@ defmodule ElixirLolCode.PickHelper do
           %{card: MatchupCard.t(), version: String.t()}
   def matchup_card(puuid, champion, opponent, role, opts \\ []) do
     games = MatchStore.impl().player_games(puuid, queue_id: @queue_id)
-    builds = BuildStore.impl().builds(puuid, champion_name: champion)
+
+    # Builds liegen in Riot-Schreibweise („FiddleSticks“), der Vorschlag hat die Data-Dragon-ID.
+    builds =
+      Enum.flat_map(
+        Champions.spellings(champion),
+        &BuildStore.impl().builds(puuid, champion_name: &1)
+      )
+
     version = BuildsCore.ddragon_version(builds, default_version())
 
     match_ids =

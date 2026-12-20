@@ -63,15 +63,17 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   defp load(riot_id, platform) do
     with {:ok, player} <- Insights.resolve_player(riot_id, platform) do
       games = Insights.player_games(player.puuid)
+      names = Champions.names()
 
       {:ok,
        %{
          player: player,
          games: games,
-         enemies: Insights.enemy_champions(player.puuid),
+         # Gegner-Suche: häufigste eigene Lane-Gegner zuerst, dann alle Champions.
+         enemy_ids: Champions.search_ids(names, Insights.frequent_enemies(games)),
          own_champions: Insights.own_champions(games),
          matchup_notes: Notes.matchup_index(player.puuid),
-         champion_names: Champions.names()
+         champion_names: names
        }}
     end
   end
@@ -278,8 +280,19 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   end
 
   def handle_event("pick", params, socket) do
-    enemy = Map.get(params, "enemy", "")
-    role = Map.get(params, "role", "")
+    pick(
+      socket,
+      Map.get(params, "enemy", socket.assigns.enemy),
+      Map.get(params, "role", socket.assigns.role)
+    )
+  end
+
+  # Auswahl aus der Gegner-Suche (`ChampionSearchComponent`).
+  @impl true
+  def handle_info({:champion_search, "pick-enemy", champion}, socket),
+    do: pick(socket, champion || "", socket.assigns.role)
+
+  defp pick(socket, enemy, role) do
     socket = assign(socket, enemy: enemy, role: role)
 
     case {enemy, socket.assigns.games} do
@@ -303,11 +316,6 @@ defmodule ElixirLolCodeWeb.InsightsLive do
       assign_async(socket, :blind, fn -> {:ok, %{blind: PickHelper.blind(games, role: role)}} end)
 
   defp load_blind(socket), do: socket
-
-  # Gegner-Auswahl: alle bekannten Champions (Meta-Konter auch gegen nie getroffene Gegner),
-  # dazu die Lane-Gegner aus den eigenen Spielen.
-  defp enemy_options(data),
-    do: Enum.uniq(Map.keys(data.champion_names) ++ data.enemies)
 
   defp insights_path(assigns, tab, filter_params) do
     query = if tab == @default_tab, do: filter_params, else: Map.put(filter_params, "tab", tab)
@@ -419,30 +427,33 @@ defmodule ElixirLolCodeWeb.InsightsLive do
         <:subtitle>
           Gegen wen spielst du in der Lane? Eigene Bilanz gemischt mit der Meta (Silber/Gold): wenige eigene Spiele → die Meta zählt mehr.
         </:subtitle>
-        <form id="pick-form" phx-change="pick" class="mb-4 flex flex-col gap-3 sm:flex-row">
-          <label class="flex-1">
-            <span class="sr-only">Gegner-Champion</span>
-            <select
-              name="enemy"
-              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-emerald-500 focus:ring-emerald-500"
-            >
-              <option value="">Gegner-Champion wählen…</option>
-              {Phoenix.HTML.Form.options_for_select(
-                Champions.select_options(@data.champion_names, enemy_options(@data)),
-                @enemy
-              )}
-            </select>
-          </label>
-          <label>
-            <span class="sr-only">Rolle</span>
-            <select
-              name="role"
-              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-emerald-500 focus:ring-emerald-500 sm:w-44"
-            >
-              {Phoenix.HTML.Form.options_for_select(roles(), @role)}
-            </select>
-          </label>
-        </form>
+        <div class="mb-4 flex flex-col gap-3 sm:flex-row">
+          <%!-- Gegner: Suchfeld (alle Champions, eigene häufigste Gegner zuerst). --%>
+          <div class="flex-1">
+            <.live_component
+              module={ElixirLolCodeWeb.ChampionSearchComponent}
+              id="pick-enemy"
+              label="Gegner-Champion"
+              placeholder="Gegner-Champion suchen…"
+              names={@data.champion_names}
+              ids={@data.enemy_ids}
+              selected={@enemy}
+              version={@version}
+            />
+          </div>
+          <form id="pick-form" phx-change="pick">
+            <input type="hidden" name="enemy" value={@enemy} />
+            <label>
+              <span class="sr-only">Rolle</span>
+              <select
+                name="role"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-emerald-500 focus:ring-emerald-500 sm:w-44"
+              >
+                {Phoenix.HTML.Form.options_for_select(roles(), @role)}
+              </select>
+            </label>
+          </form>
+        </div>
         <.async_result :let={result} assign={@suggestions}>
           <:loading>
             <p class="text-sm text-slate-500">Lade Vorschläge…</p>

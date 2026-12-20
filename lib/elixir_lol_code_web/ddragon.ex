@@ -34,9 +34,16 @@ defmodule ElixirLolCodeWeb.DDragon do
   def profile_icon_url(_version, nil), do: nil
   def profile_icon_url(version, id), do: "#{@base}/cdn/#{version}/img/profileicon/#{id}.png"
 
+  @doc """
+  Champion-Icon. Riot-Schreibweisen werden auf die Data-Dragon-ID gebracht
+  („FiddleSticks“ → „Fiddlesticks“, siehe `Champions.canonical_id/1`) – die Bild-URLs
+  unterscheiden Groß-/Kleinschreibung.
+  """
   @spec champion_icon_url(String.t(), String.t() | nil) :: String.t() | nil
   def champion_icon_url(_version, nil), do: nil
-  def champion_icon_url(version, name), do: "#{@base}/cdn/#{version}/img/champion/#{name}.png"
+
+  def champion_icon_url(version, name),
+    do: "#{@base}/cdn/#{version}/img/champion/#{ElixirLolCode.Champions.canonical_id(name)}.png"
 
   @spec item_icon_url(String.t(), non_neg_integer() | nil) :: String.t() | nil
   def item_icon_url(_version, id) when id in [nil, 0], do: nil

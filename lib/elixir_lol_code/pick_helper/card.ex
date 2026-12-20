@@ -59,7 +59,7 @@ defmodule ElixirLolCode.PickHelper.Card do
       kind: Map.get(input, :kind, :pick),
       reasons: reasons(input[:kind], in_role, champion, opponent, role, meta, lane, names),
       notes: Map.get(input, :notes, []),
-      build: core_build(input, role),
+      build: input |> core_build(role) |> with_item_names(Map.get(input, :items, %{})),
       lane: %{own: lane, meta: meta_lane(meta)},
       recent: recent(matchup_games),
       deaths: deaths(in_role, opponent, Map.get(input, :game_deaths, %{}))
@@ -121,6 +121,20 @@ defmodule ElixirLolCode.PickHelper.Card do
     own_core(own, champion, input.opponent, items, :own_matchup) ||
       own_core(own, champion, nil, items, :own) ||
       meta_core(input[:meta_builds])
+  end
+
+  # Item-Namen (Data Dragon, deutsch) für Tooltips; ohne Katalog-Eintrag „Item <ID>“.
+  defp with_item_names(nil, _items), do: nil
+
+  defp with_item_names(build, items) do
+    Map.put(build, :item_names, Enum.map(build.items, &item_name(items, &1)))
+  end
+
+  defp item_name(items, id) do
+    case Map.get(items, id) do
+      %{name: name} when is_binary(name) -> name
+      _ -> "Item #{id}"
+    end
   end
 
   defp own_core([], _champion, _opponent, _items, _source), do: nil

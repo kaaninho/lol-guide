@@ -133,7 +133,8 @@ defmodule ElixirLolCode.PickHelper.MatchupCard do
 
   - `reasons`: Begründung wie in der Liste (`PickHelper.Reasons`)
   - `notes`: passende eigene Notizen (`Notes.Core.for_matchup/3`, spezifischste zuerst)
-  - `build`: Kern-Build `%{items, source, games, win_rate}` oder `nil`; `source`:
+  - `build`: Kern-Build `%{items, item_names, source, games, win_rate}` oder `nil` (`item_names`:
+    deutsche Item-Namen aus Data Dragon, sonst „Item <ID>“); `source`:
     `:own_matchup`/`:own` (eigener bewährter Kern gegen den Gegner bzw. in der Rolle) oder
     `:meta_matchup`/`:meta` (häufigster Meta-Kern gegen den Gegner bzw. allgemein)
   - `lane`: `%{own: Reasons.lane(), meta: %{gold_15, gold_15_games, cs_10, cs_10_games} | nil}`
@@ -158,6 +159,7 @@ defmodule ElixirLolCode.PickHelper.MatchupCard do
 
   @type build :: %{
           items: [non_neg_integer()],
+          item_names: [String.t()],
           source: :own_matchup | :own | :meta_matchup | :meta,
           games: non_neg_integer(),
           win_rate: float() | nil

@@ -38,8 +38,8 @@ defmodule ElixirLolCode.Notes.Core do
   @spec build(map(), String.t(), DateTime.t(), ChampionsCore.names()) ::
           {:ok, Note.t()} | {:error, error()}
   def build(attrs, puuid, %DateTime{} = now, names) when is_map(attrs) and is_map(names) do
-    champion = champion_param(attrs, :champion)
-    opponent = champion_param(attrs, :opponent)
+    champion = ChampionsCore.canonical_id(names, champion_param(attrs, :champion))
+    opponent = ChampionsCore.canonical_id(names, champion_param(attrs, :opponent))
     text = text_param(attrs)
 
     cond do
@@ -118,8 +118,11 @@ defmodule ElixirLolCode.Notes.Core do
   def find(notes, champion, opponent) do
     champion = blank(champion)
     opponent = blank(opponent)
-    Enum.find(notes, &(&1.champion == champion and &1.opponent == opponent))
+    Enum.find(notes, &(same?(&1.champion, champion) and same?(&1.opponent, opponent)))
   end
+
+  defp same?(nil, nil), do: true
+  defp same?(a, b), do: ChampionsCore.same?(a, b)
 
   defp blank(""), do: nil
   defp blank(value), do: value
@@ -138,7 +141,7 @@ defmodule ElixirLolCode.Notes.Core do
   def filter(notes, champion) when champion in [nil, ""], do: notes
 
   def filter(notes, champion),
-    do: Enum.filter(notes, &(&1.champion == champion or &1.opponent == champion))
+    do: Enum.filter(notes, &(same?(&1.champion, champion) or same?(&1.opponent, champion)))
 
   @doc "Alle in Notizen vorkommenden Champions (eigene und Gegner), eindeutig und sortiert."
   @spec champions([Note.t()]) :: [String.t()]
@@ -150,11 +153,15 @@ defmodule ElixirLolCode.Notes.Core do
     |> Enum.sort()
   end
 
-  @doc "`%{{champion, opponent} => text}` aller Matchup-Notizen (für Tabellen-Zeilen)."
+  @doc """
+  `%{{champion, opponent} => text}` aller Matchup-Notizen (für Tabellen-Zeilen), Schlüssel als
+  kanonische IDs (`Champions.Core.canonical_id/1`).
+  """
   @spec matchup_index([Note.t()]) :: %{{String.t(), String.t()} => String.t()}
   def matchup_index(notes) do
     for %Note{} = note <- notes, kind(note) == :matchup, into: %{} do
-      {{note.champion, note.opponent}, note.text}
+      {{ChampionsCore.canonical_id(note.champion), ChampionsCore.canonical_id(note.opponent)},
+       note.text}
     end
   end
 
@@ -204,7 +211,7 @@ defmodule ElixirLolCode.Notes.Core do
 
   defp top(games, fun, limit) do
     games
-    |> Enum.map(fun)
+    |> Enum.map(&(&1 |> fun.() |> ChampionsCore.canonical_id()))
     |> Enum.filter(&(is_binary(&1) and &1 != ""))
     |> Enum.frequencies()
     |> Enum.sort_by(fn {id, n} -> {-n, id} end)

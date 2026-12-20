@@ -47,6 +47,7 @@ defmodule ElixirLolCode.PickHelper.Core do
   Data Dragon „Fiddlesticks“).
   """
 
+  alias ElixirLolCode.Champions.Core, as: ChampionsCore
   alias ElixirLolCode.Matches.PlayerGame
   alias ElixirLolCode.Meta.Blend.Core, as: Blend
   alias ElixirLolCode.Meta.MatchupView
@@ -275,7 +276,7 @@ defmodule ElixirLolCode.PickHelper.Core do
     |> Enum.reject(fn {k, _} -> k == key(opponent) end)
     |> Enum.map(fn {k, [first | _] = list} ->
       %{
-        champion: first.champion_name,
+        champion: ChampionsCore.canonical_id(names, first.champion_name),
         opponent: opponent,
         role: role,
         versus: list |> Enum.filter(&same?(&1.opponent_champion_name, opponent)) |> record(),
@@ -318,6 +319,7 @@ defmodule ElixirLolCode.PickHelper.Core do
     |> Enum.filter(&(&1.own_games <= @counter_max_own_games))
     |> Enum.sort_by(&{-&1.score, -&1.meta_games, &1.champion})
     |> Enum.take(@counter_limit)
+    |> Enum.map(&%{&1 | champion: ChampionsCore.canonical_id(names, &1.champion)})
     |> Enum.map(&%{&1 | reasons: Reasons.for_counter(&1, names)})
   end
 

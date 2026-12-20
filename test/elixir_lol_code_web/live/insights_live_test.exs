@@ -81,8 +81,10 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
       assert has_element?(view, ~s|#summary-matchups[href="#{@encoded}?tab=matchups"]|)
       refute has_element?(view, "#matchups")
       assert html =~ "4S 1N"
-      assert has_element?(view, "#pick-form option[value=Zed]")
-      assert has_element?(view, "#pick-form option[value=Akali]")
+      # Gegner-Suche: leeres Feld → häufigste eigene Gegner zuerst.
+      view |> element("#pick-enemy-input-0") |> render_click()
+      assert has_element?(view, "#pick-enemy-list li:first-child[data-champion=Zed]")
+      assert has_element?(view, "#pick-enemy-list li:nth-child(2)[data-champion=Akali]")
     end
 
     test "overview: how good is the picker (pick feedback)", %{conn: conn} do
@@ -213,6 +215,63 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
       render_async(view, 2_000)
       assert has_element?(view, "#insights-no-games")
       assert has_element?(view, "#insights-tabs")
+    end
+
+    test "pick helper: enemy search filters, selects by click and Enter, updates the helper", %{
+      conn: conn
+    } do
+      MatchStoreMemory.put_games([
+        player_game(6, opponent_champion_name: "FiddleSticks"),
+        player_game(7, opponent_champion_name: "FiddleSticks")
+      ])
+
+      {:ok, view, _html} = live(conn, @path)
+      render_async(view, 2_000)
+
+      # Riot- und Data-Dragon-Schreibweise ergeben einen Eintrag, mit Data-Dragon-Icon.
+      view |> element("#pick-enemy-form") |> render_change(%{"q" => "fiddle"})
+      assert has_element?(view, "#pick-enemy-list li", "Fiddlesticks")
+      refute render(view) =~ "Fiddle Sticks"
+      assert has_element?(view, ~s|#pick-enemy-option-Fiddlesticks img[src$="/Fiddlesticks.png"]|)
+
+      assert view |> element("#pick-enemy-list") |> render() |> String.split("<li") |> length() ==
+               2
+
+      # Escape schließt, Pfeil runter öffnet wieder.
+      view |> element("#pick-enemy-input-0") |> render_keydown(%{"key" => "Escape"})
+      refute has_element?(view, "#pick-enemy-list")
+      view |> element("#pick-enemy-input-0") |> render_keydown(%{"key" => "ArrowDown"})
+      assert has_element?(view, "#pick-enemy-option-Fiddlesticks[aria-selected=true]")
+
+      # Klick wählt aus und aktualisiert den Pick-Helfer.
+      view |> element("#pick-enemy-option-Fiddlesticks") |> render_click()
+      render_async(view, 2_000)
+      assert has_element?(view, "#pick-enemy[data-selected=Fiddlesticks]")
+      assert has_element?(view, "#pick-result")
+      refute has_element?(view, "#pick-enemy-list")
+      assert has_element?(view, ~s|#pick-enemy-input-1[placeholder="Fiddlesticks"]|)
+
+      # Tastatur: tippen, Pfeil runter auf den 2. Treffer, Enter übernimmt ihn.
+      view |> element("#pick-enemy-form") |> render_change(%{"q" => "a"})
+      assert has_element?(view, "#pick-enemy-list li:first-child[data-champion=Akali]")
+      second = view |> element("#pick-enemy-list li:nth-child(2)") |> render()
+      [_, second_id] = Regex.run(~r/data-champion="([^"]+)"/, second)
+
+      view |> element("#pick-enemy-input-1") |> render_keydown(%{"key" => "ArrowDown"})
+      view |> element("#pick-enemy-form") |> render_submit(%{"q" => "a"})
+      render_async(view, 2_000)
+      assert has_element?(view, "#pick-enemy[data-selected=#{second_id}]")
+
+      # Rollenwechsel behält den Gegner.
+      view |> element("#pick-form") |> render_change(%{"role" => "TOP"})
+      render_async(view, 2_000)
+      assert has_element?(view, "#pick-enemy[data-selected=#{second_id}]")
+      assert has_element?(view, "#pick-result[data-role=TOP]")
+
+      # Auswahl entfernen leert den Pick-Helfer.
+      view |> element("#pick-enemy-clear") |> render_click()
+      refute has_element?(view, "#pick-result")
+      refute has_element?(view, "#pick-enemy[data-selected]")
     end
 
     test "pick helper: pool blended with the meta and strong counters", %{conn: conn} do

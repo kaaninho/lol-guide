@@ -13,7 +13,8 @@ defmodule ElixirLolCode.Adapters.GameDataFake do
     {"LeeSin", "64", "Lee Sin", ["Fighter", "Assassin"], {8, 3, 5}},
     {"Jinx", "222", "Jinx", ["Marksman"], {9, 4, 2}},
     {"Thresh", "412", "Thresh", ["Support", "Tank"], {5, 6, 6}},
-    {"Zed", "238", "Zed", ["Assassin"], {9, 1, 2}}
+    {"Zed", "238", "Zed", ["Assassin"], {9, 1, 2}},
+    {"Fiddlesticks", "9", "Fiddlesticks", ["Mage", "Support"], {2, 9, 3}}
   ]
 
   @impl true

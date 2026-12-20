@@ -145,6 +145,19 @@ defmodule ElixirLolCode.PickHelper.CardTest do
                Card.build(input(builds: builds)).build
     end
 
+    test "carries German item names for tooltips (unknown ids as „Item <ID>“)" do
+      builds = Enum.map(matchup_games(), &build_for(&1, [1001, 2002, 3003]))
+
+      items =
+        @items
+        |> Map.put(1001, %{name: "Zauberschuhe", finished: true})
+        |> Map.put(2002, %{name: "Ludens Begleiter", finished: true})
+        |> Map.put(3003, %{finished: true})
+
+      assert %{item_names: ["Zauberschuhe", "Ludens Begleiter", "Item 3003"]} =
+               Card.build(input(builds: builds, items: items)).build
+    end
+
     test "falls back to the own core in the role, then to the meta core" do
       others =
         for i <- 1..3,

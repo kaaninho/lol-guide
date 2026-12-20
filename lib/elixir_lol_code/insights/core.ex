@@ -105,6 +105,21 @@ defmodule ElixirLolCode.Insights.Core do
     }
   end
 
+  @doc """
+  Lane-Gegner-Champions (ohne Remakes) nach Häufigkeit, bei Gleichstand alphabetisch – für die
+  Champion-Suche („häufigste Gegner zuerst“).
+  """
+  @spec frequent_enemies(games()) :: [String.t()]
+  def frequent_enemies(games) do
+    games
+    |> playable()
+    |> Enum.map(& &1.opponent_champion_name)
+    |> Enum.reject(&(&1 in [nil, ""]))
+    |> Enum.frequencies()
+    |> Enum.sort_by(fn {id, n} -> {-n, id} end)
+    |> Enum.map(&elem(&1, 0))
+  end
+
   @doc "Alle Lane-Gegner-Champions (ohne Remakes), eindeutig und alphabetisch – für Auswahllisten."
   @spec enemy_champions(games()) :: [String.t()]
   def enemy_champions(games) do

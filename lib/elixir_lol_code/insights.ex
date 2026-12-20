@@ -58,6 +58,10 @@ defmodule ElixirLolCode.Insights do
     puuid |> games() |> Core.pick_suggestions(enemy_champion, with_names(opts))
   end
 
+  @doc "Lane-Gegner bereits geladener Spiele, häufigste zuerst (siehe `Core.frequent_enemies/1`)."
+  @spec frequent_enemies(Core.games()) :: [String.t()]
+  defdelegate frequent_enemies(games), to: Core
+
   @doc "Alle Lane-Gegner-Champions aus den Matchups, alphabetisch (für eine Auswahl)."
   @spec enemy_champions(String.t()) :: [String.t()]
   def enemy_champions(puuid) do

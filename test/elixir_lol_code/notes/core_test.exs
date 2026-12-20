@@ -136,6 +136,22 @@ defmodule ElixirLolCode.Notes.CoreTest do
     assert Core.matchup_index(notes) == %{{"Yasuo", "Veigar"} => "a"}
   end
 
+  test "lookups ignore Riot's spelling (FiddleSticks) and the index uses Data Dragon ids" do
+    notes = [note("Yasuo", "Fiddlesticks", text: "a"), note("FiddleSticks", nil, text: "b")]
+
+    assert %Note{text: "a"} = Core.find(notes, "Yasuo", "FiddleSticks")
+    assert %Note{text: "b"} = Core.find(notes, "Fiddlesticks", nil)
+    assert notes |> Core.filter("FIDDLESTICKS") |> Enum.map(& &1.text) == ["a", "b"]
+    assert [%Note{text: "a"}] = Core.for_matchup(notes, "Yasuo", "FiddleSticks")
+
+    assert Core.matchup_index([note("Yasuo", "FiddleSticks", text: "c")]) ==
+             %{{"Yasuo", "Fiddlesticks"} => "c"}
+
+    names = Map.put(@names, "Fiddlesticks", "Fiddlesticks")
+    attrs = %{"champion" => "Yasuo", "opponent" => "FiddleSticks", "text" => "x"}
+    assert {:ok, %Note{opponent: "Fiddlesticks"}} = Core.build(attrs, "P", @now, names)
+  end
+
   test "sort/1 newest first" do
     old = note("A", nil, id: 1, updated_at: ~U[2026-12-01 00:00:00Z])
     new = note("B", nil, id: 2, updated_at: ~U[2026-12-02 00:00:00Z])
