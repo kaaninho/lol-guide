@@ -192,10 +192,10 @@ defmodule ElixirLolCodeWeb.InsightsLive do
     do: analysis.summary
 
   defp death_summary(%{deaths: %AsyncResult{failed: failed}}) when failed not in [nil, false],
-    do: %{tone: :neutral, text: "Tode konnten nicht ausgewertet werden."}
+    do: [%{tone: :neutral, text: "Tode konnten nicht ausgewertet werden."}]
 
   defp death_summary(_assigns),
-    do: %{tone: :neutral, text: "Tode werden aus den Timelines ausgewertet …"}
+    do: [%{tone: :neutral, text: "Tode werden aus den Timelines ausgewertet …"}]
 
   defp tables(report, filter) do
     %{

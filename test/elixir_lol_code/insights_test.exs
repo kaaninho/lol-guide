@@ -85,12 +85,12 @@ defmodule ElixirLolCode.InsightsTest do
       assert curve.baseline_win_rate == 66.7
 
       assert {[%{key: "Ahri"}], 0} = Insights.visible_learning_curves(curve.champions, filter)
-      assert %{tone: :neutral} = Insights.learning_curve_summary(curve)
+      assert [%{tone: :neutral}] = Insights.learning_curve_summary(curve)
     end
 
     test "summary/2 builds a line per section" do
       summary = "PUUID-ME" |> Insights.report() |> Insights.summary()
-      assert %{tone: :neutral, text: "Zu wenige Spiele" <> _} = summary.matchups
+      assert [%{tone: :neutral, text: "Zu wenige Spiele" <> _}] = summary.matchups
     end
 
     test "enemy_champions/1 lists unique lane opponents sorted" do

@@ -34,6 +34,28 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
     assert render_async(view, 2_000) =~ "Beschwörer nicht gefunden"
   end
 
+  test "overview tiles colour each part on its own", %{conn: conn} do
+    strong = for n <- 1..8, do: player_game(n, champion_name: "Ahri", win: n != 1)
+
+    weak =
+      for n <- 11..18, do: player_game(n, champion_name: "Briar", win: n == 11)
+
+    MatchStoreMemory.put_games(strong ++ weak)
+
+    {:ok, view, _html} = live(conn, @path)
+    render_async(view, 2_000)
+
+    assert has_element?(
+             view,
+             "#summary-champion_pool .text-emerald-300",
+             "Stärkster Pool-Champion: Ahri"
+           )
+
+    assert has_element?(view, "#summary-champion_pool .text-rose-300", "Schwächster: Briar")
+    assert has_element?(view, ~s|#summary-champion_pool [aria-hidden="true"]|, "·")
+    refute has_element?(view, "#summary-champion_pool.text-emerald-300")
+  end
+
   describe "with stored games" do
     setup do
       MatchStoreMemory.put_games([

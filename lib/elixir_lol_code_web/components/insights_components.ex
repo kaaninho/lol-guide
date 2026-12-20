@@ -182,7 +182,9 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
               Details →
             </span>
           </p>
-          <p class={["mt-2 text-sm", tone_class(@summary[section])]}>{@summary[section].text}</p>
+          <p class="mt-2 text-sm text-slate-300">
+            <.summary_parts parts={@summary[section]} />
+          </p>
         </.link>
       </div>
     </section>
@@ -191,7 +193,7 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
 
   attr :id, :string, required: true
   attr :title, :string, required: true
-  attr :summary, :map, default: nil, doc: "Kurzfazit `%{tone, text}` im Kopf"
+  attr :summary, :list, default: nil, doc: "Kurzfazit-Teile `[%{tone, text}]` im Kopf"
   slot :subtitle
   slot :inner_block, required: true
 
@@ -218,12 +220,8 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
           <span class="block text-sm font-semibold uppercase tracking-wider text-slate-400">
             {@title}
           </span>
-          <span
-            :if={@summary}
-            id={"#{@id}-summary"}
-            class={["mt-1 block text-sm", tone_class(@summary)]}
-          >
-            {@summary.text}
+          <span :if={@summary} id={"#{@id}-summary"} class="mt-1 block text-sm text-slate-300">
+            <.summary_parts parts={@summary} />
           </span>
         </span>
       </summary>
@@ -233,8 +231,22 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
     """
   end
 
-  defp tone_class(%{tone: :positive}), do: "text-emerald-300"
-  defp tone_class(%{tone: :negative}), do: "text-rose-300"
+  attr :parts, :list, required: true, doc: "Teilaussagen `[%{tone, text}]`"
+
+  @doc "Kurzfazit-Teile nebeneinander, jeder in seinem Ton, getrennt durch ein neutrales „·“."
+  def summary_parts(assigns) do
+    assigns = assign(assigns, :indexed, Enum.with_index(assigns.parts))
+
+    ~H"""
+    <span :for={{part, index} <- @indexed}>
+      <span :if={index > 0} class="mx-1 text-slate-500" aria-hidden="true">·</span>
+      <span data-tone={part.tone} class={tone_class(part.tone)}>{part.text}</span>
+    </span>
+    """
+  end
+
+  defp tone_class(:positive), do: "text-emerald-300"
+  defp tone_class(:negative), do: "text-rose-300"
   defp tone_class(_), do: "text-slate-300"
 
   # -- Bausteine --------------------------------------------------------------

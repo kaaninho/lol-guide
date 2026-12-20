@@ -573,22 +573,29 @@ defmodule ElixirLolCode.Deaths.Core do
       do: {pct, "#{percent(pct)} deiner Tode im gegnerischen Dschungel."}
   end
 
+  # Kurzfazit als Teilaussagen mit eigenem Ton: Muster negativ, „kein Muster“ positiv,
+  # die Durchschnittszahl neutral.
   defp summary(total, _avg, _patterns, min_deaths) when total < min_deaths do
-    %{
-      tone: :neutral,
-      text: "Zu wenige Tode für Muster (mindestens #{min_deaths} aus Spielen mit Timeline)."
-    }
+    [
+      %{
+        tone: :neutral,
+        text: "Zu wenige Tode für Muster (mindestens #{min_deaths} aus Spielen mit Timeline)."
+      }
+    ]
   end
 
   defp summary(_total, avg, [first | _], _min) do
-    %{
-      tone: :negative,
-      text: String.trim_trailing(first, ".") <> " · Ø #{decimal(avg)} Tode pro Spiel"
-    }
+    [
+      %{tone: :negative, text: String.trim_trailing(first, ".")},
+      %{tone: :neutral, text: "Ø #{decimal(avg)} Tode pro Spiel"}
+    ]
   end
 
   defp summary(_total, avg, [], _min) do
-    %{tone: :positive, text: "Kein auffälliges Muster · Ø #{decimal(avg)} Tode pro Spiel"}
+    [
+      %{tone: :positive, text: "Kein auffälliges Muster"},
+      %{tone: :neutral, text: "Ø #{decimal(avg)} Tode pro Spiel"}
+    ]
   end
 
   defp phrase(defs, key), do: defs |> Keyword.fetch!(key) |> elem(1)

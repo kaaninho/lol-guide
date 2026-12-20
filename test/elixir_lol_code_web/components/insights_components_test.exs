@@ -83,20 +83,76 @@ defmodule ElixirLolCodeWeb.InsightsComponentsTest do
     refute render_component(&C.champion_pool/1, rows: Enum.take(rows, 3)) =~ "anzeigen"
   end
 
-  test "collapsible shows title and summary" do
+  test "collapsible shows title and summary parts in their own tones" do
     html =
       render_component(&C.collapsible/1,
-        id: "tilt",
-        title: "Tilt & Sessions",
-        summary: %{tone: :negative, text: "Tilt: nach 2 Niederlagen nur 41 %"},
+        id: "lane-phase",
+        title: "Lane & Phase",
+        summary: [
+          %{tone: :positive, text: "Stärkste Lane-Phase: Fizz (Gold@15 +1022)"},
+          %{tone: :negative, text: "Schwächste: Briar (Gold@15 -400)"}
+        ],
         inner_block: [%{inner_block: fn _, _ -> "Inhalt" end}]
       )
 
     assert html =~ "<details"
-    assert html =~ "Tilt &amp; Sessions"
-    assert html =~ "Tilt: nach 2 Niederlagen nur 41 %"
-    assert html =~ "text-rose-300"
+    assert html =~ "Lane &amp; Phase"
+
+    doc = LazyHTML.from_fragment(html)
+
+    assert doc |> LazyHTML.query(~s|#lane-phase-summary [data-tone="positive"]|) |> text() ==
+             "Stärkste Lane-Phase: Fizz (Gold@15 +1022)"
+
+    assert doc |> LazyHTML.query(~s|#lane-phase-summary [data-tone="negative"]|) |> text() ==
+             "Schwächste: Briar (Gold@15 -400)"
   end
+
+  test "summary tiles colour each part separately with a neutral separator" do
+    parts = fn tone_texts ->
+      Enum.map(tone_texts, fn {tone, text} -> %{tone: tone, text: text} end)
+    end
+
+    neutral = [%{tone: :neutral, text: "Zu wenige Spiele"}]
+
+    summary = %{
+      champion_pool:
+        parts.(
+          positive: "Stärkster Pool-Champion: Pyke 70 %",
+          negative: "Schwächster: Briar 24 %"
+        ),
+      objectives: parts.(neutral: "Pro Spiel Ø 1,2 Drachen", neutral: "First Blood in 23 %")
+    }
+
+    summary =
+      Enum.reduce(
+        ~w(learning_curve matchups lane_phase deaths team tilt time_of_day game_length trend)a,
+        summary,
+        &Map.put(&2, &1, neutral)
+      )
+
+    html = render_component(&C.summary_tiles/1, summary: summary, path_fun: &"/?tab=#{&1}")
+    doc = LazyHTML.from_fragment(html)
+
+    pool = LazyHTML.query(doc, "#summary-champion_pool")
+    tile_class = pool |> LazyHTML.attribute("class") |> hd()
+    refute tile_class =~ "emerald"
+    refute tile_class =~ "rose"
+
+    assert pool |> LazyHTML.query(".text-emerald-300") |> text() ==
+             "Stärkster Pool-Champion: Pyke 70 %"
+
+    assert pool |> LazyHTML.query(".text-rose-300") |> text() == "Schwächster: Briar 24 %"
+    assert pool |> LazyHTML.query(~s|[aria-hidden="true"].text-slate-500|) |> text() == "·"
+
+    objectives = LazyHTML.query(doc, "#summary-objectives")
+    assert objectives |> LazyHTML.query("[data-tone]") |> Enum.count() == 2
+    assert objectives |> LazyHTML.query(".text-emerald-300, .text-rose-300") |> Enum.count() == 0
+
+    assert objectives |> LazyHTML.query(~s|[data-tone="neutral"].text-slate-300|) |> Enum.count() ==
+             2
+  end
+
+  defp text(nodes), do: nodes |> LazyHTML.text() |> String.trim()
 
   test "pick helper shows the pool with combined score and the counters" do
     blended = %ElixirLolCode.Meta.Blended{value: 51.7, own_weight: 0.13}
