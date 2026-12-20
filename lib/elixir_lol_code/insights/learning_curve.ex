@@ -89,7 +89,8 @@ defmodule ElixirLolCode.Insights.LearningCurve do
 
   defstruct champions: [], baseline_win_rate: nil, new_vs_habit: nil
 
-  @type line :: %{tone: :positive | :negative | :neutral, text: String.t()}
+  @type part :: %{tone: :positive | :negative | :neutral, text: String.t()}
+  @type line :: [part()]
   @type t :: %__MODULE__{
           champions: [Champion.t()],
           baseline_win_rate: float() | nil,
@@ -186,7 +187,8 @@ defmodule ElixirLolCode.Insights.LearningCurve do
 
   @doc """
   Kurzfazit für den Überblick: Vergleich neue vs. eingespielte Champions und der am schnellsten
-  eingespielte Champion; zu wenig Daten → neutraler Text.
+  eingespielte Champion; zu wenig Daten → neutraler Text. Liefert Teilaussagen mit eigenem Ton
+  (Vergleich je nach Ergebnis, schnellster Champion positiv).
   """
   @spec summary(t()) :: line()
   def summary(%__MODULE__{} = curve) do
@@ -204,18 +206,21 @@ defmodule ElixirLolCode.Insights.LearningCurve do
 
     cond do
       compare? ->
-        %{tone: compare.tone, text: join([compare.text, fastest_text])}
+        [%{tone: compare.tone, text: compare.text}] ++
+          if(fastest_text, do: [%{tone: :positive, text: fastest_text}], else: [])
 
       fastest ->
-        %{tone: :positive, text: fastest_text <> "."}
+        [%{tone: :positive, text: fastest_text <> "."}]
 
       true ->
-        %{
-          tone: :neutral,
-          text:
-            "Zu wenige Spiele für eine Lernkurve (mindestens #{@min_assessment_games} " <>
-              "Spiele auf einem Champion)."
-        }
+        [
+          %{
+            tone: :neutral,
+            text:
+              "Zu wenige Spiele für eine Lernkurve (mindestens #{@min_assessment_games} " <>
+                "Spiele auf einem Champion)."
+          }
+        ]
     end
   end
 
@@ -536,6 +541,4 @@ defmodule ElixirLolCode.Insights.LearningCurve do
     do: Float.round(Enum.count(games, &won?/1) * 100 / length(games), 1)
 
   defp percent(value), do: "#{round(value)} %"
-
-  defp join(parts), do: parts |> Enum.filter(&is_binary/1) |> Enum.join(" · ")
 end

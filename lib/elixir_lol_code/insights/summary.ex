@@ -12,8 +12,12 @@ defmodule ElixirLolCode.Insights.Summary do
     damit ein 0/1 nicht als schlimmstes Matchup gilt.
   - Zu wenig Daten → neutraler Text, keine Aussage.
 
-  Ausgabe: `%{bereich => %{tone: :positive | :negative | :neutral, text: String.t()}}` mit den
-  Bereichen `:matchups`, `:champion_pool`, `:lane_phase`, `:team`, `:game_length`,
+  Ausgabe: `%{bereich => [teil]}` mit `teil = %{tone: :positive | :negative | :neutral, text:
+  String.t()}` – jede Teilaussage hat ihren eigenen Ton (die Anzeige verbindet sie mit „·“).
+  Der Ton entsteht dort, wo die Aussage formuliert wird: Bestes/Stärkstes ist positiv (bei einer
+  Winrate unter 50 % bzw. Gold-Rückstand neutral), Schwächstes/Schwierigstes negativ (bei einer
+  Winrate ab 50 % bzw. Gold-Vorsprung neutral), Tilt-Warnungen negativ, reine Kennzahlen
+  neutral. Bereiche `:matchups`, `:champion_pool`, `:lane_phase`, `:team`, `:game_length`,
   `:time_of_day`, `:tilt`, `:objectives`, `:trend`.
   """
 
@@ -21,7 +25,8 @@ defmodule ElixirLolCode.Insights.Summary do
   alias ElixirLolCode.Insights.{Report, Row}
 
   @type tone :: :positive | :negative | :neutral
-  @type line :: %{tone: tone(), text: String.t()}
+  @type part :: %{tone: tone(), text: String.t()}
+  @type line :: [part()]
   @type t :: %{atom() => line()}
 
   @sections [
@@ -74,12 +79,11 @@ defmodule ElixirLolCode.Insights.Summary do
         too_few(min)
 
       {best, worst} ->
-        parts = [
-          best && "Bestes Matchup: #{stat(best)}",
-          worst && worst != best && "Schwierigstes Matchup: #{stat(worst)}"
-        ]
-
-        line(if(worst && worst.win_rate < 50, do: :negative, else: :positive), parts)
+        line([
+          best && part(best_tone(best), "Bestes Matchup: #{stat(best)}"),
+          worst && worst != best &&
+            part(worst_tone(worst), "Schwierigstes Matchup: #{stat(worst)}")
+        ])
     end
   end
 
@@ -89,9 +93,10 @@ defmodule ElixirLolCode.Insights.Summary do
         too_few(min)
 
       {best, worst} ->
-        line(:positive, [
-          "Stärkster Pool-Champion: #{stat(best)}",
-          worst && worst != best && worst.win_rate < 50 && "Schwächster: #{stat(worst)}"
+        line([
+          part(best_tone(best), "Stärkster Pool-Champion: #{stat(best)}"),
+          worst && worst != best && worst.win_rate < 50 &&
+            part(:negative, "Schwächster: #{stat(worst)}")
         ])
     end
   end
@@ -107,10 +112,19 @@ defmodule ElixirLolCode.Insights.Summary do
         strongest = Enum.max_by(rows, &{&1.metrics.avg_gold_diff_at_15, &1.games})
         weakest = Enum.min_by(rows, &{&1.metrics.avg_gold_diff_at_15, -&1.games})
 
-        line(if(weakest.metrics.avg_gold_diff_at_15 < 0, do: :negative, else: :positive), [
-          "Stärkste Lane-Phase: #{strongest.label} (Gold@15 #{signed(strongest.metrics.avg_gold_diff_at_15)})",
+        strongest_gold = strongest.metrics.avg_gold_diff_at_15
+        weakest_gold = weakest.metrics.avg_gold_diff_at_15
+
+        line([
+          part(
+            if(strongest_gold > 0, do: :positive, else: :neutral),
+            "Stärkste Lane-Phase: #{strongest.label} (Gold@15 #{signed(strongest_gold)})"
+          ),
           weakest != strongest &&
-            "Schwächste: #{weakest.label} (Gold@15 #{signed(weakest.metrics.avg_gold_diff_at_15)})"
+            part(
+              if(weakest_gold < 0, do: :negative, else: :neutral),
+              "Schwächste: #{weakest.label} (Gold@15 #{signed(weakest_gold)})"
+            )
         ])
     end
   end
@@ -120,9 +134,9 @@ defmodule ElixirLolCode.Insights.Summary do
     duo = duo_partners |> enough(min) |> List.first()
 
     if synergy || duo do
-      line(:positive, [
-        synergy && "Bester Mitspieler-Champion: #{stat(synergy)}",
-        duo && "Häufigster Duo-Partner: #{stat(duo)}"
+      line([
+        synergy && part(best_tone(synergy), "Bester Mitspieler-Champion: #{stat(synergy)}"),
+        duo && part(:neutral, "Häufigster Duo-Partner: #{stat(duo)}")
       ])
     else
       too_few(min)
@@ -135,10 +149,17 @@ defmodule ElixirLolCode.Insights.Summary do
         too_few(min)
 
       {best, worst} ->
-        line(:positive, [
-          best && "Am stärksten in Spielen #{@length_phrases[best.key]} (#{rate_games(best)})",
+        line([
+          best &&
+            part(
+              best_tone(best),
+              "Am stärksten in Spielen #{@length_phrases[best.key]} (#{rate_games(best)})"
+            ),
           worst && worst != best &&
-            "am schwächsten #{@length_phrases[worst.key]} (#{rate_games(worst)})"
+            part(
+              worst_tone(worst),
+              "am schwächsten #{@length_phrases[worst.key]} (#{rate_games(worst)})"
+            )
         ])
     end
   end
@@ -148,9 +169,10 @@ defmodule ElixirLolCode.Insights.Summary do
     day = best(weekdays, min)
 
     if window || day do
-      line(:positive, [
-        window && "Beste Tageszeit: #{window.label} (#{rate_games(window)})",
-        day && "bester Tag: #{day.label} (#{rate_games(day)})"
+      line([
+        window &&
+          part(best_tone(window), "Beste Tageszeit: #{window.label} (#{rate_games(window)})"),
+        day && part(best_tone(day), "bester Tag: #{day.label} (#{rate_games(day)})")
       ])
     else
       too_few(min)
@@ -200,19 +222,25 @@ defmodule ElixirLolCode.Insights.Summary do
 
     cond do
       tilted ->
-        line(:negative, [
-          "Tilt: #{streak_phrase(tilted.key)} nur #{rate_games(tilted)} – Pause machen",
-          session_part
+        line([
+          part(
+            :negative,
+            "Tilt: #{streak_phrase(tilted.key)} nur #{rate_games(tilted)} – Pause machen"
+          ),
+          session_part && part(:negative, session_part)
         ])
 
       late_session ->
-        line(:negative, ["Lange Sessions: #{session_part} – rechtzeitig aufhören"])
+        line([part(:negative, "Lange Sessions: #{session_part} – rechtzeitig aufhören")])
 
       after_losses != [] ->
         first = hd(after_losses)
 
-        line(:positive, [
-          "Kein Tilt erkennbar: #{streak_phrase(first.key)} noch #{rate_games(first)}"
+        line([
+          part(
+            :positive,
+            "Kein Tilt erkennbar: #{streak_phrase(first.key)} noch #{rate_games(first)}"
+          )
         ])
 
       true ->
@@ -227,11 +255,14 @@ defmodule ElixirLolCode.Insights.Summary do
   defp objectives(rows, min) do
     case Enum.find(rows, &(&1.key == :all)) do
       %Row{games: games, metrics: metrics} when games >= min ->
-        line(:neutral, [
-          "Pro Spiel Ø #{decimal(metrics[:avg_dragons])} Drachen, " <>
-            "#{decimal(metrics[:avg_turrets])} Türme",
+        line([
+          part(
+            :neutral,
+            "Pro Spiel Ø #{decimal(metrics[:avg_dragons])} Drachen, " <>
+              "#{decimal(metrics[:avg_turrets])} Türme"
+          ),
           is_number(metrics[:first_blood_rate]) &&
-            "First Blood in #{percent(metrics[:first_blood_rate])} der Spiele"
+            part(:neutral, "First Blood in #{percent(metrics[:first_blood_rate])} der Spiele")
         ])
 
       _ ->
@@ -245,7 +276,7 @@ defmodule ElixirLolCode.Insights.Summary do
         too_few(min)
 
       [latest] ->
-        line(:neutral, ["#{latest.label}: #{rate_games(latest)}"])
+        line([part(:neutral, "#{latest.label}: #{rate_games(latest)}")])
 
       [latest, previous | _] ->
         diff = latest.win_rate - previous.win_rate
@@ -257,9 +288,12 @@ defmodule ElixirLolCode.Insights.Summary do
             true -> {:neutral, "ähnlich wie"}
           end
 
-        line(tone, [
-          "#{latest.label}: #{rate_games(latest)} – #{word} #{previous.label} " <>
-            "(#{percent(previous.win_rate)})"
+        line([
+          part(
+            tone,
+            "#{latest.label}: #{rate_games(latest)} – #{word} #{previous.label} " <>
+              "(#{percent(previous.win_rate)})"
+          )
         ])
     end
   end
@@ -285,12 +319,20 @@ defmodule ElixirLolCode.Insights.Summary do
   end
 
   defp too_few(min) do
-    %{tone: :neutral, text: "Zu wenige Spiele für ein Fazit (mindestens #{min} pro Eintrag)."}
+    [part(:neutral, "Zu wenige Spiele für ein Fazit (mindestens #{min} pro Eintrag).")]
   end
 
-  defp line(tone, parts) do
-    %{tone: tone, text: parts |> Enum.filter(&is_binary/1) |> Enum.join(" · ")}
-  end
+  # Teilaussagen ohne Inhalt (`nil`/`false`) fallen weg.
+  defp line(parts), do: Enum.filter(parts, &is_map/1)
+
+  defp part(tone, text), do: %{tone: tone, text: text}
+
+  # „Bestes …“ ist nur mit positiver Bilanz ein Lob, „Schwächstes …“ nur mit negativer eine Warnung.
+  defp best_tone(%Row{win_rate: rate}) when rate >= 50, do: :positive
+  defp best_tone(_row), do: :neutral
+
+  defp worst_tone(%Row{win_rate: rate}) when rate < 50, do: :negative
+  defp worst_tone(_row), do: :neutral
 
   defp stat(row), do: "#{row.label} #{percent(row.win_rate)} (#{games(row.games)})"
   defp rate_games(row), do: "#{percent(row.win_rate)}, #{games(row.games)}"

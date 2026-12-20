@@ -66,7 +66,7 @@ defmodule ElixirLolCode.Deaths.Analysis do
     Zeile 0 = unten), `grid_size`: Zellen je Achse
   - `points`: alle Tode mit Position, auf die blaue Seite gespiegelt (`classified/0`)
   - `patterns`: Top-Muster als Sätze (leer bei zu wenig Daten)
-  - `summary`: Kurzfazit `%{tone, text}`
+  - `summary`: Kurzfazit als Teilaussagen `[%{tone, text}]` (je Teil ein eigener Ton)
   """
   defstruct games: 0,
             games_without_timeline: 0,
@@ -80,7 +80,7 @@ defmodule ElixirLolCode.Deaths.Analysis do
             grid_size: 10,
             points: [],
             patterns: [],
-            summary: %{tone: :neutral, text: ""}
+            summary: []
 
   @type bucket :: %{key: atom(), label: String.t(), count: non_neg_integer(), share: float()}
 
@@ -97,6 +97,6 @@ defmodule ElixirLolCode.Deaths.Analysis do
           grid_size: pos_integer(),
           points: [map()],
           patterns: [String.t()],
-          summary: %{tone: :positive | :negative | :neutral, text: String.t()}
+          summary: [%{tone: :positive | :negative | :neutral, text: String.t()}]
         }
 end

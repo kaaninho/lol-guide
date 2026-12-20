@@ -46,7 +46,7 @@ defmodule ElixirLolCodeWeb.DeathsComponents do
           </li>
         </ul>
         <p :if={@analysis.patterns == []} id="death-no-patterns" class="mt-4 text-sm text-slate-400">
-          {@analysis.summary.text}
+          {Enum.map_join(@analysis.summary, " · ", & &1.text)}
         </p>
         <p :if={@analysis.games_without_timeline > 0} class="mt-3 text-xs text-slate-500">
           {games(@analysis.games_without_timeline)} ohne Timeline nicht berücksichtigt.

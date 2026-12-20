@@ -331,15 +331,20 @@ defmodule ElixirLolCode.Insights.LearningCurveTest do
 
       summary = games |> LearningCurve.build(games) |> LearningCurve.summary()
 
-      assert summary.tone == :negative
-      assert summary.text =~ "Deine ersten 5 Spiele auf neuen Champions"
-      assert summary.text =~ "Am schnellsten eingespielt: Yasuo (nach ca. 11 Spielen)"
+      assert [compare, fastest] = summary
+      assert compare.tone == :negative
+      assert compare.text =~ "Deine ersten 5 Spiele auf neuen Champions"
+
+      assert fastest == %{
+               tone: :positive,
+               text: "Am schnellsten eingespielt: Yasuo (nach ca. 11 Spielen)"
+             }
     end
 
     test "too few games → neutral" do
       games = series("Yasuo", [true, true])
 
-      assert %{tone: :neutral, text: "Zu wenige Spiele für eine Lernkurve" <> _} =
+      assert [%{tone: :neutral, text: "Zu wenige Spiele für eine Lernkurve" <> _}] =
                games |> LearningCurve.build(games) |> LearningCurve.summary()
     end
   end

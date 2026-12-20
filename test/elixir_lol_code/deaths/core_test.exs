@@ -171,8 +171,7 @@ defmodule ElixirLolCode.Deaths.CoreTest do
       analysis = Core.analyze(games(["G1"]), deaths)
 
       assert %Analysis{games: 1, deaths_total: 3, avg_per_game: 3.0, patterns: []} = analysis
-      assert analysis.summary.tone == :neutral
-      assert analysis.summary.text =~ "Zu wenige Tode"
+      assert [%{tone: :neutral, text: "Zu wenige Tode" <> _}] = analysis.summary
       assert Enum.map(analysis.by_phase, &{&1.key, &1.count}) == [early: 1, mid: 1, late: 1]
     end
 
@@ -206,12 +205,15 @@ defmodule ElixirLolCode.Deaths.CoreTest do
                "60 % deiner Tode ohne Mitspieler in der Nähe."
              ]
 
-      assert analysis.summary == %{
-               tone: :negative,
-               text:
-                 "60 % deiner Tode zwischen Min. 14 und 25 im Fluss, meist ohne Mitspieler " <>
-                   "in der Nähe · Ø 5,0 Tode pro Spiel"
-             }
+      assert analysis.summary == [
+               %{
+                 tone: :negative,
+                 text:
+                   "60 % deiner Tode zwischen Min. 14 und 25 im Fluss, meist ohne Mitspieler " <>
+                     "in der Nähe"
+               },
+               %{tone: :neutral, text: "Ø 5,0 Tode pro Spiel"}
+             ]
 
       assert [%{key: :river, count: 6, share: 60.0}, %{key: :own_mid, count: 4}] =
                analysis.by_area
@@ -263,10 +265,10 @@ defmodule ElixirLolCode.Deaths.CoreTest do
 
       assert analysis.patterns == []
 
-      assert analysis.summary == %{
-               tone: :positive,
-               text: "Kein auffälliges Muster · Ø 10,0 Tode pro Spiel"
-             }
+      assert analysis.summary == [
+               %{tone: :positive, text: "Kein auffälliges Muster"},
+               %{tone: :neutral, text: "Ø 10,0 Tode pro Spiel"}
+             ]
 
       assert length(analysis.by_area) == 10
     end
