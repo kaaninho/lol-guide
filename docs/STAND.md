@@ -115,7 +115,12 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Pick-Helfer ignoriert die globalen Filter (nutzt alle geladenen Spiele).
 
 **Pick-Helfer (`PickHelper`, `PickHelper.Core`, Überblick der Erkenntnisse)**
-- Gegner-Auswahl: alle Champions (Data Dragon) + eigene Lane-Gegner; Rolle „automatisch“ = häufigste Meta-Rolle
+- Gegner-Auswahl: Suchfeld `ChampionSearchComponent` (wiederverwendbar, `live/champion_search_component.ex`;
+  meldet `{:champion_search, id, champion | nil}` an die LiveView): Tippen filtert serverseitig
+  (`Champions.search/4`, pur: Präfix vor Wortanfang vor Teiltreffer, ohne Groß-/Kleinschreibung, Akzente,
+  Apostrophe, „&“), Icons, Pfeiltasten + Enter, Escape schließt, Klick wählt; leeres Feld = häufigste eigene
+  Lane-Gegner zuerst (`Insights.frequent_enemies/1`), dann alle Champions. Gegner steht nicht in der URL.
+  Rolle „automatisch“ = häufigste Meta-Rolle
   des Gegners (`Meta.champion/2`), sonst eigene häufigste Rolle gegen ihn, sonst Hauptrolle; Filter wählbar.
 - Kombinierter Score je eigenem Champion (≥ 1 Spiel in der Rolle, Top 10): Matchup = `(S·100 + 20·Meta) / (N + 20)`
   (`Meta.Blend.Core`, eigene Bilanz gegen den Gegner in der Rolle; ohne Meta-Duell Rang mit 50 % als Ersatz,
@@ -144,7 +149,13 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 - [ ] Karte nutzt nur schon abgeleitete Builds/Tode (Build-Seite bzw. Erkenntnisse vorher einmal geöffnet).
 - [ ] Begründungs-Schwellen (Comfort-Satz ±1, Lane ±250 Gold, „wenig“ < 3 Spiele) geschätzt.
 - [ ] Schwellen (Comfort 0,5/±4, Konter 50 Spiele/52 %) geschätzt, nicht an echten Crawler-Daten geprüft.
-- [ ] Konter-Namen kommen aus dem Meta-Store (match-v5-Schreibweise; „FiddleSticks“ ohne Data-Dragon-Icon).
+- Champion-IDs: match-v5 schreibt „FiddleSticks“, Data Dragon „Fiddlesticks“. `Champions.Core.canonical_id/1,2`
+  (case-insensitiv gegen Data Dragon + bekannte Abweichungen) für Listen, Anzeigenamen, Icons
+  (`DDragon.champion_icon_url/2`), Pick-/Konter-Vorschläge und Notizen; Lookups ohne Groß-/Kleinschreibung
+  (`Notes.Core.find/3`), Build-Abfragen über alle Schreibweisen (`Champions.spellings/1`). Gespeicherte Daten
+  bleiben unverändert. „MonkeyKing“ ist auch in Data Dragon die ID (Anzeige „Wukong“).
+- Kern-Build-Icons (Matchup-Karte, Spickzettel im Live-Spiel) mit deutschem Item-Namen als `title`/`alt`.
+- [ ] Item-Icons ohne Namen noch in Profil-Spieleliste, Spielauswertung (Build vs. Meta) und Item-Vergleich live.
 - Lernkurve (`Insights.LearningCurve`, Reiter „Champions“, `LearningCurveComponents`): Spiele je Champion über die
   ganze Historie chronologisch nummeriert (ab dem ersten gespeicherten Spiel), Filter wählen nur aus, welche Spiele
   eingehen. Stufen 1–3/4–6/7–10/11–20/21–35/36–50/51+, gleitende Winrate über 5 Spiele, Gesamtschnitt = Winrate der
