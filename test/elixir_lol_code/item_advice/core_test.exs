@@ -537,6 +537,28 @@ defmodule ElixirLolCode.ItemAdvice.CoreTest do
       assert advice.next_tier == nil
     end
 
+    test "one buy-now decision with the standard follow-up in the plan", ctx do
+      {:ok, snapshot} = LiveCore.snapshot(LiveClientFake.fixture())
+      builds = for n <- 1..3, do: build(n, [@ludens, @shadowflame, @rabadon, @zhonya], true)
+
+      {:ok, advice} = Core.advise(Map.merge(ctx, %{snapshot: snapshot, builds: builds}))
+
+      assert %{key: @rabadon} = advice.next_item
+      assert %{key: @zhonya} = advice.follow_up
+
+      assert %{item_id: @rabadon, source: :standard, mode: :standard} = advice.decision
+
+      assert "Rabadons Todeshaube (dein Standard, 100 % in 3 Spielen)" <> _ =
+               advice.decision.reason
+
+      assert hd(advice.decision.plan).item_id == @rabadon
+      assert length(advice.decision.plan) in 2..3
+      assert advice.decision.cost == 2400
+
+      assert advice.decision.purchase_line ==
+               "Du hast 1.300 Gold – kauf jetzt Explosionszauberstab für 850 Gold."
+    end
+
     test "owned_components/3 credits components like purchase_plan/4", %{items: items} do
       assert [%Purchase{item_id: @rod, name: "Unnötig großer Stab"}] =
                Core.owned_components(@rabadon, [@ludens, @rod], items)

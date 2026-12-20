@@ -54,9 +54,15 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
   - `next_reasons`: Begründung für `next_item` (deutsche Sätze, wichtigster zuerst; siehe
     `ItemAdvice.Core`, Abschnitt „Begründung“), `next_tier`: `:standard` (bewährter Kauf:
     eigene Winrate oder Meta mit genug Spielen), `:tentative` (wenige Daten) oder `nil`
+  - `follow_up`: Standard-Item NACH `next_item` (gleiche Auswertung mit `next_item` als
+    zusätzlichem eigenen Item) oder `nil` – für den Plan
+  - `decision`: die eine Kaufentscheidung „Kauf jetzt“ (`ItemAdvice.BuyNow`, siehe
+    `ItemAdvice.Decision`) oder `nil`; `situational` trägt dann die gedeckelten Stufen
   """
   defstruct [
     :champion_id,
+    :follow_up,
+    :decision,
     :champion_name,
     :next_item,
     :target_cost,
@@ -87,6 +93,8 @@ defmodule ElixirLolCode.ItemAdvice.Advice do
           meta_source: ElixirLolCode.Meta.Source.t() | nil,
           next_reasons: [String.t()],
           next_tier: :standard | :tentative | nil,
+          follow_up: ElixirLolCode.Insights.Row.t() | nil,
+          decision: ElixirLolCode.ItemAdvice.BuyNow.t() | nil,
           owned_finished: [pos_integer()],
           alternatives: [ElixirLolCode.Insights.Row.t()],
           champion_games: non_neg_integer(),
@@ -212,4 +220,79 @@ defmodule ElixirLolCode.ItemAdvice.Recommendation do
         }
 
   @type tier :: :strong | :recommended | :optional
+end
+
+defmodule ElixirLolCode.ItemAdvice.PlanStep do
+  @moduledoc """
+  Ein Schritt im Kaufplan „Plan: A → B → C“ (`ItemAdvice.BuyNow.plan`).
+  `source`: `:standard` (eigener bzw. Meta-Kaufpfad) oder `:situational` (gegen dieses Gegnerteam).
+  """
+  @enforce_keys [:item_id, :source]
+  defstruct [:item_id, :name, :source]
+
+  @type t :: %__MODULE__{
+          item_id: pos_integer(),
+          name: String.t() | nil,
+          source: :standard | :situational
+        }
+end
+
+defmodule ElixirLolCode.ItemAdvice.BuyNow do
+  @moduledoc """
+  Die EINE Kaufentscheidung „Kauf jetzt“ (`ItemAdvice.Decision.decide/3`).
+
+  - `item_id`, `name`: das Item, das jetzt gebaut wird
+  - `source`: `:standard` (Kaufpfad) oder `:situational` (Antwort auf das Gegnerteam)
+  - `mode`: warum gerade dieses Item –
+    `:standard` (Normalfall, Standard gewinnt),
+    `:acute` (akute Lage: situatives Item rückt vor),
+    `:thin` (Standard zu unsicher: `:tentative` mit sehr wenigen Spielen),
+    `:no_standard` (kein Kaufpfad-Item vorhanden)
+  - `tier`: Stufe fürs Badge (`:standard`/`:tentative` bzw. `:strong`/`:recommended`/`:optional`)
+  - `reason`: genau ein Begründungssatz (deutsch)
+  - `situation`: Fakten der akuten Lage („Warwick hat 7 Kills“, „du bist 4× gestorben“), sonst `[]`
+  - `instead_of`: verdrängtes Standard-Item (`%{item_id, name}`) oder `nil`
+  - `then`: was danach kommt (`PlanStep`) oder `nil`
+  - `plan`: die nächsten 2–3 Käufe (`PlanStep`), erster = dieses Item
+  - `gold`, `cost` (Restpreis mit eigenen Komponenten, `nil` = unbekannt), `complete_now?`,
+    `parts` (jetzt bezahlbare Teile, größtes zuerst), `purchase_line` (Teilkauf-Satz)
+  """
+  @enforce_keys [:item_id, :source, :mode]
+  defstruct [
+    :item_id,
+    :name,
+    :source,
+    :mode,
+    :tier,
+    :reason,
+    :instead_of,
+    :then,
+    :cost,
+    :purchase_line,
+    situation: [],
+    plan: [],
+    gold: 0,
+    complete_now?: false,
+    parts: []
+  ]
+
+  @type mode :: :standard | :acute | :thin | :no_standard
+
+  @type t :: %__MODULE__{
+          item_id: pos_integer(),
+          name: String.t() | nil,
+          source: :standard | :situational,
+          mode: mode(),
+          tier: atom() | nil,
+          reason: String.t() | nil,
+          situation: [String.t()],
+          instead_of: %{item_id: pos_integer(), name: String.t() | nil} | nil,
+          then: ElixirLolCode.ItemAdvice.PlanStep.t() | nil,
+          plan: [ElixirLolCode.ItemAdvice.PlanStep.t()],
+          gold: non_neg_integer(),
+          cost: non_neg_integer() | nil,
+          complete_now?: boolean(),
+          parts: [ElixirLolCode.ItemAdvice.Purchase.t()],
+          purchase_line: String.t() | nil
+        }
 end
