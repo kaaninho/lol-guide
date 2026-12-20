@@ -367,6 +367,108 @@ defmodule ElixirLolCodeWeb.ChampSelectLiveTest do
              )
     end
 
+    test "blind pick: prediction and safest picks until the lane opponent is locked",
+         %{conn: conn} do
+      track_me()
+
+      # Gegner haben noch nichts gepickt; ich hovere Ahri.
+      no_enemies =
+        ChampSelectFake.fixture()
+        |> Map.update!("theirTeam", fn team -> Enum.map(team, &%{&1 | "championId" => 0}) end)
+        |> Map.update!("actions", fn actions ->
+          for group <- actions do
+            Enum.map(group, fn action ->
+              if action["type"] == "pick" and action["isAllyAction"] == false,
+                do: %{action | "championId" => 0, "completed" => false},
+                else: action
+            end)
+          end
+        end)
+
+      ChampSelectFake.put_response({:ok, no_enemies})
+      {:ok, view, _html} = live(conn, @page)
+      settle(view)
+
+      # Meta-Pickrate Mid: nur Zed; eigene Begegnungen Zed 4, Wukong 3:
+      # Zed = (4 + 20) / 27 = 89 %, Wukong = 3 / 27 = 11 %
+      assert has_element?(view, "#champ-select-blind", "Blind-Pick")
+
+      assert has_element?(
+               view,
+               "#blind-prediction-text",
+               "Wahrscheinlich gegen dich: Zed 89 %, Wukong 11 %"
+             )
+
+      assert has_element?(view, ~s|#blind-prediction li[data-champion="Zed"] img[alt="Zed"]|)
+      assert has_element?(view, ~s|#blind-prediction li[data-champion="MonkeyKing"]|, "11 %")
+
+      # Hover Ahri: schlimmster wahrscheinlicher Gegner (gemischt mit 50 % ohne Meta-Duell).
+      assert has_element?(
+               view,
+               ~s|#blind-focus[data-champion="Ahri"]|,
+               "Mit Ahri: schlimmster wahrscheinlicher Gegner Wukong"
+             )
+
+      # Lux: Meta 55 % gegen Zed → sicherster Blind-Pick.
+      assert has_element?(view, ~s|#blind-picks li:first-child[data-champion="Lux"]|)
+
+      assert has_element?(
+               view,
+               ~s|#blind-picks li[data-champion="Lux"]|,
+               "Lux: Ø 54 % gegen die 2 häufigsten Mid-Gegner, schlechtestes Duell 50 % (gegen Wukong)"
+             )
+
+      assert has_element?(view, ~s|#blind-picks li[data-champion="Ahri"] .blind-risk|, "Streuung")
+      # Die bisherige Pool-Liste bleibt darunter.
+      assert has_element?(view, "#champ-select-picks", "Picks aus deinem Pool")
+
+      # Gegner lockt Zed → Matchup-Ranking statt Blind-Pick.
+      ChampSelectFake.put_response({:ok, ChampSelectFake.fixture()})
+      send(view.pid, :champ_select_poll)
+      settle(view)
+
+      refute has_element?(view, "#champ-select-blind")
+      assert has_element?(view, "#champ-select-picks", "Picks gegen Zed")
+    end
+
+    test "blind pick: banned and picked champions leave the prediction", %{conn: conn} do
+      track_me()
+
+      # Zed gebannt (statt Garen), Gegner-Picks offen → nur Wukong bleibt.
+      raw =
+        ChampSelectFake.fixture()
+        |> Map.put("bans", %{"myTeamBans" => [238, 412], "theirTeamBans" => [136]})
+        |> Map.update!("theirTeam", fn team -> Enum.map(team, &%{&1 | "championId" => 0}) end)
+        |> Map.update!("actions", fn actions ->
+          for group <- actions do
+            Enum.map(group, fn action ->
+              cond do
+                action["type"] == "ban" and action["championId"] == 86 ->
+                  %{action | "championId" => 238}
+
+                action["type"] == "pick" and action["isAllyAction"] == false ->
+                  %{action | "championId" => 0, "completed" => false}
+
+                true ->
+                  action
+              end
+            end)
+          end
+        end)
+
+      ChampSelectFake.put_response({:ok, raw})
+      {:ok, view, _html} = live(conn, @page)
+      settle(view)
+
+      assert has_element?(
+               view,
+               "#blind-prediction-text",
+               "Wahrscheinlich gegen dich: Wukong 100 %"
+             )
+
+      refute has_element?(view, ~s|#blind-prediction li[data-champion="Zed"]|)
+    end
+
     test "idle states", %{conn: conn} do
       track_me()
 

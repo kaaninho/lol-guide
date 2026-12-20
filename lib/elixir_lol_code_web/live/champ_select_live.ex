@@ -10,13 +10,16 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
   Eigene Notizen (`MatchupNotesComponent`) zum gewählten/gehoverten Champion und – sobald
   bekannt – zum Lane-Gegner. Pick-Vorschläge gegen den Lane-Gegner klappen per Klick die
   Matchup-Karte des Pick-Helfers auf (`PickCardComponent`); darunter „Starke Konter (nicht
-  in deinem Pool)“ gegen den Lane-Gegner, ebenfalls mit Matchup-Karte.
+  in deinem Pool)“ gegen den Lane-Gegner, ebenfalls mit Matchup-Karte. Solange der Lane-Gegner
+  unbekannt ist, zeigt der Abschnitt „Blind-Pick“ die Gegner-Vorhersage, die Bewertung des
+  eigenen Hovers und die sichersten Blind-Picks (`BlindPickComponents`).
   """
   use ElixirLolCodeWeb, :live_view
 
   alias ElixirLolCode.ChampSelect
 
   alias ElixirLolCodeWeb.{
+    BlindPickComponents,
     ChampSelectComponents,
     ChampSelectState,
     DDragon,
@@ -116,6 +119,21 @@ defmodule ElixirLolCodeWeb.ChampSelectLive do
         <p :if={!@champ_advice} id="champ-select-loading" class="text-sm text-slate-400">
           Vorschläge werden berechnet …
         </p>
+
+        <section
+          :if={@champ_advice && @champ_advice.blind}
+          id="champ-select-blind"
+          class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4"
+        >
+          <h2 class="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">
+            Blind-Pick – Lane-Gegner noch unbekannt
+          </h2>
+          <BlindPickComponents.panel
+            result={@champ_advice.blind}
+            names={@champ_advice.names}
+            version={@version}
+          />
+        </section>
 
         <div :if={@champ_advice} class="grid gap-4 lg:grid-cols-2">
           <section

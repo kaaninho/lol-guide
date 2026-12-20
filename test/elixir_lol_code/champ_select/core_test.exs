@@ -193,6 +193,23 @@ defmodule ElixirLolCode.ChampSelect.CoreTest do
     end
   end
 
+  describe "taken/1" do
+    test "bans, enemy picks and ally picks; own champion only once locked, no hovers" do
+      session = %Session{
+        bans: ["Garen"],
+        enemies: [%{champion: "Zed", role: nil}],
+        allies: [
+          %{champion: "LeeSin", intent: nil, role: "JUNGLE"},
+          %{champion: nil, intent: "Chogath", role: "TOP"}
+        ],
+        my_champion: "Ahri"
+      }
+
+      assert Core.taken(session) == ~w(Garen Zed LeeSin)
+      assert Core.taken(%{session | locked?: true}) == ~w(Garen Zed LeeSin Ahri)
+    end
+  end
+
   describe "role/2 and main_role/1" do
     test "assigned position wins, otherwise the most played role" do
       games = games("Ahri", 3, 1, team_position: "TOP") ++ games("Zed", 1, 1)

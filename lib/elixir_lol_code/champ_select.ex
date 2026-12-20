@@ -12,7 +12,7 @@ defmodule ElixirLolCode.ChampSelect do
   Namen von Mit- und Gegenspielern werden weder gelesen noch angezeigt – nur Champions.
   """
 
-  alias ElixirLolCode.{Champions, Meta, MetaBoard, PostGame, StaticData}
+  alias ElixirLolCode.{Champions, Meta, MetaBoard, PickHelper, PostGame, StaticData}
   alias ElixirLolCode.ChampSelect.{Advice, Core, Draft, Session}
   alias ElixirLolCode.Matches.TrackedPlayer
   alias ElixirLolCode.Ports.{ChampSelectClient, MatchStore}
@@ -113,9 +113,24 @@ defmodule ElixirLolCode.ChampSelect do
       picks: Core.picks(input),
       bans: Core.bans(input),
       counters: Core.counters(input),
-      names: names
+      names: names,
+      blind: blind(opponent, input)
     }
   end
+
+  # Blind-Pick (`PickHelper.blind/2`), solange der Lane-Gegner unbekannt ist.
+  defp blind(nil, %{role: role, session: session} = input) when is_binary(role) do
+    PickHelper.blind(input.games,
+      role: role,
+      pick_rates: input.pick_rates,
+      excluded: Core.taken(session),
+      unavailable: MapSet.to_list(Core.unavailable(session)),
+      focus: session.my_champion,
+      names: input.names
+    )
+  end
+
+  defp blind(_opponent, _input), do: nil
 
   # Meta-Pickraten (Silber/Gold) aller Champions in der Rolle, auch mit wenigen Spielen.
   defp pick_rates(nil), do: %{}
