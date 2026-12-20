@@ -143,9 +143,10 @@ defmodule ElixirLolCodeWeb.PickCardComponent do
         <h4 class="mb-1 font-semibold uppercase tracking-wide text-slate-500">Kern-Build</h4>
         <div class="flex items-center gap-2">
           <img
-            :for={item <- @card.build.items}
+            :for={{item, item_name} <- Enum.zip(@card.build.items, item_names(@card.build))}
             src={DDragon.item_icon_url(@version, item)}
-            alt={"Item #{item}"}
+            alt={item_name}
+            title={item_name}
             data-item={item}
             class="h-8 w-8 rounded bg-slate-800"
           />
@@ -263,4 +264,7 @@ defmodule ElixirLolCodeWeb.PickCardComponent do
   defp date(_at), do: ""
 
   defp name(names, id), do: Map.get(names, id, id)
+
+  defp item_names(build),
+    do: Map.get(build, :item_names) || Enum.map(build.items, &"Item #{&1}")
 end

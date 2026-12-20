@@ -221,9 +221,10 @@ defmodule ElixirLolCodeWeb.LiveCompanionComponents do
     <div :if={@build.core} class="mt-2">
       <div class="flex gap-1">
         <img
-          :for={id <- @build.core.key}
+          :for={{id, item_name} <- Enum.zip(@build.core.key, @build.core.names)}
           src={DDragon.item_icon_url(@version, id)}
-          alt={"Item #{id}"}
+          alt={item_name}
+          title={item_name}
           class="h-8 w-8 rounded bg-slate-800"
         />
       </div>
