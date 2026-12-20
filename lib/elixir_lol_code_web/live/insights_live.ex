@@ -472,6 +472,13 @@ defmodule ElixirLolCodeWeb.InsightsLive do
           />
         </.async_result>
       </.section_card>
+
+      <.live_component
+        module={ElixirLolCodeWeb.PickFeedbackComponent}
+        id="pick-feedback"
+        puuid={@data.player.puuid}
+        class="lg:col-span-3"
+      />
     </div>
 
     <.summary_tiles summary={@summary} path_fun={@path_fun} />

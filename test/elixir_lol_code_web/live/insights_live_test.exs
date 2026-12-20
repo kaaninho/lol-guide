@@ -85,6 +85,43 @@ defmodule ElixirLolCodeWeb.InsightsLiveTest do
       assert has_element?(view, "#pick-form option[value=Akali]")
     end
 
+    test "overview: how good is the picker (pick feedback)", %{conn: conn} do
+      alias ElixirLolCode.Adapters.PickSnapshotStoreMemory
+      alias ElixirLolCode.PickFeedback.Snapshot
+
+      PickSnapshotStoreMemory.reset()
+      {:ok, view, _html} = live(conn, @path)
+      render_async(view, 2_000)
+      render_async(view, 2_000)
+      assert has_element?(view, "#pick-feedback", "Wie gut ist der Picker?")
+      assert has_element?(view, "#pick-feedback-empty", "Noch keine Mitschriften")
+
+      # Mitschrift 3 Minuten vor Spiel 1 (Ahri, gewonnen)
+      {:ok, _} =
+        PickSnapshotStoreMemory.put_snapshot(%Snapshot{
+          puuid: "PUUID-ME",
+          champion: "Ahri",
+          locked_at: ~U[2026-11-02 18:57:00.000000Z],
+          opponent: "Zed",
+          suggestions: [%{champion: "Ahri", score: 54.0, kind: :pool}],
+          rank: 1,
+          score: 54.0,
+          kind: :pool
+        })
+
+      {:ok, view, _html} = live(conn, @path)
+      render_async(view, 2_000)
+      render_async(view, 2_000)
+
+      refute has_element?(view, "#pick-feedback-empty")
+      assert has_element?(view, "#pick-feedback-summary", "Noch zu wenige Spiele (1/20)")
+      assert has_element?(view, "#pick-feedback-top1", "noch zu wenige Spiele (1/20)")
+      assert has_element?(view, "#pick-feedback-own", "noch zu wenige Spiele (0/20)")
+      assert has_element?(view, "#pick-feedback-bucket-good", "54,0 %")
+      assert has_element?(view, "#pick-feedback", "1 davon einem Solo/Duo-Spiel")
+      PickSnapshotStoreMemory.reset()
+    end
+
     test "each tab renders its sections, unknown tabs fall back to the overview", %{conn: conn} do
       for {tab, ids} <- [
             {"matchups", ~w(matchups)},
