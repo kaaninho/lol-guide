@@ -222,6 +222,20 @@ defmodule ElixirLolCode.ChampSelect.Core do
     |> MapSet.new(&normalize/1)
   end
 
+  @doc """
+  Champions, die kein Gegner mehr picken kann (für die Gegner-Vorhersage des Blind-Picks):
+  gebannte, gepickte Gegner, Champions der Mitspieler (ohne bloße Hover) und der eigene,
+  sobald er gelockt ist.
+  """
+  @spec taken(Session.t()) :: [String.t()]
+  def taken(%Session{} = s) do
+    mine = if s.locked?, do: [s.my_champion], else: []
+
+    (s.bans ++ Enum.map(s.enemies, & &1.champion) ++ Enum.map(s.allies, & &1.champion) ++ mine)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+  end
+
   # ---------------------------------------------------------------------------
   # Rolle, Lane-Gegner
   # ---------------------------------------------------------------------------

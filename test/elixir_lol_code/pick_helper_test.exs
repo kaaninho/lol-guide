@@ -16,7 +16,7 @@ defmodule ElixirLolCode.PickHelperTest do
   alias ElixirLolCode.Deaths.GameDeaths
   alias ElixirLolCode.{Meta, PickHelper}
   alias ElixirLolCode.Notes.Note
-  alias ElixirLolCode.PickHelper.{MatchupCard, Result}
+  alias ElixirLolCode.PickHelper.{Blind, MatchupCard, Result}
 
   setup do
     MatchStoreMemory.reset()
@@ -145,5 +145,51 @@ defmodule ElixirLolCode.PickHelperTest do
              PickHelper.matchup_card("me", "Ahri", "Zed", "MIDDLE", kind: :counter)
 
     assert counter =~ "Meta-Konter: 52 % aus 380 Spielen gegen Zed"
+  end
+
+  describe "blind/2" do
+    test "predicts opponents from meta pick rates and own encounters, ranks the pool" do
+      MatchStoreMemory.put_games(
+        for(i <- 1..4, do: game(champion_name: "Lux", win: i <= 2, opponent_champion_name: "Zed")) ++
+          for(i <- 1..4, do: game(champion_name: "Malzahar", win: i <= 2))
+      )
+
+      games = ElixirLolCode.Ports.MatchStore.impl().player_games("me", queue_id: 420)
+
+      fill_summary(10)
+
+      ingest_rows([
+        champion_stat("Ahri", "MIDDLE", 300, 150),
+        champion_stat("Zed", "MIDDLE", 100, 50),
+        champion_stat("Garen", "TOP", 500, 250),
+        matchup_stat("Lux", "MIDDLE", "Ahri", 100, 60),
+        matchup_stat("Lux", "MIDDLE", "Zed", 100, 40),
+        matchup_stat("Malzahar", "MIDDLE", "Ahri", 100, 51),
+        matchup_stat("Malzahar", "MIDDLE", "Zed", 100, 50)
+      ])
+
+      result = PickHelper.blind(games, role: "", focus: "Lux")
+
+      # Hauptrolle Mid; Meta Ahri 75 % / Zed 25 %, eigene 4 Spiele gegen Zed:
+      # Ahri = 15 / 24 = 62,5 %, Zed = (4 + 5) / 24 = 37,5 %
+      assert %Blind.Result{role: "MIDDLE", role_source: :main_role, meta?: true} = result
+
+      assert Enum.map(result.opponents, &{&1.champion, &1.probability}) ==
+               [{"Ahri", 62.5}, {"Zed", 37.5}]
+
+      assert result.prediction == "Wahrscheinlich gegen dich: Ahri 63 %, Zed 38 %"
+      assert Enum.map(result.picks, & &1.champion) == ["Malzahar", "Lux"]
+      assert result.focus_text =~ "Mit Lux: schlimmster wahrscheinlicher Gegner Zed"
+
+      # Gebannt: Ahri fällt aus der Vorhersage, Zed bleibt allein.
+      banned = PickHelper.blind(games, role: "MIDDLE", excluded: ["Ahri"], unavailable: ["Lux"])
+      assert Enum.map(banned.opponents, &{&1.champion, &1.probability}) == [{"Zed", 100.0}]
+      assert banned.role_source == :chosen
+      assert Enum.map(banned.picks, & &1.champion) == ["Malzahar"]
+    end
+
+    test "without games there is no role and no advice" do
+      assert %Blind.Result{role: nil, picks: [], opponents: []} = PickHelper.blind([], role: "")
+    end
   end
 end

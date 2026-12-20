@@ -12,7 +12,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   import ElixirLolCodeWeb.LearningCurveComponents, only: [learning_curve: 1]
 
   alias ElixirLolCode.{Champions, Deaths, Insights, Notes, PickHelper}
-  alias ElixirLolCodeWeb.{DDragon, DeathsComponents, SummonerPath}
+  alias ElixirLolCodeWeb.{BlindPickComponents, DDragon, DeathsComponents, SummonerPath}
   alias Phoenix.LiveView.AsyncResult
 
   @tab_values Enum.map(tabs(), &elem(&1, 0))
@@ -48,6 +48,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
      |> assign(:enemy, "")
      |> assign(:role, "")
      |> assign(:suggestions, AsyncResult.ok(nil))
+     |> assign(:blind, AsyncResult.ok(nil))
      |> assign(:version, DDragon.default_version())
      |> assign(:insights, AsyncResult.loading())
      |> assign(:deaths, AsyncResult.loading())
@@ -114,6 +115,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
      |> assign(:games, games)
      |> assign(:insights, AsyncResult.ok(socket.assigns.insights, meta))
      |> start_async(:deaths, fn -> Deaths.load(puuid, games) end)
+     |> load_blind()
      |> refresh()}
   end
 
@@ -245,7 +247,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
 
     case {enemy, socket.assigns.games} do
       {"", _} ->
-        {:noreply, assign(socket, :suggestions, AsyncResult.ok(nil))}
+        {:noreply, socket |> assign(:suggestions, AsyncResult.ok(nil)) |> load_blind()}
 
       {_, games} when is_list(games) ->
         {:noreply,
@@ -257,6 +259,13 @@ defmodule ElixirLolCodeWeb.InsightsLive do
         {:noreply, socket}
     end
   end
+
+  # Sicherste Blind-Picks (ohne gewählten Gegner) für die gewählte Rolle, sonst die Hauptrolle.
+  defp load_blind(%{assigns: %{games: games, role: role}} = socket) when is_list(games),
+    do:
+      assign_async(socket, :blind, fn -> {:ok, %{blind: PickHelper.blind(games, role: role)}} end)
+
+  defp load_blind(socket), do: socket
 
   # Gegner-Auswahl: alle bekannten Champions (Meta-Konter auch gegen nie getroffene Gegner),
   # dazu die Lane-Gegner aus den eigenen Spielen.
@@ -345,6 +354,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
               enemy={@enemy}
               role={@role}
               suggestions={@suggestions}
+              blind={@blind}
               version={@version}
               deaths={@deaths}
               death_analysis={@death_analysis}
@@ -414,6 +424,13 @@ defmodule ElixirLolCodeWeb.InsightsLive do
                 games_path: @games_path
               }
             }
+          />
+        </.async_result>
+        <.async_result :let={blind} :if={@enemy == ""} assign={@blind}>
+          <BlindPickComponents.safe_picks
+            result={blind}
+            names={@data.champion_names}
+            version={@version}
           />
         </.async_result>
       </.section_card>

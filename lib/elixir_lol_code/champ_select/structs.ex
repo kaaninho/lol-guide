@@ -123,12 +123,15 @@ defmodule ElixirLolCode.ChampSelect.Advice do
   - `counters`: starke Meta-Konter gegen den Lane-Gegner, die nicht in deinem Pool sind
     (`PickHelper.Counter`, Begründung inkl. Draft-Lage), beste zuerst; `[]` ohne Lane-Gegner
   - `names`: `%{id => Anzeigename}` für die Anzeige
+  - `blind`: Blind-Pick-Hilfe (`PickHelper.Blind.Result`: Gegner-Vorhersage, sicherste
+    Picks, Bewertung des eigenen Hovers), solange kein Lane-Gegner bekannt ist; sonst `nil`
   """
   defstruct [
     :role,
     :role_source,
     :opponent,
     :opponent_basis,
+    :blind,
     picks: [],
     bans: [],
     counters: [],
@@ -143,6 +146,7 @@ defmodule ElixirLolCode.ChampSelect.Advice do
           picks: [ElixirLolCode.ChampSelect.Suggestion.t()],
           bans: [ElixirLolCode.ChampSelect.Suggestion.t()],
           counters: [ElixirLolCode.PickHelper.Counter.t()],
-          names: %{optional(String.t()) => String.t()}
+          names: %{optional(String.t()) => String.t()},
+          blind: ElixirLolCode.PickHelper.Blind.Result.t() | nil
         }
 end
