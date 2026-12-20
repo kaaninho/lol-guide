@@ -55,4 +55,38 @@ defmodule ElixirLolCode.Champions.CoreTest do
     assert Core.select_options(@names, ["MonkeyKing", "Chogath", "Ahri"]) ==
              [{"Ahri", "Ahri"}, {"Cho'Gath", "Chogath"}, {"Wukong", "MonkeyKing"}]
   end
+
+  describe "canonical ids (Riot spelling vs. Data Dragon)" do
+    @fiddle Map.put(@names, "Fiddlesticks", "Fiddlesticks")
+
+    test "canonical_id/2 matches Data Dragon ids ignoring case" do
+      assert Core.canonical_id(@fiddle, "FiddleSticks") == "Fiddlesticks"
+      assert Core.canonical_id(@fiddle, "Fiddlesticks") == "Fiddlesticks"
+      assert Core.canonical_id(@fiddle, "monkeyking") == "MonkeyKing"
+      assert Core.canonical_id(@fiddle, "MonkeyKing") == "MonkeyKing"
+      assert Core.canonical_id(@fiddle, "Unknown") == "Unknown"
+      assert Core.canonical_id(@fiddle, nil) == nil
+      assert Core.canonical_id(%{}, "FiddleSticks") == "Fiddlesticks"
+    end
+
+    test "canonical_id/1, spellings/1 and same?/2 work without names" do
+      assert Core.canonical_id("FiddleSticks") == "Fiddlesticks"
+      assert Core.canonical_id("MonkeyKing") == "MonkeyKing"
+      assert Core.canonical_id(nil) == nil
+      assert Core.spellings("FiddleSticks") == ["Fiddlesticks", "FiddleSticks"]
+      assert Core.spellings("MonkeyKing") == ["MonkeyKing"]
+      assert Core.same?("FiddleSticks", "Fiddlesticks")
+      refute Core.same?("Fiddlesticks", nil)
+      refute Core.same?(nil, nil)
+    end
+
+    test "display_name/2 and select_options/2 treat both spellings as one champion" do
+      assert Core.display_name(@fiddle, "FiddleSticks") == "Fiddlesticks"
+      assert Core.display_name(%{}, "FiddleSticks") == "Fiddlesticks"
+      assert Core.display_name(@fiddle, "MonkeyKing") == "Wukong"
+
+      assert Core.select_options(@fiddle, ["Fiddlesticks", "FiddleSticks", "MonkeyKing"]) ==
+               [{"Fiddlesticks", "Fiddlesticks"}, {"Wukong", "MonkeyKing"}]
+    end
+  end
 end

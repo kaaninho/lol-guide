@@ -189,6 +189,17 @@ defmodule ElixirLolCode.PickHelper.CoreTest do
       assert darius.score == 54.7
     end
 
+    test "Riot spellings become Data Dragon ids (icons, names, lookups)" do
+      meta = [view("FiddleSticks", "Yasuo", 300, 180)]
+      names = %{"Fiddlesticks" => "Fiddlesticks", "Yasuo" => "Yasuo"}
+
+      assert [%Counter{champion: "Fiddlesticks", own_games: 1}] =
+               Core.counters(games("FiddleSticks", 1, 1), "Yasuo", "TOP", meta, names)
+
+      assert [%Pick{champion: "Fiddlesticks"}] =
+               Core.picks(games("FiddleSticks", 2, 1), "Yasuo", "TOP", [], names)
+    end
+
     test "no meta data → no counters" do
       assert Core.counters(games("Garen", 1, 1), "Yasuo", "TOP", []) == []
     end

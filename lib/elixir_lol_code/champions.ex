@@ -51,6 +51,15 @@ defmodule ElixirLolCode.Champions do
   @doc "`{Anzeigename, ID}`-Paare für Auswahlfelder (siehe `Champions.Core.select_options/2`)."
   defdelegate select_options(names, ids), to: Core
 
+  @doc "Kanonische Champion-ID (siehe `Champions.Core.canonical_id/2`)."
+  defdelegate canonical_id(names, id), to: Core
+
+  @doc "Kanonische Champion-ID ohne Namen (siehe `Champions.Core.canonical_id/1`)."
+  defdelegate canonical_id(id), to: Core
+
+  @doc "Alle bekannten Schreibweisen einer Champion-ID (siehe `Champions.Core.spellings/1`)."
+  defdelegate spellings(id), to: Core
+
   @doc "Champion-ID zu einem numerischen Key (siehe `Champions.Core.id_for_key/2`)."
   defdelegate id_for_key(ids_by_key, key), to: Core
 

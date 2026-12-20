@@ -718,6 +718,10 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
 
   # Icon mit Tooltip (Notiztext) bzw. „+“ → Notizseite mit vorausgewähltem Matchup.
   defp matchup_note_link(%{row: %{key: {champion, opponent}}} = assigns) do
+    # Zeilen tragen die Riot-Schreibweise („FiddleSticks“), Notizen die Data-Dragon-ID.
+    champion = ElixirLolCode.Champions.canonical_id(champion)
+    opponent = ElixirLolCode.Champions.canonical_id(opponent)
+
     assigns =
       assign(assigns,
         text: Map.get(assigns.notes, {champion, opponent}),
