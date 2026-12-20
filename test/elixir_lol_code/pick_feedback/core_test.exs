@@ -5,6 +5,7 @@ defmodule ElixirLolCode.PickFeedback.CoreTest do
 
   alias ElixirLolCode.ChampSelect.{Advice, Session, Suggestion}
   alias ElixirLolCode.PickFeedback.{Core, Pair, Snapshot, Tracker}
+  alias ElixirLolCode.PickHelper.Blind
 
   @lock ~U[2026-12-20 18:00:00.000000Z]
 
@@ -76,6 +77,15 @@ defmodule ElixirLolCode.PickFeedback.CoreTest do
 
       tagged = advice(picks: [Map.put(pick("Lux", 55.0), :kind, :blind)], counters: [])
       assert [%{champion: "Lux", kind: :blind}] = Core.suggestions(tagged)
+    end
+
+    test "blind picks are read from the blind-pick result" do
+      result = %Blind.Result{
+        picks: [%Blind.Pick{champion: "Malphite", expected: 53.0, score: 53.4, safe: 52.0}]
+      }
+
+      advice = advice(picks: [], counters: []) |> Map.put(:blind, result)
+      assert [%{champion: "Malphite", score: 53.4, kind: :blind}] = Core.suggestions(advice)
     end
 
     test "nil advice has none" do

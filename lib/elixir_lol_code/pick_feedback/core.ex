@@ -141,7 +141,7 @@ defmodule ElixirLolCode.PickFeedback.Core do
   def suggestions(advice) do
     picks = for s <- Map.get(advice, :picks, []), do: entry(s, kind(s, :pool))
     counters = for s <- Map.get(advice, :counters, []), do: entry(s, :counter)
-    blind = for s <- Map.get(advice, :blind, []) || [], do: entry(s, :blind)
+    blind = for s <- blind_picks(Map.get(advice, :blind)), do: entry(s, :blind)
 
     (picks ++ counters ++ blind)
     |> Enum.filter(&(is_binary(&1.champion) and is_number(&1.score)))
@@ -149,6 +149,11 @@ defmodule ElixirLolCode.PickFeedback.Core do
     |> Enum.uniq_by(&normalize(&1.champion))
     |> Enum.take(@top)
   end
+
+  # `advice.blind` ist ein `PickHelper.Blind.Result` (Kandidaten in `picks`) oder `nil`.
+  defp blind_picks(%{picks: picks}) when is_list(picks), do: picks
+  defp blind_picks(picks) when is_list(picks), do: picks
+  defp blind_picks(_), do: []
 
   defp entry(suggestion, kind),
     do: %{champion: suggestion.champion, score: round1(suggestion.score), kind: kind}
