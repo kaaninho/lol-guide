@@ -27,7 +27,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Letztes Spiel – Auswertung (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler, Patch-Änderungen; ohne getrackten Spieler Leerseite mit Suche |
 | Spielauswertung | `…/games/:match_id` | Ein gespeichertes Solo/Duo-Spiel: Werte bei 10/15 Min. vs. Meta-Matchup bzw. eigene Historie (mit Herkunft), KDA, Tode vor Min. 15, Build vs. Meta, 1–3 Hinweise; Link „Auswertung“ in der Spieleliste des Profils |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
-| Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer mit Pool-Score eigene+Meta und Meta-Kontern, je mit Begründung und aufklappbarer Matchup-Karte, ohne Gegner „Sicherste Blind-Picks“, Kurzfazit-Kacheln), Matchups, Champions, Lane, Tode, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
+| Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer mit Pool-Score eigene+Meta und Meta-Kontern, je mit Begründung und aufklappbarer Matchup-Karte, ohne Gegner „Sicherste Blind-Picks“, Kurzfazit-Kacheln), Matchups, Champions, Pool (Pool-Planer), Lane, Tode, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
 | Ziele | `…/goals` | Trainingsziele (CS @10, CS/Min, Tode, Kontrollwards, Vision/Min, Goldvorsprung @15, Kill-Beteiligung, kein Tod vor Min. X), optional je Champion/Rolle; je Ziel ✓/✗-Leiste der letzten 20 Spiele, Quote 10/20, Serie/beste Serie, Trend, Verlauf; anlegen/bearbeiten/archivieren, „rückwirkend“ = Ausgangswert aus den 20 Spielen davor. Dazu „Deine Ziele“ in der Spielauswertung und Kachel „Ziele“ auf der Übersicht |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
@@ -153,6 +153,28 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   Spiel 1–5 vs. ab Spiel 11 (je ≥ 10 Spiele, ±5 Punkte). Kurzfazit-Kachel „Lernkurve“ im Überblick.
 - [ ] Lernkurve: „neue Champions“ zählen ab dem ersten gespeicherten Spiel – bei kurzer Historie sind alte
   Champions scheinbar neu.
+
+**Pool-Planer (`PoolPlanner`, `PoolPlanner.Core`, Reiter „Pool“ der Erkenntnisse, `PoolPlannerComponents`)**
+- Welche 2–3 Champions decken zusammen die meisten Gegner der Rolle ab? Rolle = globaler Filter, sonst Hauptrolle;
+  eigene Spiele = alle geladenen (ohne Zeitraum-/Champion-Filter). Rechnet per `start_async` neu, nur wenn sich die
+  Rolle ändert; Kachel „Pool-Planer“ im Überblick (`PoolPlanner.summary/2`: bestes Trio/Duo + Abdeckung, Lücken,
+  „Lerne X: +N %“, „dünne Daten“).
+- Gegner: eigene Lane-Gegner + Meta-Pickraten der Rolle (`MetaBoard.tier_list/1`, auch dünne Zeilen); Häufigkeit
+  `f = (n·100 + 20·Pickrate/2) / (N + 20)` (wie die Bann-Häufigkeit), ohne Meta `n/N`; Top 20, Gewicht = f / Σ f.
+- Feld Champion × Gegner = Score von `PickHelper.Core.pick/1` (Mischung k = 20 + Comfort); Meta-Duelle < 10 Spiele
+  zählen nicht; ohne eigene Spiele und ohne Meta-Duell unbekannt (nie abgedeckt, nicht im Ø). Spiegel-Duell unbekannt.
+- Abdeckung = Σ Gewicht der Gegner mit mind. einem Champion ≥ 50 %; „Ø“ = gewichteter Ø des besten Scores je Gegner
+  (nur bekannte); Lücken = Gegner unter 50 %. Rang: Abdeckung, dann Ø.
+- Kandidaten: Pool = ≥ 3 Spiele in der Rolle (max. 12); neu = Champions aus `Meta.matchups_against/2` der 20 Gegner
+  mit < 3 eigenen Spielen, Top 15 nach Einzel-Abdeckung. Vollständige Suche auf Score-Vektoren: Duos/Trios nur Pool
+  und mit genau einem Neuen (je Top 3). Lern-Vorschlag: beste Kombi der Größe min(3, Pool + 1) mit dem Neuen gegen
+  die beste Pool-Kombi der Größe min(3, Pool), Gewinn > 0, Top 3 („Lerne Malphite: schließt Lücken gegen …“).
+- Hinweise: keine/< 1000 gezählte Meta-Spiele, > 30 % unbekannte Pool-Felder (gewichtet), Pool < 2, < 20 eigene
+  Spiele in der Rolle. Matrix „Wer deckt wen ab“: Pool + Top 5 neue × Gegner, farbig (≥ 55/≥ 50/≥ 45/darunter).
+- Laufzeit Core (synthetisch: 1000 Spiele, 15 eigene Champions, 20 Gegner × 80 Meta-Duelle, 27 Kandidaten):
+  ~ 56 ms Median; dazu 1 Tierliste + 20 `matchups_against`-Abfragen (Meta-Cache 5 Min.).
+- [ ] Schwellen (50 %, k = 20, Top 20/12/15, 1000 Meta-Spiele) geschätzt, nicht an echten Crawler-Daten geprüft.
+- [ ] Gegner nur Lane-Gegner der Rolle; Jungle/Bot-Duo-Logik wie überall nur über `opponent_champion_name`.
 
 **Todes-Analyse (`Deaths`, `Deaths.Core`, `DeathStore`, `DeathsComponents`)**
 - Quelle: gespeicherte Timelines (`MatchStore.raw_timelines/1`, Batches à 25), keine Riot-Anfragen. Abgeleitet wird
