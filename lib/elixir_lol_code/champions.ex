@@ -60,6 +60,12 @@ defmodule ElixirLolCode.Champions do
   @doc "Alle bekannten Schreibweisen einer Champion-ID (siehe `Champions.Core.spellings/1`)."
   defdelegate spellings(id), to: Core
 
+  @doc "Reihenfolge für die Champion-Suche (siehe `Champions.Core.search_ids/2`)."
+  defdelegate search_ids(names, preferred), to: Core
+
+  @doc "Champion-Suche mit Präfix- vor Teiltreffern (siehe `Champions.Core.search/4`)."
+  defdelegate search(names, ids, query, limit), to: Core
+
   @doc "Champion-ID zu einem numerischen Key (siehe `Champions.Core.id_for_key/2`)."
   defdelegate id_for_key(ids_by_key, key), to: Core
 

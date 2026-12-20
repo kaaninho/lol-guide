@@ -130,4 +130,86 @@ defmodule ElixirLolCode.Champions.Core do
     |> Enum.map(&{display_name(names, &1), &1})
     |> Enum.sort_by(&String.downcase(elem(&1, 0)))
   end
+
+  # ---------------------------------------------------------------------------
+  # Suche
+  # ---------------------------------------------------------------------------
+
+  @typedoc "Ein Treffer der Champion-Suche."
+  @type option :: %{id: String.t(), name: String.t()}
+
+  @doc """
+  Reihenfolge für die Champion-Suche: `preferred` (z. B. die häufigsten eigenen Gegner)
+  zuerst, danach alle übrigen Champions aus `names` nach Anzeigename. IDs kanonisch und
+  eindeutig; leere Einträge fallen weg.
+  """
+  @spec search_ids(names(), [String.t() | nil]) :: [String.t()]
+  def search_ids(names, preferred) do
+    rest = names |> Map.keys() |> Enum.sort_by(&String.downcase(display_name(names, &1)))
+
+    (preferred ++ rest)
+    |> Enum.reject(&(&1 in [nil, ""]))
+    |> Enum.map(&canonical_id(names, &1))
+    |> Enum.uniq()
+  end
+
+  @doc """
+  Champion-Suche über `ids` (Reihenfolge = Vorrang, siehe `search_ids/2`), höchstens `limit`
+  Treffer. Leere Suche → die ersten `limit` IDs. Sonst zählen Anzeigename und ID, beide
+  normalisiert (`search_key/1`: ohne Groß-/Kleinschreibung, Akzente, Umlaut-Punkte,
+  Apostrophe, Leer- und Sonderzeichen): erst Präfix-Treffer („khaz“ → Kha'Zix, „nunu“ →
+  Nunu & Willump), dann Wortanfänge („sol“ → Aurelion Sol), dann Teiltreffer („zix“);
+  innerhalb einer Stufe bleibt die Reihenfolge von `ids`.
+  """
+  @spec search(names(), [String.t()], String.t() | nil, pos_integer()) :: [option()]
+  def search(names, ids, query, limit) do
+    key = search_key(query || "")
+
+    options =
+      ids
+      |> Enum.map(&canonical_id(names, &1))
+      |> Enum.uniq()
+      |> Enum.map(&%{id: &1, name: display_name(names, &1)})
+
+    options
+    |> then(fn options -> if key == "", do: options, else: matching(options, key) end)
+    |> Enum.take(limit)
+  end
+
+  defp matching(options, key) do
+    options
+    |> Enum.flat_map(fn option ->
+      case match_rank(option, key) do
+        nil -> []
+        rank -> [{rank, option}]
+      end
+    end)
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.map(&elem(&1, 1))
+  end
+
+  defp match_rank(%{id: id, name: name}, key) do
+    full = [search_key(name), search_key(id)]
+    words = name |> String.split(~r/[\s&.\-\/]+/u, trim: true) |> Enum.map(&search_key/1)
+
+    cond do
+      Enum.any?(full, &String.starts_with?(&1, key)) -> 0
+      Enum.any?(words, &String.starts_with?(&1, key)) -> 1
+      Enum.any?(full, &String.contains?(&1, key)) -> 2
+      true -> nil
+    end
+  end
+
+  @doc """
+  Suchschlüssel: klein, ohne Akzente und Umlaut-Punkte, nur Buchstaben und Ziffern
+  („Kha'Zix“ → „khazix“, „Nunu & Willump“ → „nunuwillump“, „Kai’Sä“ → „kaisa“).
+  """
+  @spec search_key(String.t()) :: String.t()
+  def search_key(text) when is_binary(text) do
+    text
+    |> String.normalize(:nfd)
+    |> String.replace(~r/\p{Mn}/u, "")
+    |> String.downcase()
+    |> String.replace(~r/[^a-z0-9]/, "")
+  end
 end
