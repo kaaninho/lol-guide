@@ -135,6 +135,7 @@ defmodule ElixirLolCode.ChampSelect.Core do
           &(&1["actorCellId"] == cell and &1["type"] == "pick" and &1["completed"] == true)
         ),
       my_action: my_action(actions, cell),
+      my_ban: my_ban(actions, cell, ids),
       allies:
         for member <- my_team, member["cellId"] != cell do
           %{
@@ -158,6 +159,14 @@ defmodule ElixirLolCode.ChampSelect.Core do
           _ -> nil
         end
       end
+    end)
+  end
+
+  defp my_ban(actions, cell, ids) do
+    Enum.find_value(actions, fn action ->
+      if action["actorCellId"] == cell and action["type"] == "ban" and
+           action["completed"] == true,
+         do: champion(ids, action["championId"])
     end)
   end
 

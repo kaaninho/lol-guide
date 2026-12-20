@@ -110,6 +110,13 @@ defmodule ElixirLolCodeWeb.GameReviewLive do
           </h1>
           <PostGameComponents.head review={review} now={@now} large />
           <PostGameComponents.status_note review={review} />
+          <.live_component
+            :if={review.status != :remake}
+            module={ElixirLolCodeWeb.PickFeedbackComponent}
+            id="review-pick-feedback-line"
+            puuid={@player.puuid}
+            match_id={@match_id}
+          />
         </section>
 
         <GoalsComponents.review_section

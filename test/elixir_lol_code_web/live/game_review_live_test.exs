@@ -192,4 +192,86 @@ defmodule ElixirLolCodeWeb.GameReviewLiveTest do
     assert has_element?(view, ~s|#review-goals a[href="/summoners/euw1/Faker%20Fan-EUW/goals"]|)
     refute has_element?(view, "#review-goal-#{other.id}")
   end
+
+  describe "pick feedback line" do
+    alias ElixirLolCode.Adapters.PickSnapshotStoreMemory
+    alias ElixirLolCode.PickFeedback.Snapshot
+
+    setup do
+      PickSnapshotStoreMemory.reset()
+      on_exit(&PickSnapshotStoreMemory.reset/0)
+    end
+
+    defp put_snapshot(attrs) do
+      {:ok, _} =
+        PickSnapshotStoreMemory.put_snapshot(
+          struct!(
+            %Snapshot{
+              puuid: @puuid,
+              champion: "Ahri",
+              opponent: "Zed",
+              suggestions: [
+                %{champion: "Ahri", score: 56.0, kind: :pool},
+                %{champion: "Lux", score: 53.0, kind: :pool}
+              ],
+              rank: 1,
+              score: 56.0,
+              kind: :pool
+            },
+            attrs
+          )
+        )
+    end
+
+    test "followed the picker", %{conn: conn} do
+      game = store_game([])
+      put_snapshot(locked_at: DateTime.add(game.started_at, -180))
+
+      {:ok, view, _html} = live(conn, @path <> "EUW1_REVIEW")
+      render_async(view, 2_000)
+      render_async(view, 2_000)
+
+      assert has_element?(
+               view,
+               ~s|#review-pick-feedback[data-followed="true"]|,
+               "Du bist dem Picker gefolgt (Rang 1, Score 56 %)"
+             )
+    end
+
+    test "own pick outside the suggestions, with the ban", %{conn: conn} do
+      game = store_game([])
+
+      put_snapshot(
+        locked_at: DateTime.add(game.started_at, -180),
+        suggestions: [%{champion: "Lux", score: 53.0, kind: :pool}],
+        rank: nil,
+        score: nil,
+        kind: nil,
+        ban: "Yasuo",
+        ban_suggestions: ["Zed", "Yasuo"],
+        ban_rank: 2
+      )
+
+      {:ok, view, _html} = live(conn, @path <> "EUW1_REVIEW")
+      render_async(view, 2_000)
+      render_async(view, 2_000)
+
+      assert has_element?(
+               view,
+               ~s|#review-pick-feedback[data-followed="false"]|,
+               "Eigener Pick, nicht empfohlen"
+             )
+
+      assert has_element?(view, "#review-pick-feedback-ban", "Bann: Yasuo – empfohlen (Rang 2)")
+    end
+
+    test "no line without a snapshot", %{conn: conn} do
+      store_game([])
+      {:ok, view, _html} = live(conn, @path <> "EUW1_REVIEW")
+      render_async(view, 2_000)
+      render_async(view, 2_000)
+      assert has_element?(view, "#review-rows")
+      refute has_element?(view, "#review-pick-feedback")
+    end
+  end
 end

@@ -67,13 +67,14 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
 | `SettingsStore` (Tabelle `app_settings`, Schlüssel → JSON) | `SettingsStoreEcto` | `SettingsStoreMemory` |
 | `GoalsStore` (Tabelle `goals`) | `GoalsStoreEcto` | `GoalsStoreMemory` |
 | `NotesStore` (Tabelle `matchup_notes`) | `NotesStoreEcto` | `NotesStoreMemory` |
+| `PickSnapshotStore` (Tabelle `pick_snapshots`) | `PickSnapshotStoreEcto` | `PickSnapshotStoreMemory` |
 
-- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `Deaths` (Todes-Analyse, Core `Deaths.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `Goals` (Trainingsziele, Core `Goals.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `Notes` (Matchup-Notizen, Core `Notes.Core`), `PickHelper` (Pick-Helfer, Core `PickHelper.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
+- **Shells:** `Dashboard` (Übersicht, Core `Dashboard.Core`), `Deaths` (Todes-Analyse, Core `Deaths.Core`), `LiveCompanion` (Item-Vergleich, Spickzettel, Core `LiveCompanion.Core`), `Goals` (Trainingsziele, Core `Goals.Core`), `MetaRetention` (Bereinigung alter Meta-Patches, Core `MetaRetention.Core`), `Notes` (Matchup-Notizen, Core `Notes.Core`), `PickFeedback` (Wie gut ist der Picker?, Core `PickFeedback.Core`), `PickHelper` (Pick-Helfer, Core `PickHelper.Core`), `PostGame` (Spielauswertung, Core `PostGame.Core`), `Profiles`, `Sync` (`Sync.Supervisor`, `Worker`, `Runner`, `AutoScheduler`), `Insights`,
   `RankHistory`, `LaneDetails`, `Builds`, `LiveGame` (+ `LiveGame.Opponent`), `LiveClient`, `ItemAdvice`, `EnemyTeam`, `Matchups`, `Meta` (Lesen), `PatchDiff` (Patch-Vergleich, Core `PatchDiff.Core`), `Champions`, `StaticData`; dazu `RateLimiter`
   (GenServer, Core in `RateLimit.Core`/`RateLimit.Budget`).
 - **Contract-Tests** für Store-Ports: `test/support/*_contract.ex` (laufen gegen Ecto- und Memory-Adapter).
 - **Konfig** (`config/config.exs`, Test-Overrides in `config/test.exs`; vieles davon ist zur Laufzeit unter `/settings` überschreibbar): Adapter-Schlüssel `:settings_store`, `:riot_api`,
-  `:riot_api_inner`, `:notes_store`, `:match_store`, `:rank_history_store`, `:lane_store`, `:build_store`, `:game_data`, `:live_client`, `:champ_select_client`
+  `:riot_api_inner`, `:notes_store`, `:pick_snapshot_store`, `:match_store`, `:rank_history_store`, `:lane_store`, `:build_store`, `:game_data`, `:live_client`, `:champ_select_client`
   (+ `ChampSelectHttp, lockfile_path:`); `ElixirLolCode.RateLimiter` (`limits`, `background_share: 0.7`); `:auto_sync_interval_ms` (15 min, Test: `nil`);
   `:ddragon_version` (Fallback); `:riot_api_key` aus `RIOT_API_KEY` (`config/runtime.exs`).
 
@@ -266,6 +267,28 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   (auch außerhalb des Pools). Meta-Abfragen: je wahrscheinlichem Gegner ein `Meta.matchups_against/2` (gecacht).
 - [ ] Gewichte (k = 20, Top 15, 3 %, Strafe 0,4) geschätzt, nicht an Daten geprüft; Pickrate zählt beide Teams und
   Flex-Rollen voll; keine Draft-Zuschläge (`ChampSelect.Draft`) im Blind-Rang; keine Kandidaten außerhalb des Pools.
+**Wie gut ist der Picker? (`PickFeedback`, `PickFeedback.Core`, `PickSnapshotStore`, `PickFeedbackComponent`)**
+- Mitschreiben: `ChampSelectState` (Übersicht und Champion-Auswahl) ruft bei jeder Session/neuen Vorschlägen
+  `PickFeedback.track/4` (Zustand `PickFeedback.Tracker` im Assign `pick_tracker`). Beim eigenen Lock (und sobald
+  Vorschläge angezeigt werden) genau EINE Mitschrift, geschrieben per `Task.start` (die Auswahl wartet nie auf SQLite):
+  Zeit, Rolle, Lane-Gegner, eigener Champion, angezeigte Top 5 (Pool-Picks, Konter, Blind-Picks gemischt nach Score,
+  je `%{champion, score, kind}`), Rang/Score/Art des Gewählten; eigener Bann (`Session.my_ban`, neu) + die Top 3
+  Bann-Vorschläge, die VOR dem Bann zu sehen waren, und dessen Rang. Ohne angezeigte Vorschläge keine Mitschrift.
+  Nur Champions und der eigene Spieler, keine Client-Aktionen, keine Riot-Anfragen.
+- Dieselbe Auswahl: liegt die letzte Mitschrift < 10 Min. zurück (zweite offene Seite, Neuladen, Dodge/Remake mit
+  neuer Auswahl), wird sie ersetzt (`Core.replaces/2`) → eine Zeile je Auswahl.
+- Zuordnung beim Lesen (`Core.match/2`, nicht beim Sync: keine zweite Wahrheit, Regeln ohne Migration änderbar):
+  gleicher Champion (normalisiert), Spielstart 2 Min. vor bis 12 Min. nach dem Lock, nächstes Paar zuerst, jedes Spiel/
+  jede Mitschrift einmal. Remakes werden zugeordnet, aber nicht gewertet.
+- Auswertung (`Core.evaluate/2`): Top-1 gefolgt / Top-3 gefolgt / eigener Pick außerhalb (ab 20 Spielen), gefolgte je
+  Art und mit/ohne Lane-Gegner (ab 10), Kalibrierung in Score-Buckets < 48 / 48–52 / 52–56 / ≥ 56 % (ab 10) und Urteil
+  ab 20 gefolgten Spielen: Ø Score über der Wilson-Obergrenze = „zu optimistisch“, unter der Untergrenze = „zu
+  vorsichtig“, sonst „passen“. Darunter „noch zu wenige Spiele (N/20)“. Kurzfazit-Teile `[%{tone, text}]`.
+- Anzeige: Abschnitt „Wie gut ist der Picker?“ im Überblick der Erkenntnisse unter dem Pick-Helfer (LiveComponent,
+  lädt selbst; bei einem Reiter „Pool“ dorthin verschieben), Zeile „Picker: …“ in der Spielauswertung (ohne Remake).
+- [ ] Mitschrift nur, solange Übersicht oder Champion-Auswahl offen ist; Lock erst beim nächsten 3-/5-s-Poll gesehen.
+- [ ] Fenster (10 Min. Ersetzen, −2/+12 Min. Zuordnen) geschätzt, nicht gegen einen echten Client geprüft.
+- [ ] Erst nach ~20 Spielen aussagekräftig; Bann-Auswertung nur als Zähler (empfohlen ja/nein), ohne Winrate.
 
 **Spielauswertung (`PostGame`, `PostGame.Core`, `GameReviewLive`, `PostGameComponents`)**
 - `PostGame.latest_review/1` (jüngstes Spiel ohne Remake) und `review/2`; lädt nur lokal (Spiele, Timeline,
