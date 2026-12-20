@@ -27,7 +27,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Übersicht | `/` | Standardspieler (Config `:dashboard, default_player`, sonst Auto-Sync-Spieler mit den meisten Spielen): Live-Game (volle Breite), Letztes Spiel – Auswertung (volle Breite), Deine Form, Deine Champions im Patch, Daten & Crawler, Patch-Änderungen; ohne getrackten Spieler Leerseite mit Suche |
 | Spielauswertung | `…/games/:match_id` | Ein gespeichertes Solo/Duo-Spiel: Werte bei 10/15 Min. vs. Meta-Matchup bzw. eigene Historie (mit Herkunft), KDA, Tode vor Min. 15, Build vs. Meta, 1–3 Hinweise; Link „Auswertung“ in der Spieleliste des Profils |
 | Profil | `…` | Rang, letzte 20 Spiele, Sync-Panel (Auto-/Manuell-Sync, Backfill bis 1000 Solo/Duo-Spiele inkl. Timeline), Riot-Anfragekontingent pro Stunde, Rangverlauf |
-| Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer mit Pool-Score eigene+Meta und Meta-Kontern, je mit Begründung und aufklappbarer Matchup-Karte, Kurzfazit-Kacheln), Matchups, Champions, Lane, Tode, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
+| Erkenntnisse | `…/insights` | Reiter (`?tab=`): Überblick (Übersicht, Pick-Helfer mit Pool-Score eigene+Meta und Meta-Kontern, je mit Begründung und aufklappbarer Matchup-Karte, ohne Gegner „Sicherste Blind-Picks“, Kurzfazit-Kacheln), Matchups, Champions, Lane, Tode, Team & Duo, Gewohnheiten (Tilt/Sessions, Tageszeit/Wochentag, Spiellänge), Objectives, Patches; globale Filter in der URL (Champion, Rolle, Zeitraum, Mind. Spiele, Suche); Tabellen Top 10 + „weitere anzeigen“; einklappbare Abschnitte mit Kurzfazit (Details: README) |
 | Ziele | `…/goals` | Trainingsziele (CS @10, CS/Min, Tode, Kontrollwards, Vision/Min, Goldvorsprung @15, Kill-Beteiligung, kein Tod vor Min. X), optional je Champion/Rolle; je Ziel ✓/✗-Leiste der letzten 20 Spiele, Quote 10/20, Serie/beste Serie, Trend, Verlauf; anlegen/bearbeiten/archivieren, „rückwirkend“ = Ausgangswert aus den 20 Spielen davor. Dazu „Deine Ziele“ in der Spielauswertung und Kachel „Ziele“ auf der Übersicht |
 | Lane-Phase | `…/lane` | Minute 1–15 je Champion/Matchup: Ø-Diff-Kurven Gold/CS/XP, Tode nach Minute, Minikarte, Tipps |
 | Builds | `…/builds` | Item-Kerne, Runen, Beschwörerzauber, Skill-Reihenfolge mit Winrate je Champion/Gegner |
@@ -35,7 +35,7 @@ Alle Spieler-Routen unter `/summoners/:platform/:riot_id` (Router: `lib/elixir_l
 | Live-Spiel | `…/live` | laufendes Spiel (Spectator), Lane-Gegner per Heuristik; „Gegner-Team auf einen Blick“ (Schadensprofil, Bedrohungen, wer gefüttert ist, Hinweise); „Nächstes Item“ live aus dem League-Client auf diesem PC (Kaufpfad + „Situativ empfohlen“ mit Begründung gegen dieses Gegnerteam); Matchup-Karte „Dein Matchup“ aus der eigenen Historie; Steckbrief des Lane-Gegners (Rang, Champion-Erfahrung, Serien; andere Gegner per Klick); Item-Vergleich mit dem Lane-Gegner und Matchup-Spickzettel; Link „Zweitbildschirm öffnen“ |
 | Zweitbildschirm | `…/live/screen` | Vollbild ohne Navigationsleiste für Handy/Tablet: Spielzeit/Level/K/D/A, nächstes Item (+ fehlendes Gold), Top 2 „Situativ empfohlen“ mit Begründung, Item-Vergleich, Spickzettel-Kurzfassung; „Warte auf Spielstart …“ mit automatischem Umschalten; Wake-Lock |
 
-| Champion-Auswahl | `…/champ-select` | Während Pick & Ban im League-Client auf diesem PC: Bans/Picks beider Teams (nur Champions), Pick-Vorschläge aus dem eigenen Pool (gegen den Lane-Gegner, sonst allgemein) mit Zu-/Abschlag aus der Draft-Lage (eigenes Team, sichtbare Gegner) und Begründung, „Starke Konter (nicht in deinem Pool)“ gegen den Lane-Gegner (Matchup-Karte aufklappbar) und Ban-Vorschläge (Bedrohung × Häufigkeit, Top 3), je mit gemischter Winrate eigene/Meta und Herkunft; Navigation: „Live“. Auf der Übersicht ersetzt die Kachel „Champion-Auswahl“ (Top 3 Picks/Bans) dann die Live-Kachel |
+| Champion-Auswahl | `…/champ-select` | Während Pick & Ban im League-Client auf diesem PC: Bans/Picks beider Teams (nur Champions), Pick-Vorschläge aus dem eigenen Pool (gegen den Lane-Gegner, sonst allgemein) mit Zu-/Abschlag aus der Draft-Lage (eigenes Team, sichtbare Gegner) und Begründung, „Starke Konter (nicht in deinem Pool)“ gegen den Lane-Gegner (Matchup-Karte aufklappbar) und Ban-Vorschläge (Bedrohung × Häufigkeit, Top 3), je mit gemischter Winrate eigene/Meta und Herkunft; ohne bekannten Lane-Gegner „Blind-Pick“ (Gegner-Vorhersage mit Icons, Bewertung des eigenen Hovers, sicherste Blind-Picks); Navigation: „Live“. Auf der Übersicht ersetzt die Kachel „Champion-Auswahl“ (Top 3 Picks/Bans) dann die Live-Kachel |
 | Einstellungen | `/settings` | Abschnitte: Dein Spieler (Standardspieler aus den getrackten), League-Client (Lockfile-Pfad + „Prüfen“, zeigt nur den Port), Meta-Crawler (läuft/pausiert, Ligen, Anteil gezielter Pool-Spiele, Hintergrundanteil des Riot-Kontingents), Eigener Sync (Intervall), Meta-Bereinigung (behaltene Patches), Nach dem Spiel (Sync an/aus, Wartezeit), Server-Ausgaben (Terminal-Logs je Kategorie, Standard alle aus) |
 | Meta | `/meta`, `/meta/:champion` | Tierliste je Rolle aus Silber/Gold-Spielen des Meta-Crawlers (Winrate, vorsichtige Winrate, Pick-Rate, KDA, Schadensprofil, „Dein Pool“), Champion-Detail mit Matchups (Ø Gold/CS @10/@15), Builds und „Änderung zum Vorpatch“; oben Status-Panel des Crawlers (live, Pausieren/Fortsetzen, Speicherbelegung/Bereinigung); Filter in der URL |
 
@@ -225,6 +225,25 @@ FC/IS + Ports & Adapters, Regeln in `CLAUDE.md`. Je Feature: Shell `lib/elixir_l
   Gegner-Heiler beeinflussen den Pick nicht (Antwort ist Anti-Heilung im Build); kein „gutes Meta-Duell gegen mehrere
   Gegner“, weil Meta-Duelle nur Lane-Duelle sind.
 - [ ] Bann-Häufigkeit: Pickrate/2 als Chance auf den Lane-Gegner ist eine Näherung (Mirror, Flex-Rollen).
+
+**Blind-Pick (`PickHelper.Blind`, pur; Shell `PickHelper.blind/2`; Web `BlindPickComponents`)**
+- Solange der Lane-Gegner unbekannt ist: Champion-Auswahl (`Advice.blind`, Abschnitt „Blind-Pick“ über den
+  Pick-/Bann-Listen; verschwindet, sobald ein Lane-Gegner erkannt ist) und Pick-Helfer der Erkenntnisse ohne
+  gewählten Gegner (Block „Sicherste Blind-Picks“, gewählte Rolle bzw. Hauptrolle, Top 3).
+- Gegner-Verteilung: Meta-Pickrate der Rolle (`MetaBoard.tier_list/1`, Top 15 nach dem Ausschluss, auf 1 normiert:
+  m) gemischt mit eigenen Begegnungen (n von N Spielen in der Rolle): `p = (n + 20·m) / (N + 20)`; ohne Meta `n/N`,
+  ohne eigene Spiele `m`. Ausgeschlossen: gebannte, gepickte Gegner, Mitspieler-Champions, eigener Champion erst
+  nach Lock (`ChampSelect.Core.taken/1`; Hover der Gegner sieht die Client-API nicht). Top 15, renormalisiert auf
+  100 %. Vorhersage: „Wahrscheinlich gegen dich: Zed 89 %, Wukong 11 %“ + Icon-Leiste (Top 6).
+- Kandidaten: 10 meistgespielte eigene Champions der Rolle (ohne nicht wählbare). Duell w = Matchup-Wert des
+  Pick-Helfers (eigene Bilanz gegen ihn + Meta-Duell, k = 20, ohne Meta 50 %, Mirror 50 %). E = Σ p·w,
+  Streuung = √(Σ p·(w − E)²), Score = E + Comfort, schlechtestes Duell = min w unter Gegnern mit p ≥ 3 %,
+  Strafe = 0,4 · max(0, 50 − schlechtestes), Rang „Sicherheit“ = Score − Strafe. Begründung: „Lux: Ø 54 % gegen
+  die 2 häufigsten Mid-Gegner, schlechtestes Duell 50 % (gegen Wukong)“ (+ „Comfort ±x“ ab 1 Punkt, Hinweis
+  unter 50 % Datenabdeckung). Eigener Hover/Pick: „Mit Ahri: schlimmster wahrscheinlicher Gegner Wukong 44 %, Ø 46 %“
+  (auch außerhalb des Pools). Meta-Abfragen: je wahrscheinlichem Gegner ein `Meta.matchups_against/2` (gecacht).
+- [ ] Gewichte (k = 20, Top 15, 3 %, Strafe 0,4) geschätzt, nicht an Daten geprüft; Pickrate zählt beide Teams und
+  Flex-Rollen voll; keine Draft-Zuschläge (`ChampSelect.Draft`) im Blind-Rang; keine Kandidaten außerhalb des Pools.
 
 **Spielauswertung (`PostGame`, `PostGame.Core`, `GameReviewLive`, `PostGameComponents`)**
 - `PostGame.latest_review/1` (jüngstes Spiel ohne Remake) und `review/2`; lädt nur lokal (Spiele, Timeline,
