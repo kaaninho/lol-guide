@@ -32,6 +32,7 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
     {"overview", "Überblick"},
     {"matchups", "Matchups"},
     {"champions", "Champions"},
+    {"pool", "Pool"},
     {"lane", "Lane"},
     {"deaths", "Tode"},
     {"team", "Team & Duo"},
@@ -44,6 +45,7 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
   @summary_tiles [
     {:champion_pool, "Champion-Pool", "champions"},
     {:learning_curve, "Lernkurve", "champions"},
+    {:pool, "Pool-Planer", "pool"},
     {:matchups, "Matchups", "matchups"},
     {:lane_phase, "Lane-Phase", "lane"},
     {:deaths, "Tode", "deaths"},
@@ -183,7 +185,7 @@ defmodule ElixirLolCodeWeb.InsightsComponents do
             </span>
           </p>
           <p class="mt-2 text-sm text-slate-300">
-            <.summary_parts parts={@summary[section]} />
+            <.summary_parts parts={@summary[section] || []} />
           </p>
         </.link>
       </div>

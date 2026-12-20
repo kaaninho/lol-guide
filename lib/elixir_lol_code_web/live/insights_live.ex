@@ -10,8 +10,9 @@ defmodule ElixirLolCodeWeb.InsightsLive do
 
   import ElixirLolCodeWeb.InsightsComponents
   import ElixirLolCodeWeb.LearningCurveComponents, only: [learning_curve: 1]
+  import ElixirLolCodeWeb.PoolPlannerComponents, only: [pool_planner: 1]
 
-  alias ElixirLolCode.{Champions, Deaths, Insights, Notes, PickHelper}
+  alias ElixirLolCode.{Champions, Deaths, Insights, Notes, PickHelper, PoolPlanner}
   alias ElixirLolCodeWeb.{BlindPickComponents, DDragon, DeathsComponents, SummonerPath}
   alias Phoenix.LiveView.AsyncResult
 
@@ -54,6 +55,8 @@ defmodule ElixirLolCodeWeb.InsightsLive do
      |> assign(:deaths, AsyncResult.loading())
      |> assign(:death_key, nil)
      |> assign(:death_analysis, nil)
+     |> assign(:pool_plan, AsyncResult.loading())
+     |> assign(:pool_key, nil)
      |> start_async(:load, fn -> load(riot_id, platform) end)}
   end
 
@@ -145,6 +148,18 @@ defmodule ElixirLolCodeWeb.InsightsLive do
      assign(socket, :insights, AsyncResult.failed(socket.assigns.insights, {:exit, reason}))}
   end
 
+  # Pool-Planer: neu nur bei geänderter Rolle (globaler Filter, sonst Hauptrolle).
+  def handle_async(:pool_plan, {:ok, plan}, socket) do
+    {:noreply, socket |> assign(:pool_plan, AsyncResult.ok(plan)) |> refresh()}
+  end
+
+  def handle_async(:pool_plan, {:exit, reason}, socket) do
+    {:noreply,
+     socket
+     |> assign(:pool_plan, AsyncResult.failed(socket.assigns.pool_plan, {:exit, reason}))
+     |> refresh()}
+  end
+
   # Auswertung (nur bei geändertem Champion/Rolle/Zeitraum), Kurzfazit und sichtbare Zeilen.
   defp refresh(%{assigns: %{games: nil}} = socket), do: socket
 
@@ -164,14 +179,15 @@ defmodule ElixirLolCodeWeb.InsightsLive do
       end
 
     %{report: report, learning_curve: curve} = socket.assigns
-    socket = refresh_deaths(socket, key)
+    socket = socket |> refresh_deaths(key) |> refresh_pool(filter.role)
 
     assign(socket,
       summary:
         report
         |> Insights.summary(min_games: max(@summary_min_games, filter.min_games))
         |> Map.put(:learning_curve, Insights.learning_curve_summary(curve))
-        |> Map.put(:deaths, death_summary(socket.assigns)),
+        |> Map.put(:deaths, death_summary(socket.assigns))
+        |> Map.put(:pool, pool_summary(socket.assigns)),
       tables:
         report
         |> tables(filter)
@@ -189,6 +205,27 @@ defmodule ElixirLolCodeWeb.InsightsLive do
   end
 
   defp refresh_deaths(socket, _key), do: socket
+
+  defp refresh_pool(%{assigns: %{pool_key: {:role, role}}} = socket, role), do: socket
+
+  defp refresh_pool(socket, role) do
+    games = socket.assigns.games
+
+    socket
+    |> assign(pool_key: {:role, role}, pool_plan: AsyncResult.loading())
+    |> start_async(:pool_plan, fn -> PoolPlanner.for_games(games, role: role) end)
+  end
+
+  defp pool_summary(%{pool_plan: %AsyncResult{ok?: true, result: plan}} = assigns),
+    do: PoolPlanner.summary(plan, champion_names(assigns))
+
+  defp pool_summary(%{pool_plan: %AsyncResult{failed: failed}}) when failed not in [nil, false],
+    do: [%{tone: :neutral, text: "Pool-Planer konnte nicht berechnet werden."}]
+
+  defp pool_summary(_assigns), do: PoolPlanner.summary(nil, %{})
+
+  defp champion_names(%{insights: %AsyncResult{ok?: true, result: data}}), do: data.champion_names
+  defp champion_names(_assigns), do: %{}
 
   defp death_summary(%{deaths: %AsyncResult{ok?: true}, death_analysis: analysis}),
     do: analysis.summary
@@ -358,6 +395,7 @@ defmodule ElixirLolCodeWeb.InsightsLive do
               version={@version}
               deaths={@deaths}
               death_analysis={@death_analysis}
+              pool_plan={@pool_plan}
               notes_path={@notes_path}
               games_path={@games_path}
             />
@@ -565,6 +603,24 @@ defmodule ElixirLolCodeWeb.InsightsLive do
         expanded={"trend-table" in @expanded}
       />
     </.collapsible>
+    """
+  end
+
+  defp tab_panel(%{tab: "pool"} = assigns) do
+    ~H"""
+    <.async_result :let={plan} assign={@pool_plan}>
+      <:loading>
+        <p id="pool-loading" class="py-10 text-center text-slate-400">
+          Pool-Planer rechnet Kombinationen …
+        </p>
+      </:loading>
+      <:failed>
+        <p id="pool-error" class="py-10 text-center text-rose-300">
+          Pool-Planer konnte nicht berechnet werden.
+        </p>
+      </:failed>
+      <.pool_planner plan={plan} names={@data.champion_names} version={@version} />
+    </.async_result>
     """
   end
 
